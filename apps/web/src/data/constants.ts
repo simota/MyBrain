@@ -2,4 +2,20 @@ export const MAX_VISIBLE_GHOSTS = 6;
 
 export const modes = ['発散', '深掘り', '評価', '検証'];
 export const navItems = ['＋', 'マップ', 'アイデア', 'メモ', '検索'];
-export const baseSuggestionChips = ['顧客を具体化', '競合を洗い出す', 'MVPを小さくする', '高単価化する'];
+
+export type PromptActionId = 'customer_profile' | 'competitor_scan' | 'mvp_slice' | 'pricing_angle';
+
+export interface PromptAction {
+  id: PromptActionId;
+  label: string;
+  command: string;
+}
+
+export const promptActions: PromptAction[] = [
+  { id: 'customer_profile', label: '顧客を具体化', command: '顧客像を具体化して' },
+  { id: 'competitor_scan', label: '競合を洗い出す', command: '代替手段と競合を洗い出して' },
+  { id: 'mvp_slice', label: 'MVPを小さくする', command: '最小MVPに絞って' },
+  { id: 'pricing_angle', label: '高単価化する', command: '高単価BtoBに寄せて' },
+];
+
+export const baseSuggestionChips = promptActions.map((action) => action.label);
