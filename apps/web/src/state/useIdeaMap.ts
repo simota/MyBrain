@@ -22,6 +22,25 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
 
+  function invalidatePendingAiRequest() {
+    latestAiRequestId.current += 1;
+    setAiRequestStatus('idle');
+  }
+
+  function selectNode(nodeId: string) {
+    if (nodeId === selectedNodeId) return;
+
+    invalidatePendingAiRequest();
+    setSelectedNodeId(nodeId);
+  }
+
+  function selectPromptAction(actionId: PromptActionId) {
+    if (actionId === selectedPromptActionId) return;
+
+    invalidatePendingAiRequest();
+    setSelectedPromptActionId(actionId);
+  }
+
   function acceptGhost(ghost: GhostSuggestion, edited = false) {
     if (!ghosts.some((item) => item.id === ghost.id)) return;
 
@@ -29,7 +48,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
     setNodes((current) => (current.some((node) => node.id === acceptedNode.id) ? current : [...current, acceptedNode]));
     setGhosts((current) => current.filter((item) => item.id !== ghost.id));
-    setSelectedNodeId(acceptedNode.id);
+    selectNode(acceptedNode.id);
   }
 
   function dismissGhost(ghostId: string) {
@@ -95,8 +114,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     aiRequestStatus,
     selectedPromptAction,
     selectedPromptActionId,
-    setSelectedNodeId,
-    setSelectedPromptActionId,
+    setSelectedNodeId: selectNode,
+    setSelectedPromptActionId: selectPromptAction,
     acceptGhost,
     dismissGhost,
     requestAlternative,

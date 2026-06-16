@@ -211,4 +211,100 @@ describe('useIdeaMap', () => {
     expect(result.current.visibleGhosts[0]).toMatchObject({ id: 'ghost-extra-20', label: '追加提案20' });
     expect(result.current.aiRequestStatus).toBe('ready');
   });
+
+  test('ignores in-flight AI suggestions after the selected node changes', async () => {
+    const requests: Array<{
+      resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
+    }> = [];
+    const aiClient: AiClient = {
+      getGhostSuggestions() {
+        const pending = deferred<Awaited<ReturnType<AiClient['getGhostSuggestions']>>>();
+        requests.push({ resolve: pending.resolve });
+        return pending.promise;
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    let request: Promise<void> | undefined;
+    await act(async () => {
+      request = result.current.requestGhosts();
+    });
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+
+    await act(async () => {
+      requests[0]?.resolve({ status: 'ok', ghosts: [ghost(30)] });
+      await request;
+    });
+
+    expect(result.current.selectedNode.id).toBe('sales');
+    expect(result.current.ghosts.some((item) => item.id === 'ghost-extra-30')).toBe(false);
+    expect(result.current.aiRequestStatus).toBe('idle');
+  });
+
+  test('ignores in-flight AI suggestions after the prompt action changes', async () => {
+    const requests: Array<{
+      resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
+    }> = [];
+    const aiClient: AiClient = {
+      getGhostSuggestions() {
+        const pending = deferred<Awaited<ReturnType<AiClient['getGhostSuggestions']>>>();
+        requests.push({ resolve: pending.resolve });
+        return pending.promise;
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    let request: Promise<void> | undefined;
+    await act(async () => {
+      request = result.current.requestGhosts();
+    });
+    act(() => {
+      result.current.setSelectedPromptActionId('pricing_angle');
+    });
+
+    await act(async () => {
+      requests[0]?.resolve({ status: 'ok', ghosts: [ghost(31)] });
+      await request;
+    });
+
+    expect(result.current.selectedPromptActionId).toBe('pricing_angle');
+    expect(result.current.ghosts.some((item) => item.id === 'ghost-extra-31')).toBe(false);
+    expect(result.current.aiRequestStatus).toBe('idle');
+  });
+
+  test('ignores in-flight AI suggestions after accepting a ghost changes the selected node', async () => {
+    const requests: Array<{
+      resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
+    }> = [];
+    const aiClient: AiClient = {
+      getGhostSuggestions() {
+        const pending = deferred<Awaited<ReturnType<AiClient['getGhostSuggestions']>>>();
+        requests.push({ resolve: pending.resolve });
+        return pending.promise;
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+    const visibleGhost = result.current.visibleGhosts[0];
+
+    if (!visibleGhost) throw new Error('expected an initial visible ghost');
+
+    let request: Promise<void> | undefined;
+    await act(async () => {
+      request = result.current.requestGhosts();
+    });
+    act(() => {
+      result.current.acceptGhost(visibleGhost);
+    });
+
+    await act(async () => {
+      requests[0]?.resolve({ status: 'ok', ghosts: [ghost(32)] });
+      await request;
+    });
+
+    expect(result.current.selectedNode.id).toBe(visibleGhost.id.replace('ghost-', 'accepted-'));
+    expect(result.current.ghosts.some((item) => item.id === 'ghost-extra-32')).toBe(false);
+    expect(result.current.aiRequestStatus).toBe('idle');
+  });
 });
