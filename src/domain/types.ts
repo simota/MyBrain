@@ -1,0 +1,56 @@
+import type { CSSProperties } from 'react';
+
+export type NodeType =
+  | 'root'
+  | 'idea'
+  | 'customer'
+  | 'problem'
+  | 'solution'
+  | 'revenue'
+  | 'competitor'
+  | 'risk'
+  | 'mvp'
+  | 'learning';
+
+export type NodeState = 'suggestion' | 'confirmed' | 'edited' | 'hypothesis' | 'validating' | 'learned' | 'rejected' | 'focused';
+export type CreatedBy = 'user' | 'ai';
+export type Confidence = 'unknown' | 'low' | 'medium' | 'high';
+export type EvidenceLevel = 'none' | 'assumption' | 'interview' | 'landing_page' | 'paid_commitment';
+export type NodeTone = 'green' | 'purple' | 'amber' | 'blue' | 'danger' | 'default';
+
+export type NodePosition = Pick<CSSProperties, 'left' | 'right' | 'top' | 'bottom'>;
+
+export interface IdeaNode {
+  id: string;
+  label: string;
+  type: NodeType;
+  state: Exclude<NodeState, 'suggestion'>;
+  description?: string;
+  position: NodePosition;
+  parentId?: string;
+  createdBy: CreatedBy;
+  confidence?: Confidence;
+  evidenceLevel?: EvidenceLevel;
+  tone?: NodeTone;
+  icon?: string;
+  subitems?: string[];
+}
+
+export interface GhostSuggestion {
+  id: string;
+  label: string;
+  type: Exclude<NodeType, 'root'>;
+  reason: string;
+  position: NodePosition;
+  parentId: string;
+  tone?: NodeTone;
+}
+
+export interface HypothesisSnapshot {
+  who: string;
+  problem: string;
+  solution: string;
+  validation: string;
+  confidence: Confidence;
+  openQuestions: string[];
+}
