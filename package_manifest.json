@@ -38,6 +38,7 @@
     "apps/web/src/domain/nodeFactory.ts",
     "apps/web/src/domain/types.ts",
     "apps/web/src/lib/ai.ts",
+    "apps/web/src/lib/ai.test.ts",
     "apps/web/src/lib/schema.ts",
     "apps/web/src/main.tsx",
     "apps/web/src/state/useIdeaMap.test.tsx",
