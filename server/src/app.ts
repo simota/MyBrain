@@ -1,0 +1,205 @@
+import { Hono, type Context } from "hono";
+import { randomUUID } from "node:crypto";
+import type { AIProvider } from "./aiProvider.js";
+import { createAIProvider } from "./aiProvider.js";
+import { validateAIOutput } from "./aiValidation.js";
+import { problem } from "./errors.js";
+import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
+import {
+  AcceptSuggestionRequestSchema,
+  GenerateMapRequestSchema,
+  HypothesisRequestSchema,
+  SuggestionsRequestSchema,
+  ValidationRequestSchema,
+  aiV1Schemas
+} from "./schemas.js";
+import type { IdeaNode } from "./types.js";
+
+type AppVariables = {
+  requestId: string;
+  startedAt: number;
+};
+
+type AppEnv = {
+  Variables: AppVariables;
+};
+
+async function readJson(c: Context<AppEnv>): Promise<unknown | null> {
+  try {
+    return await c.req.json();
+  } catch (_error: unknown) {
+    return null;
+  }
+}
+
+function invalidInput(c: Context<AppEnv>): Response {
+  return problem(c, 400, "REQUEST_INVALID", "Invalid Request", "The request body did not match the API contract.");
+}
+
+function invalidAIOutput(c: Context<AppEnv>): Response {
+  return problem(c, 502, "AI_OUTPUT_INVALID", "AI Output Invalid", "The AI provider returned data that failed schema validation.");
+}
+
+function acceptedNode(input: {
+  suggestion: { id: string; label: string; type: IdeaNode["type"] };
+  map_id: string;
+  parent_id?: string | null | undefined;
+  position_x: number;
+  position_y: number;
+}): IdeaNode {
+  const now = new Date().toISOString();
+  return {
+    id: `node-${randomUUID()}`,
+    map_id: input.map_id,
+    parent_id: input.parent_id ?? null,
+    label: input.suggestion.label,
+    type: input.suggestion.type,
+    state: "confirmed",
+    description: "",
+    position_x: input.position_x,
+    position_y: input.position_y,
+    collapsed: false,
+    confidence: "unknown",
+    evidence_level: "assumption",
+    created_by: "user",
+    created_at: now,
+    updated_at: now
+  };
+}
+
+const openApiDocument = {
+  openapi: "3.1.0",
+  info: {
+    title: "IdeaMap Backend API",
+    version: "0.1.0"
+  },
+  paths: {
+    "/v1/healthz": { get: { responses: { "200": { description: "healthy" } } } },
+    "/v1/maps:generate": { post: { responses: { "200": { description: "generated map" } } } },
+    "/v1/nodes/{nodeId}/suggestions": { post: { responses: { "200": { description: "suggestions" } } } },
+    "/v1/suggestions:accept": { post: { responses: { "200": { description: "confirmed node" } } } },
+    "/v1/hypothesis:generate": { post: { responses: { "200": { description: "hypothesis" } } } },
+    "/v1/validation:generate": { post: { responses: { "200": { description: "validation actions" } } } },
+    "/v1/maps/{mapId}/export": { get: { responses: { "200": { description: "markdown export" } } } },
+    "/openapi.json": { get: { responses: { "200": { description: "OpenAPI document" } } } }
+  },
+  components: {
+    schemas: {
+      aiV1Map: aiV1Schemas.map,
+      aiV1Suggestions: aiV1Schemas.suggestions,
+      aiV1Hypothesis: aiV1Schemas.hypothesis,
+      aiV1Validation: aiV1Schemas.validation
+    }
+  }
+};
+
+export function createApp(provider: AIProvider = createAIProvider()): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  const aiRouteLimit = rateLimit();
+
+  app.use("*", requestContext);
+  app.use("*", safeAccessLog);
+
+  app.get("/v1/healthz", (c) =>
+    c.json({
+      status: "ok",
+      schema_version: "ai.v1"
+    })
+  );
+
+  app.get("/openapi.json", (c) => c.json(openApiDocument));
+
+  app.post("/v1/maps:generate", aiRouteLimit, async (c) => {
+    const body = await readJson(c);
+    const parsed = GenerateMapRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const output = await provider.generateMap(parsed.data);
+    const validated = validateAIOutput("map", output);
+    if (!validated.ok) {
+      return invalidAIOutput(c);
+    }
+    return c.json(validated.value);
+  });
+
+  app.post("/v1/nodes/:nodeId/suggestions", aiRouteLimit, async (c) => {
+    const nodeId = c.req.param("nodeId");
+    const body = await readJson(c);
+    const parsed = SuggestionsRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const output = await provider.generateSuggestions({ ...parsed.data, nodeId });
+    const validated = validateAIOutput("suggestions", output);
+    if (!validated.ok) {
+      return invalidAIOutput(c);
+    }
+    return c.json(validated.value);
+  });
+
+  app.post("/v1/suggestions:accept", async (c) => {
+    const body = await readJson(c);
+    const parsed = AcceptSuggestionRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    return c.json({
+      node: acceptedNode(parsed.data)
+    });
+  });
+
+  app.post("/v1/hypothesis:generate", aiRouteLimit, async (c) => {
+    const body = await readJson(c);
+    const parsed = HypothesisRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const output = await provider.generateHypothesis(parsed.data);
+    const validated = validateAIOutput("hypothesis", output);
+    if (!validated.ok) {
+      return invalidAIOutput(c);
+    }
+    return c.json(validated.value);
+  });
+
+  app.post("/v1/validation:generate", aiRouteLimit, async (c) => {
+    const body = await readJson(c);
+    const parsed = ValidationRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const output = await provider.generateValidation(parsed.data);
+    const validated = validateAIOutput("validation", output);
+    if (!validated.ok) {
+      return invalidAIOutput(c);
+    }
+    return c.json(validated.value);
+  });
+
+  app.get("/v1/maps/:mapId/export", (c) => {
+    const mapId = c.req.param("mapId");
+    c.header("Content-Type", "text/markdown; charset=utf-8");
+    return c.text(
+      [
+        "# Business Hypothesis",
+        "",
+        `Map: ${mapId}`,
+        "",
+        "## Summary",
+        "Export generation is available as an API contract endpoint.",
+        "",
+        "## Next Actions",
+        "- Generate or accept map nodes before producing a full report."
+      ].join("\n")
+    );
+  });
+
+  app.notFound((c) => problem(c, 404, "NOT_FOUND", "Not Found", "The requested endpoint was not found."));
+
+  app.onError((_error, c) =>
+    problem(c, 500, "INTERNAL_ERROR", "Internal Server Error", "The request could not be completed.")
+  );
+
+  return app;
+}

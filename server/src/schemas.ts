@@ -1,0 +1,245 @@
+import { z } from "zod";
+
+export const MAX_VISIBLE_CANDIDATES = 6;
+
+const nodeTypeValues = [
+  "root",
+  "idea",
+  "customer",
+  "problem",
+  "solution",
+  "revenue",
+  "competitor",
+  "risk",
+  "mvp",
+  "learning"
+] as const;
+
+const nodeStateValues = [
+  "suggestion",
+  "confirmed",
+  "edited",
+  "hypothesis",
+  "validating",
+  "learned",
+  "rejected",
+  "focused"
+] as const;
+
+const evidenceLevelValues = [
+  "none",
+  "assumption",
+  "interview",
+  "landing_page",
+  "paid_commitment"
+] as const;
+
+export const GenerateMapRequestSchema = z.object({
+  theme: z.string().trim().min(1).max(500),
+  target: z.string().trim().max(200).optional(),
+  strengths: z.array(z.string().trim().min(1).max(120)).max(10).optional()
+});
+
+export const SuggestionsRequestSchema = z.object({
+  action: z
+    .enum([
+      "initial_map_generation",
+      "customer_deep_dive",
+      "problem_deep_dive",
+      "solution_generation",
+      "competitor_analysis",
+      "critical_review",
+      "hypothesis_generation",
+      "validation_plan_generation"
+    ])
+    .default("problem_deep_dive"),
+  context: z.record(z.string(), z.unknown()).default({})
+});
+
+export const AcceptSuggestionRequestSchema = z.object({
+  suggestion: z.object({
+    id: z.string().trim().min(1).max(120),
+    label: z.string().trim().min(1).max(120),
+    type: z.enum(nodeTypeValues),
+    reason: z.string().trim().max(500).optional()
+  }),
+  map_id: z.string().trim().min(1).max(120),
+  parent_id: z.string().trim().min(1).max(120).nullable().optional(),
+  position_x: z.number().finite().default(0),
+  position_y: z.number().finite().default(0)
+});
+
+export const HypothesisRequestSchema = z.object({
+  map: z.record(z.string(), z.unknown())
+});
+
+export const ValidationRequestSchema = z.object({
+  hypothesis: z.record(z.string(), z.unknown())
+});
+
+const stringSchema = { type: "string", minLength: 1, maxLength: 500 } as const;
+const confidenceSchema = { enum: ["unknown", "low", "medium", "high"] } as const;
+const evidenceLevelSchema = { enum: evidenceLevelValues } as const;
+const nodeTypeSchema = { enum: nodeTypeValues } as const;
+const nodeStateSchema = { enum: nodeStateValues } as const;
+
+export const aiV1NodeJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "id",
+    "map_id",
+    "parent_id",
+    "label",
+    "type",
+    "state",
+    "description",
+    "position_x",
+    "position_y",
+    "collapsed",
+    "confidence",
+    "evidence_level",
+    "created_by",
+    "created_at",
+    "updated_at"
+  ],
+  properties: {
+    id: stringSchema,
+    map_id: stringSchema,
+    parent_id: { anyOf: [stringSchema, { type: "null" }] },
+    label: { type: "string", minLength: 1, maxLength: 120 },
+    type: nodeTypeSchema,
+    state: nodeStateSchema,
+    description: { type: "string", maxLength: 1000 },
+    position_x: { type: "number" },
+    position_y: { type: "number" },
+    collapsed: { type: "boolean" },
+    confidence: confidenceSchema,
+    evidence_level: evidenceLevelSchema,
+    created_by: { enum: ["user", "ai"] },
+    created_at: { type: "string", minLength: 1, maxLength: 80 },
+    updated_at: { type: "string", minLength: 1, maxLength: 80 }
+  }
+} as const;
+
+export const aiV1SuggestionCandidateJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "id",
+    "label",
+    "type",
+    "state",
+    "reason",
+    "confidence",
+    "evidence_level",
+    "created_by"
+  ],
+  properties: {
+    id: stringSchema,
+    label: { type: "string", minLength: 1, maxLength: 120 },
+    type: nodeTypeSchema,
+    state: { const: "suggestion" },
+    reason: { type: "string", minLength: 1, maxLength: 500 },
+    confidence: confidenceSchema,
+    evidence_level: evidenceLevelSchema,
+    created_by: { const: "ai" }
+  }
+} as const;
+
+export const aiV1Schemas = {
+  map: {
+    $id: "ai.v1.map",
+    type: "object",
+    additionalProperties: false,
+    required: ["schema_version", "root", "nodes", "edges", "questions"],
+    properties: {
+      schema_version: { const: "ai.v1" },
+      root: aiV1NodeJsonSchema,
+      nodes: { type: "array", minItems: 1, maxItems: 8, items: aiV1NodeJsonSchema },
+      edges: {
+        type: "array",
+        maxItems: 16,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "map_id", "source_node_id", "target_node_id", "type", "state", "created_by"],
+          properties: {
+            id: stringSchema,
+            map_id: stringSchema,
+            source_node_id: stringSchema,
+            target_node_id: stringSchema,
+            type: { enum: ["hierarchy", "relation", "alternative", "risk", "validation"] },
+            state: { enum: ["suggestion", "confirmed"] },
+            created_by: { enum: ["user", "ai"] }
+          }
+        }
+      },
+      questions: { type: "array", maxItems: 6, items: stringSchema }
+    }
+  },
+  suggestions: {
+    $id: "ai.v1.suggestions-response",
+    type: "object",
+    additionalProperties: false,
+    required: ["schema_version", "candidates", "questions"],
+    properties: {
+      schema_version: { const: "ai.v1" },
+      candidates: {
+        type: "array",
+        minItems: 1,
+        maxItems: MAX_VISIBLE_CANDIDATES,
+        items: aiV1SuggestionCandidateJsonSchema
+      },
+      questions: { type: "array", maxItems: 6, items: stringSchema }
+    }
+  },
+  hypothesis: {
+    $id: "ai.v1.hypothesis",
+    type: "object",
+    additionalProperties: false,
+    required: ["schema_version", "hypothesis"],
+    properties: {
+      schema_version: { const: "ai.v1" },
+      hypothesis: {
+        type: "object",
+        additionalProperties: false,
+        required: ["who", "problem", "solution", "revenue", "validation", "confidence", "open_questions"],
+        properties: {
+          who: stringSchema,
+          problem: stringSchema,
+          solution: stringSchema,
+          revenue: stringSchema,
+          validation: stringSchema,
+          confidence: confidenceSchema,
+          open_questions: { type: "array", maxItems: 6, items: stringSchema }
+        }
+      }
+    }
+  },
+  validation: {
+    $id: "ai.v1.validation",
+    type: "object",
+    additionalProperties: false,
+    required: ["schema_version", "actions"],
+    properties: {
+      schema_version: { const: "ai.v1" },
+      actions: {
+        type: "array",
+        minItems: 1,
+        maxItems: 6,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["method", "target", "question", "success_signal"],
+          properties: {
+            method: { enum: ["interview", "lp", "mock", "manual_service", "mvp"] },
+            target: stringSchema,
+            question: stringSchema,
+            success_signal: stringSchema
+          }
+        }
+      }
+    }
+  }
+} as const;
