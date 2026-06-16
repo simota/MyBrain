@@ -93,13 +93,21 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   }
 
   function dismissGhost(ghostId: string) {
+    const currentGhost = visibleGhosts.find((item) => item.id === ghostId);
+
+    if (!currentGhost) return;
+
     setGhosts((current) => current.filter((item) => item.id !== ghostId));
   }
 
   function requestAlternative(ghost: GhostSuggestion) {
+    const currentGhost = visibleGhosts.find((item) => item.id === ghost.id);
+
+    if (!currentGhost) return;
+
     setGhosts((current) =>
       current.map((item) =>
-        item.id === ghost.id
+        item.id === currentGhost.id
           ? {
               ...item,
               label: `${item.label}の別案`,

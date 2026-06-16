@@ -111,6 +111,47 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.some((node) => node.id === staleGhost.id.replace('ghost-', 'accepted-'))).toBe(false);
   });
 
+  test('ignores ghost dismissal after the selected node context changes', () => {
+    const { result } = renderHook(() => useIdeaMap());
+    const staleGhost = result.current.visibleGhosts[0];
+
+    if (!staleGhost) throw new Error('expected an initial visible ghost');
+
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+    act(() => {
+      result.current.dismissGhost(staleGhost.id);
+    });
+    act(() => {
+      result.current.setSelectedNodeId('faq');
+    });
+
+    expect(result.current.visibleGhosts.some((item) => item.id === staleGhost.id)).toBe(true);
+  });
+
+  test('ignores ghost alternative requests after the selected node context changes', () => {
+    const { result } = renderHook(() => useIdeaMap());
+    const staleGhost = result.current.visibleGhosts[0];
+
+    if (!staleGhost) throw new Error('expected an initial visible ghost');
+
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+    act(() => {
+      result.current.requestAlternative(staleGhost);
+    });
+    act(() => {
+      result.current.setSelectedNodeId('faq');
+    });
+
+    expect(result.current.visibleGhosts.find((item) => item.id === staleGhost.id)).toMatchObject({
+      label: staleGhost.label,
+      reason: staleGhost.reason,
+    });
+  });
+
   test('does not mutate confirmed nodes when AI suggestions are empty', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
