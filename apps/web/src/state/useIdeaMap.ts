@@ -6,7 +6,7 @@ import { confirmGhost } from '../domain/nodeFactory';
 import type { GhostSuggestion, IdeaNode } from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
 
-export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty';
+export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
 
 export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const [nodes, setNodes] = useState<IdeaNode[]>(initialNodes);
@@ -53,12 +53,17 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     setAiRequestStatus('loading');
 
     try {
-      const nextGhosts = await aiClient.getGhostSuggestions({
+      const suggestionResult = await aiClient.getGhostSuggestions({
         nodeId: selectedNode.id,
         action: selectedPromptActionId,
         context: { selectedNode, selectedPromptAction },
       });
-      const scopedGhosts = nextGhosts.slice(0, MAX_VISIBLE_GHOSTS).map((ghost) => ({ ...ghost, parentId: selectedNode.id }));
+      if (suggestionResult.status === 'unavailable') {
+        setAiRequestStatus('unavailable');
+        return;
+      }
+
+      const scopedGhosts = suggestionResult.ghosts.slice(0, MAX_VISIBLE_GHOSTS).map((ghost) => ({ ...ghost, parentId: selectedNode.id }));
 
       if (scopedGhosts.length === 0) {
         setAiRequestStatus('empty');
@@ -68,7 +73,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
       setGhosts((current) => [...current.filter((ghost) => ghost.parentId !== selectedNode.id), ...scopedGhosts]);
       setAiRequestStatus('ready');
     } catch (_error: unknown) {
-      setAiRequestStatus('empty');
+      setAiRequestStatus('unavailable');
     }
   }
 

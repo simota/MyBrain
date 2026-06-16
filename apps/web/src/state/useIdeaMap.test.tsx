@@ -22,7 +22,7 @@ describe('useIdeaMap', () => {
     const aiClient: AiClient = {
       async getGhostSuggestions(input) {
         requestedActions.push(input.action);
-        return Array.from({ length: MAX_VISIBLE_GHOSTS + 2 }, (_item, index) => ghost(index));
+        return { status: 'ok', ghosts: Array.from({ length: MAX_VISIBLE_GHOSTS + 2 }, (_item, index) => ghost(index)) };
       },
     };
     const { result } = renderHook(() => useIdeaMap(aiClient));
@@ -40,7 +40,7 @@ describe('useIdeaMap', () => {
     const aiGhost = ghost(1);
     const aiClient: AiClient = {
       async getGhostSuggestions() {
-        return [aiGhost];
+        return { status: 'ok', ghosts: [aiGhost] };
       },
     };
     const { result } = renderHook(() => useIdeaMap(aiClient));
@@ -65,7 +65,7 @@ describe('useIdeaMap', () => {
     const aiGhost = ghost(2);
     const aiClient: AiClient = {
       async getGhostSuggestions() {
-        return [aiGhost];
+        return { status: 'ok', ghosts: [aiGhost] };
       },
     };
     const { result } = renderHook(() => useIdeaMap(aiClient));
@@ -86,7 +86,7 @@ describe('useIdeaMap', () => {
   test('does not mutate confirmed nodes when AI suggestions are empty', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
-        return [];
+        return { status: 'ok', ghosts: [] };
       },
     };
     const { result } = renderHook(() => useIdeaMap(aiClient));
@@ -100,11 +100,30 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('empty');
   });
 
+  test('marks AI suggestions unavailable without mutating confirmed nodes', async () => {
+    const aiClient: AiClient = {
+      async getGhostSuggestions() {
+        return { status: 'unavailable' };
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+    const initialNodeCount = result.current.nodes.length;
+    const initialVisibleGhostIds = result.current.visibleGhosts.map((item) => item.id);
+
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    expect(result.current.nodes).toHaveLength(initialNodeCount);
+    expect(result.current.visibleGhosts.map((item) => item.id)).toEqual(initialVisibleGhostIds);
+    expect(result.current.aiRequestStatus).toBe('unavailable');
+  });
+
   test('replaces ghosts only for the selected node', async () => {
     const aiGhost = ghost(7);
     const aiClient: AiClient = {
       async getGhostSuggestions() {
-        return [aiGhost];
+        return { status: 'ok', ghosts: [aiGhost] };
       },
     };
     const { result } = renderHook(() => useIdeaMap(aiClient));
@@ -126,7 +145,7 @@ describe('useIdeaMap', () => {
     const aiClient: AiClient = {
       async getGhostSuggestions(input) {
         requestedActions.push(input.action);
-        return [ghost(8)];
+        return { status: 'ok', ghosts: [ghost(8)] };
       },
     };
     const { result } = renderHook(() => useIdeaMap(aiClient));

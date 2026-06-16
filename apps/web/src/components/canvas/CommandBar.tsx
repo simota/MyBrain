@@ -16,6 +16,7 @@ const statusText: Record<AiRequestStatus, string> = {
   loading: 'AI候補を作成中です。',
   ready: 'ゴースト候補を更新しました。採用するまで正式ノードではありません。',
   empty: '候補を取得できませんでした。確認済みノードは変更していません。',
+  unavailable: '候補生成を完了できませんでした。確認済みノードは変更していません。',
 };
 
 export function CommandBar({

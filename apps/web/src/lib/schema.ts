@@ -88,5 +88,9 @@ export function parseAiV1SuggestionsResponse(output: unknown, parentId: string):
 }
 
 export function isAiV1SuggestionsResponse(output: unknown): output is AiV1SuggestionsResponse {
-  return parseAiV1SuggestionsResponse(output, 'schema-check').length > 0;
+  if (!isRecord(output) || output.schema_version !== 'ai.v1' || !Array.isArray(output.candidates) || !Array.isArray(output.questions)) {
+    return false;
+  }
+
+  return output.candidates.every((candidate) => parseCandidate(candidate) !== null) && output.questions.every((question) => typeof question === 'string');
 }

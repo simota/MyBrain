@@ -1,6 +1,6 @@
 import { initialGhosts } from '../data/seed';
 import type { GhostSuggestion } from '../domain/types';
-import { parseAiV1SuggestionsResponse } from './schema';
+import { isAiV1SuggestionsResponse, parseAiV1SuggestionsResponse } from './schema';
 
 export interface AiSuggestionRequest {
   nodeId: string;
@@ -8,8 +8,10 @@ export interface AiSuggestionRequest {
   context?: Record<string, unknown>;
 }
 
+export type AiSuggestionResult = { status: 'ok'; ghosts: GhostSuggestion[] } | { status: 'unavailable' };
+
 export interface AiClient {
-  getGhostSuggestions(input: AiSuggestionRequest): Promise<GhostSuggestion[]>;
+  getGhostSuggestions(input: AiSuggestionRequest): Promise<AiSuggestionResult>;
 }
 
 type MockGhostTemplate = Pick<GhostSuggestion, 'label' | 'type' | 'reason' | 'tone'>;
@@ -42,22 +44,25 @@ const mockGhostTemplatesByAction: Record<string, MockGhostTemplate[]> = {
 };
 
 export class MockAiClient implements AiClient {
-  async getGhostSuggestions(input: AiSuggestionRequest): Promise<GhostSuggestion[]> {
+  async getGhostSuggestions(input: AiSuggestionRequest): Promise<AiSuggestionResult> {
     const templates = mockGhostTemplatesByAction[input.action ?? ''] ?? initialGhosts;
 
-    return templates.map((template, index) => ({
-      ...initialGhosts[index % initialGhosts.length],
-      ...template,
-      id: `${initialGhosts[index % initialGhosts.length].id}-${input.action ?? 'default'}-${input.nodeId}`,
-      parentId: input.nodeId,
-    }));
+    return {
+      status: 'ok',
+      ghosts: templates.map((template, index) => ({
+        ...initialGhosts[index % initialGhosts.length],
+        ...template,
+        id: `${initialGhosts[index % initialGhosts.length].id}-${input.action ?? 'default'}-${input.nodeId}`,
+        parentId: input.nodeId,
+      })),
+    };
   }
 }
 
 export class HttpAiClient implements AiClient {
   constructor(private readonly baseUrl: string) {}
 
-  async getGhostSuggestions(input: AiSuggestionRequest): Promise<GhostSuggestion[]> {
+  async getGhostSuggestions(input: AiSuggestionRequest): Promise<AiSuggestionResult> {
     try {
       const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}/v1/nodes/${encodeURIComponent(input.nodeId)}/suggestions`, {
         method: 'POST',
@@ -68,10 +73,14 @@ export class HttpAiClient implements AiClient {
         }),
       });
 
-      if (!response.ok) return [];
-      return parseAiV1SuggestionsResponse(await response.json(), input.nodeId);
+      if (!response.ok) return { status: 'unavailable' };
+
+      const output: unknown = await response.json();
+      if (!isAiV1SuggestionsResponse(output)) return { status: 'unavailable' };
+
+      return { status: 'ok', ghosts: parseAiV1SuggestionsResponse(output, input.nodeId) };
     } catch (_error: unknown) {
-      return [];
+      return { status: 'unavailable' };
     }
   }
 }

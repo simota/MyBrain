@@ -33,22 +33,35 @@ describe('HttpAiClient', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const client = new HttpAiClient('http://localhost:8787/');
-    const ghosts = await client.getGhostSuggestions({ nodeId: 'faq', action: 'competitor_scan' });
+    const result = await client.getGhostSuggestions({ nodeId: 'faq', action: 'competitor_scan' });
 
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/nodes/faq/suggestions', expect.any(Object));
     expect(JSON.parse(String(requestBody))).toMatchObject({ action: 'competitor_scan' });
-    expect(ghosts).toHaveLength(1);
-    expect(ghosts[0]).toMatchObject({ id: 'ghost-competitor', label: '代替手段', parentId: 'faq', tone: 'amber' });
+    expect(result).toMatchObject({ status: 'ok' });
+    expect(result.status === 'ok' ? result.ghosts : []).toHaveLength(1);
+    expect(result.status === 'ok' ? result.ghosts[0] : null).toMatchObject({
+      id: 'ghost-competitor',
+      label: '代替手段',
+      parentId: 'faq',
+      tone: 'amber',
+    });
   });
 
-  test('returns an empty list for invalid, failed, or thrown responses', async () => {
+  test('returns ok with no ghosts for schema-valid empty responses', async () => {
     const client = new HttpAiClient('http://localhost:8787');
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ schema_version: 'ai.v1', candidates: [], questions: [] }))));
-    await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual([]);
+    await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual({ status: 'ok', ghosts: [] });
+  });
+
+  test('marks invalid, failed, or thrown responses unavailable', async () => {
+    const client = new HttpAiClient('http://localhost:8787');
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual({ status: 'unavailable' });
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
-    await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual([]);
+    await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual({ status: 'unavailable' });
 
     vi.stubGlobal(
       'fetch',
@@ -56,7 +69,7 @@ describe('HttpAiClient', () => {
         throw new Error('network');
       }),
     );
-    await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual([]);
+    await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual({ status: 'unavailable' });
   });
 });
 
@@ -64,8 +77,10 @@ describe('MockAiClient', () => {
   test('returns different scoped ghost labels for each prompt action', async () => {
     const client = new MockAiClient();
 
-    const customerGhosts = await client.getGhostSuggestions({ nodeId: 'faq', action: 'customer_profile' });
-    const pricingGhosts = await client.getGhostSuggestions({ nodeId: 'faq', action: 'pricing_angle' });
+    const customerResult = await client.getGhostSuggestions({ nodeId: 'faq', action: 'customer_profile' });
+    const pricingResult = await client.getGhostSuggestions({ nodeId: 'faq', action: 'pricing_angle' });
+    const customerGhosts = customerResult.status === 'ok' ? customerResult.ghosts : [];
+    const pricingGhosts = pricingResult.status === 'ok' ? pricingResult.ghosts : [];
 
     expect(customerGhosts[0]).toMatchObject({ label: '顧客セグメント', parentId: 'faq' });
     expect(pricingGhosts[0]).toMatchObject({ label: '支払い意欲', parentId: 'faq' });
