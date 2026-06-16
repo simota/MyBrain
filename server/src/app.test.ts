@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import { createApp } from "./app.js";
+import { MockAIProvider, type AIProvider, type GenerateMapInput, type HypothesisInput, type SuggestionsInput, type ValidationInput } from "./aiProvider.js";
+import type { AISuggestionsResponse, SuggestionCandidate } from "./types.js";
+
+class TooManySuggestionsProvider extends MockAIProvider {
+  override async generateSuggestions(_input: SuggestionsInput): Promise<AISuggestionsResponse> {
+    const candidates: SuggestionCandidate[] = Array.from({ length: 7 }, (_item, index) => ({
+      id: `candidate-${index}`,
+      label: `Candidate ${index}`,
+      type: "problem",
+      state: "suggestion",
+      reason: "Schema should reject the seventh candidate.",
+      confidence: "low",
+      evidence_level: "assumption",
+      created_by: "ai"
+    }));
+    return {
+      schema_version: "ai.v1",
+      candidates,
+      questions: []
+    };
+  }
+}
+
+class InvalidProvider implements AIProvider {
+  async generateMap(_input: GenerateMapInput): Promise<unknown> {
+    return { schema_version: "ai.v1", root: null };
+  }
+
+  async generateSuggestions(_input: SuggestionsInput): Promise<unknown> {
+    return {
+      schema_version: "ai.v1",
+      candidates: [
+        {
+          id: "bad",
+          label: "Bad",
+          type: "problem",
+          state: "confirmed",
+          reason: "Confirmed suggestions must not pass.",
+          confidence: "low",
+          evidence_level: "assumption",
+          created_by: "ai"
+        }
+      ],
+      questions: []
+    };
+  }
+
+  async generateHypothesis(_input: HypothesisInput): Promise<unknown> {
+    return { schema_version: "ai.v1" };
+  }
+
+  async generateValidation(_input: ValidationInput): Promise<unknown> {
+    return { schema_version: "ai.v1" };
+  }
+}
+
+function hasCandidates(value: unknown): value is { candidates: Array<{ state: string; created_by: string }> } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "candidates" in value &&
+    Array.isArray(value.candidates)
+  );
+}
+
+describe("IdeaMap backend contract", () => {
+  it("returns health status", async () => {
+    const res = await createApp().request("/v1/healthz");
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ status: "ok" });
+  });
+
+  it("returns only AI-created suggestion candidates on suggestions route", async () => {
+    const res = await createApp().request("/v1/nodes/node-1/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: { selected: "node-1" } })
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(hasCandidates(body)).toBe(true);
+    if (!hasCandidates(body)) {
+      throw new Error("response did not include candidates");
+    }
+    expect(body.candidates.length).toBeLessThanOrEqual(6);
+    expect(body.candidates.every((candidate: { state: string; created_by: string }) => candidate.state === "suggestion" && candidate.created_by === "ai")).toBe(true);
+  });
+
+  it("rejects provider suggestions over the visible cap", async () => {
+    const res = await createApp(new TooManySuggestionsProvider()).request("/v1/nodes/node-1/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: {} })
+    });
+    expect(res.status).toBe(502);
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
+    await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
+  });
+
+  it("rejects confirmed suggestions before they reach callers", async () => {
+    const res = await createApp(new InvalidProvider()).request("/v1/nodes/node-1/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: {} })
+    });
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
+  });
+
+  it("accept creates the only confirmed node path", async () => {
+    const res = await createApp().request("/v1/suggestions:accept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        map_id: "map-1",
+        suggestion: {
+          id: "suggestion-1",
+          label: "Validated pain point",
+          type: "problem"
+        }
+      })
+    });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      node: {
+        map_id: "map-1",
+        label: "Validated pain point",
+        type: "problem",
+        state: "confirmed",
+        created_by: "user"
+      }
+    });
+  });
+});
