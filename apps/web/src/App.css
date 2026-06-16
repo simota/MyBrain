@@ -445,6 +445,37 @@ button {
   font-weight: 500;
 }
 
+.validation-plan {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.validation-plan h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 13px;
+}
+
+.validation-plan ul {
+  display: grid;
+  gap: 8px;
+  padding-left: 20px;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.validation-plan-note {
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: 12px;
+}
+
 .panel-note {
   font-size: 13px;
 }

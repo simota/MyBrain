@@ -65,4 +65,20 @@ describe('App behavior', () => {
     expect(await screen.findByLabelText('手動で代替 AI提案')).toBeInTheDocument();
     expect(screen.queryByLabelText('顧客セグメント AI提案')).not.toBeInTheDocument();
   });
+
+  test('expands the next validation action into a local interview plan', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const nextAction = screen.getByRole('button', { name: /5社ヒアリング案を作る/ });
+    expect(nextAction).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('30分で確認する質問')).not.toBeInTheDocument();
+
+    await user.click(nextAction);
+
+    expect(nextAction).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('30分で確認する質問')).toBeInTheDocument();
+    expect(screen.getByText('成功条件')).toBeInTheDocument();
+    expect(screen.getByText(/これはローカルの検証メモで、参加者記録ではありません。/)).toBeInTheDocument();
+  });
 });

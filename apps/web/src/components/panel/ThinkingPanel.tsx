@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { GhostSuggestion, HypothesisSnapshot, IdeaNode } from '../../domain/types';
 
 interface ThinkingPanelProps {
@@ -7,6 +8,9 @@ interface ThinkingPanelProps {
 }
 
 export function ThinkingPanel({ hypothesis, selectedNode, visibleGhosts }: ThinkingPanelProps) {
+  const [isValidationPlanOpen, setIsValidationPlanOpen] = useState(false);
+  const validationPlanId = 'validation-plan';
+
   return (
     <aside className="thinking-panel" aria-label="Thinking Panel">
       <h1>{selectedNode.label}</h1>
@@ -42,10 +46,31 @@ export function ThinkingPanel({ hypothesis, selectedNode, visibleGhosts }: Think
 
       <section className="panel-section">
         <h2>次の一手</h2>
-        <button className="next-action">
+        <button
+          className="next-action"
+          aria-controls={validationPlanId}
+          aria-expanded={isValidationPlanOpen}
+          onClick={() => setIsValidationPlanOpen((current) => !current)}
+        >
           <strong>5社ヒアリング案を作る</strong>
           <span>対象、30分質問、成功条件を整理します。候補ノードは採用後にこの仮説へ反映されます。</span>
         </button>
+        {isValidationPlanOpen ? (
+          <div className="validation-plan" id={validationPlanId}>
+            <h3>30分で確認する質問</h3>
+            <p>
+              対象: {hypothesis.who}。最初の検証: {hypothesis.validation}。
+            </p>
+            <ul>
+              <li>現状の運用で一番重い質問は何ですか？</li>
+              <li>代替手段で十分だと判断される条件は何ですか？</li>
+              <li>支払い意思を判断する条件は何ですか？</li>
+            </ul>
+            <h3>成功条件</h3>
+            <p>5社中2社以上が次回ヒアリングまたはPoC相談に進む。</p>
+            <p className="validation-plan-note">これはローカルの検証メモで、参加者記録ではありません。</p>
+          </div>
+        ) : null}
       </section>
 
       <section className="panel-section">
