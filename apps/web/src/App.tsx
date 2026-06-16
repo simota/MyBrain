@@ -20,10 +20,12 @@ function App() {
           selectedNode={ideaMap.selectedNode}
           visibleGhosts={ideaMap.visibleGhosts}
           acceptedCount={ideaMap.acceptedCount}
+          aiRequestStatus={ideaMap.aiRequestStatus}
           onSelectNode={ideaMap.setSelectedNodeId}
           onAcceptGhost={ideaMap.acceptGhost}
           onDismissGhost={ideaMap.dismissGhost}
           onAlternativeGhost={ideaMap.requestAlternative}
+          onRequestGhosts={ideaMap.requestGhosts}
         />
 
         <ThinkingPanel hypothesis={ideaMap.hypothesis} selectedNode={ideaMap.selectedNode} visibleGhosts={ideaMap.visibleGhosts} />

@@ -1,4 +1,5 @@
 import type { GhostSuggestion, IdeaNode } from '../../domain/types';
+import type { AiRequestStatus } from '../../state/useIdeaMap';
 import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
 import { MindMapNode } from './MindMapNode';
@@ -8,10 +9,12 @@ interface MindMapCanvasProps {
   selectedNode: IdeaNode;
   visibleGhosts: GhostSuggestion[];
   acceptedCount: number;
+  aiRequestStatus: AiRequestStatus;
   onSelectNode: (nodeId: string) => void;
   onAcceptGhost: (ghost: GhostSuggestion, edited?: boolean) => void;
   onDismissGhost: (ghostId: string) => void;
   onAlternativeGhost: (ghost: GhostSuggestion) => void;
+  onRequestGhosts: () => Promise<void>;
 }
 
 export function MindMapCanvas({
@@ -19,10 +22,12 @@ export function MindMapCanvas({
   selectedNode,
   visibleGhosts,
   acceptedCount,
+  aiRequestStatus,
   onSelectNode,
   onAcceptGhost,
   onDismissGhost,
   onAlternativeGhost,
+  onRequestGhosts,
 }: MindMapCanvasProps) {
   return (
     <section className="canvas" aria-label="Mind-map Canvas">
@@ -39,7 +44,12 @@ export function MindMapCanvas({
       {visibleGhosts.map((ghost) => (
         <GhostNode key={ghost.id} ghost={ghost} onAccept={onAcceptGhost} onDismiss={onDismissGhost} onAlternative={onAlternativeGhost} />
       ))}
-      <CommandBar selectedNode={selectedNode} acceptedCount={acceptedCount} />
+      <CommandBar
+        selectedNode={selectedNode}
+        acceptedCount={acceptedCount}
+        aiRequestStatus={aiRequestStatus}
+        onRequestGhosts={onRequestGhosts}
+      />
     </section>
   );
 }

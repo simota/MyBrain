@@ -360,6 +360,18 @@ button {
   border-radius: var(--radius-md);
 }
 
+.command-input button:disabled {
+  cursor: progress;
+  opacity: 0.72;
+}
+
+.command-status {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .thinking-panel {
   padding: 28px;
   overflow: auto;

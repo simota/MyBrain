@@ -36,4 +36,19 @@ describe('App behavior', () => {
     expect(screen.getByRole('heading', { level: 1, name: '競合を考える' })).toBeInTheDocument();
     expect(screen.getByText('採用済み・仮説')).toBeInTheDocument();
   });
+
+  test('requesting AI suggestions refreshes ghost candidates without confirming them', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const ghost = screen.getByLabelText('競合を考える AI提案');
+    await user.click(within(ghost).getByRole('button', { name: '消す' }));
+    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '送信' }));
+
+    expect(await screen.findByLabelText('競合を考える AI提案')).toBeInTheDocument();
+    expect(screen.getByText('ゴースト候補を更新しました。採用するまで正式ノードではありません。')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /競合を考える/ })).not.toBeInTheDocument();
+  });
 });
