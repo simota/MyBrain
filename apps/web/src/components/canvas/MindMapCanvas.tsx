@@ -1,3 +1,4 @@
+import type { PromptActionId } from '../../data/constants';
 import type { GhostSuggestion, IdeaNode } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
 import { CommandBar } from './CommandBar';
@@ -10,7 +11,9 @@ interface MindMapCanvasProps {
   visibleGhosts: GhostSuggestion[];
   acceptedCount: number;
   aiRequestStatus: AiRequestStatus;
+  selectedPromptActionId: PromptActionId;
   onSelectNode: (nodeId: string) => void;
+  onSelectPromptAction: (actionId: PromptActionId) => void;
   onAcceptGhost: (ghost: GhostSuggestion, edited?: boolean) => void;
   onDismissGhost: (ghostId: string) => void;
   onAlternativeGhost: (ghost: GhostSuggestion) => void;
@@ -23,7 +26,9 @@ export function MindMapCanvas({
   visibleGhosts,
   acceptedCount,
   aiRequestStatus,
+  selectedPromptActionId,
   onSelectNode,
+  onSelectPromptAction,
   onAcceptGhost,
   onDismissGhost,
   onAlternativeGhost,
@@ -48,6 +53,8 @@ export function MindMapCanvas({
         selectedNode={selectedNode}
         acceptedCount={acceptedCount}
         aiRequestStatus={aiRequestStatus}
+        selectedPromptActionId={selectedPromptActionId}
+        onSelectPromptAction={onSelectPromptAction}
         onRequestGhosts={onRequestGhosts}
       />
     </section>

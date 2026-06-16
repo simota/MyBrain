@@ -21,7 +21,7 @@ describe('App behavior', () => {
 
     expect(screen.getByRole('button', { name: /営業支援/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
-    expect(screen.getByText(/AIに依頼：営業支援を高単価BtoBに寄せて/)).toBeInTheDocument();
+    expect(screen.getByText(/AIに依頼：営業支援で顧客像を具体化して/)).toBeInTheDocument();
   });
 
   test('accepting a ghost turns it into a selected confirmed node', async () => {
@@ -47,8 +47,22 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: '送信' }));
 
-    expect(await screen.findByLabelText('競合を考える AI提案')).toBeInTheDocument();
+    expect(await screen.findByLabelText('顧客セグメント AI提案')).toBeInTheDocument();
     expect(screen.getByText('ゴースト候補を更新しました。採用するまで正式ノードではありません。')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /競合を考える/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /顧客セグメント/ })).not.toBeInTheDocument();
+  });
+
+  test('selecting a prompt chip changes the next ghost refresh action', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'MVPを小さくする' }));
+    expect(screen.getByRole('button', { name: 'MVPを小さくする' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/AIに依頼：社内FAQ AIで最小MVPに絞って/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '送信' }));
+
+    expect(await screen.findByLabelText('手動で代替 AI提案')).toBeInTheDocument();
+    expect(screen.queryByLabelText('顧客セグメント AI提案')).not.toBeInTheDocument();
   });
 });

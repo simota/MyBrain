@@ -21,7 +21,9 @@ function App() {
           visibleGhosts={ideaMap.visibleGhosts}
           acceptedCount={ideaMap.acceptedCount}
           aiRequestStatus={ideaMap.aiRequestStatus}
+          selectedPromptActionId={ideaMap.selectedPromptActionId}
           onSelectNode={ideaMap.setSelectedNodeId}
+          onSelectPromptAction={ideaMap.setSelectedPromptActionId}
           onAcceptGhost={ideaMap.acceptGhost}
           onDismissGhost={ideaMap.dismissGhost}
           onAlternativeGhost={ideaMap.requestAlternative}

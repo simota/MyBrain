@@ -1,4 +1,4 @@
-import { baseSuggestionChips } from '../../data/constants';
+import { promptActions, type PromptActionId } from '../../data/constants';
 import type { IdeaNode } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
 
@@ -6,6 +6,8 @@ interface CommandBarProps {
   selectedNode: IdeaNode;
   acceptedCount: number;
   aiRequestStatus: AiRequestStatus;
+  selectedPromptActionId: PromptActionId;
+  onSelectPromptAction: (actionId: PromptActionId) => void;
   onRequestGhosts: () => Promise<void>;
 }
 
@@ -16,22 +18,35 @@ const statusText: Record<AiRequestStatus, string> = {
   empty: '候補を取得できませんでした。確認済みノードは変更していません。',
 };
 
-export function CommandBar({ selectedNode, acceptedCount, aiRequestStatus, onRequestGhosts }: CommandBarProps) {
-  const chips = selectedNode.id === 'faq' ? baseSuggestionChips : ['関連前提を確認', '検証質問に変換', '弱点を出す', '次の一手へ'];
+export function CommandBar({
+  selectedNode,
+  acceptedCount,
+  aiRequestStatus,
+  selectedPromptActionId,
+  onSelectPromptAction,
+  onRequestGhosts,
+}: CommandBarProps) {
+  const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
   const isLoading = aiRequestStatus === 'loading';
 
   return (
     <div className="command-bar" aria-label="Command Bar">
       <div className="chips">
-        {chips.map((chip) => (
-          <button className="chip" key={chip}>
-            {chip}
+        {promptActions.map((action) => (
+          <button
+            className={['chip', action.id === selectedPromptActionId ? 'active' : ''].join(' ')}
+            key={action.id}
+            type="button"
+            aria-pressed={action.id === selectedPromptActionId}
+            onClick={() => onSelectPromptAction(action.id)}
+          >
+            {action.label}
           </button>
         ))}
       </div>
       <div className="command-input">
         <span>
-          AIに依頼：{selectedNode.label}を高単価BtoBに寄せて
+          AIに依頼：{selectedNode.label}で{selectedPromptAction.command}
           {acceptedCount > 0 ? `（採用済み ${acceptedCount} 件）` : ''}
         </span>
         <button type="button" onClick={onRequestGhosts} disabled={isLoading} aria-describedby="command-status">
