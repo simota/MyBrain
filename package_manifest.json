@@ -25,6 +25,8 @@
     "docs/11_gtm_pricing_business.md",
     "docs/12_risks_decisions_open_questions.md",
     "docs/13_implementation_handoff.md",
+    "docs/CHARTER.md",
+    "docs/CHARTER.roster.yaml",
     "prompts/ai_actions_prompt_pack.md",
     "prototype/static_mockup.html"
   ]
