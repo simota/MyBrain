@@ -5,6 +5,15 @@ import type { GhostSuggestion } from '../domain/types';
 import type { AiClient } from '../lib/ai';
 import { useIdeaMap } from './useIdeaMap';
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((next) => {
+    resolve = next;
+  });
+
+  return { promise, resolve };
+}
+
 function ghost(index: number): GhostSuggestion {
   return {
     id: `ghost-extra-${index}`,
@@ -159,5 +168,47 @@ describe('useIdeaMap', () => {
 
     expect(result.current.selectedPromptAction.command).toBe('高単価BtoBに寄せて');
     expect(requestedActions).toEqual(['pricing_angle']);
+  });
+
+  test('ignores stale AI suggestions when an older request resolves after a newer one', async () => {
+    const requests: Array<{
+      action: string | undefined;
+      resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
+    }> = [];
+    const aiClient: AiClient = {
+      getGhostSuggestions(input) {
+        const pending = deferred<Awaited<ReturnType<AiClient['getGhostSuggestions']>>>();
+        requests.push({ action: input.action, resolve: pending.resolve });
+        return pending.promise;
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    let firstRequest: Promise<void> | undefined;
+    await act(async () => {
+      firstRequest = result.current.requestGhosts();
+    });
+    act(() => {
+      result.current.setSelectedPromptActionId('pricing_angle');
+    });
+
+    let secondRequest: Promise<void> | undefined;
+    await act(async () => {
+      secondRequest = result.current.requestGhosts();
+    });
+
+    await act(async () => {
+      requests[1]?.resolve({ status: 'ok', ghosts: [ghost(20)] });
+      await secondRequest;
+    });
+    await act(async () => {
+      requests[0]?.resolve({ status: 'ok', ghosts: [ghost(10)] });
+      await firstRequest;
+    });
+
+    expect(requests.map((request) => request.action)).toEqual(['customer_profile', 'pricing_angle']);
+    expect(result.current.visibleGhosts).toHaveLength(1);
+    expect(result.current.visibleGhosts[0]).toMatchObject({ id: 'ghost-extra-20', label: '追加提案20' });
+    expect(result.current.aiRequestStatus).toBe('ready');
   });
 });

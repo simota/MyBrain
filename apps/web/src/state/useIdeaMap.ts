@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { MAX_VISIBLE_GHOSTS, promptActions, type PromptActionId } from '../data/constants';
 import { initialGhosts, initialNodes } from '../data/seed';
 import { buildHypothesis } from '../domain/hypothesis';
@@ -14,6 +14,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const [selectedNodeId, setSelectedNodeId] = useState('faq');
   const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>('customer_profile');
   const [aiRequestStatus, setAiRequestStatus] = useState<AiRequestStatus>('idle');
+  const latestAiRequestId = useRef(0);
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
   const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
@@ -50,6 +51,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   }
 
   async function requestGhosts() {
+    const requestId = latestAiRequestId.current + 1;
+    latestAiRequestId.current = requestId;
     setAiRequestStatus('loading');
 
     try {
@@ -58,6 +61,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
         action: selectedPromptActionId,
         context: { selectedNode, selectedPromptAction },
       });
+      if (requestId !== latestAiRequestId.current) return;
+
       if (suggestionResult.status === 'unavailable') {
         setAiRequestStatus('unavailable');
         return;
@@ -73,6 +78,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
       setGhosts((current) => [...current.filter((ghost) => ghost.parentId !== selectedNode.id), ...scopedGhosts]);
       setAiRequestStatus('ready');
     } catch (_error: unknown) {
+      if (requestId !== latestAiRequestId.current) return;
+
       setAiRequestStatus('unavailable');
     }
   }
