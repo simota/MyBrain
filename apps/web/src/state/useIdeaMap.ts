@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { MAX_VISIBLE_GHOSTS } from '../data/constants';
+import { MAX_VISIBLE_GHOSTS, promptActions, type PromptActionId } from '../data/constants';
 import { initialGhosts, initialNodes } from '../data/seed';
 import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost } from '../domain/nodeFactory';
@@ -12,9 +12,11 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const [nodes, setNodes] = useState<IdeaNode[]>(initialNodes);
   const [ghosts, setGhosts] = useState<GhostSuggestion[]>(initialGhosts);
   const [selectedNodeId, setSelectedNodeId] = useState('faq');
+  const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>('customer_profile');
   const [aiRequestStatus, setAiRequestStatus] = useState<AiRequestStatus>('idle');
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
+  const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
   const visibleGhosts = ghosts.filter((ghost) => ghost.parentId === selectedNode.id).slice(0, MAX_VISIBLE_GHOSTS);
   const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
@@ -51,8 +53,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     try {
       const nextGhosts = await aiClient.getGhostSuggestions({
         nodeId: selectedNode.id,
-        action: 'problem_deep_dive',
-        context: { selectedNode },
+        action: selectedPromptActionId,
+        context: { selectedNode, selectedPromptAction },
       });
       const scopedGhosts = nextGhosts.slice(0, MAX_VISIBLE_GHOSTS).map((ghost) => ({ ...ghost, parentId: selectedNode.id }));
 
@@ -77,7 +79,10 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     acceptedCount: acceptedNodes.length,
     hypothesis,
     aiRequestStatus,
+    selectedPromptAction,
+    selectedPromptActionId,
     setSelectedNodeId,
+    setSelectedPromptActionId,
     acceptGhost,
     dismissGhost,
     requestAlternative,

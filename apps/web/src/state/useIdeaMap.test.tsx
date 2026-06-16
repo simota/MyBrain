@@ -18,8 +18,10 @@ function ghost(index: number): GhostSuggestion {
 
 describe('useIdeaMap', () => {
   test('clamps visible ghosts to MAX_VISIBLE_GHOSTS', async () => {
+    const requestedActions: Array<string | undefined> = [];
     const aiClient: AiClient = {
-      async getGhostSuggestions() {
+      async getGhostSuggestions(input) {
+        requestedActions.push(input.action);
         return Array.from({ length: MAX_VISIBLE_GHOSTS + 2 }, (_item, index) => ghost(index));
       },
     };
@@ -31,6 +33,7 @@ describe('useIdeaMap', () => {
 
     expect(result.current.visibleGhosts).toHaveLength(MAX_VISIBLE_GHOSTS);
     expect(result.current.aiRequestStatus).toBe('ready');
+    expect(requestedActions).toEqual(['customer_profile']);
   });
 
   test('keeps AI ghosts out of confirmed nodes until acceptGhost is called', async () => {
@@ -94,5 +97,26 @@ describe('useIdeaMap', () => {
     expect(result.current.visibleGhosts).toHaveLength(1);
     expect(result.current.visibleGhosts[0]).toMatchObject({ id: aiGhost.id, parentId: 'sales' });
     expect(result.current.ghosts.some((item) => item.parentId === 'faq')).toBe(true);
+  });
+
+  test('uses the selected prompt action for AI requests', async () => {
+    const requestedActions: Array<string | undefined> = [];
+    const aiClient: AiClient = {
+      async getGhostSuggestions(input) {
+        requestedActions.push(input.action);
+        return [ghost(8)];
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    act(() => {
+      result.current.setSelectedPromptActionId('pricing_angle');
+    });
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    expect(result.current.selectedPromptAction.command).toBe('高単価BtoBに寄せて');
+    expect(requestedActions).toEqual(['pricing_angle']);
   });
 });
