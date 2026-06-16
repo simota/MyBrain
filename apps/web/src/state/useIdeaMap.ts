@@ -6,10 +6,13 @@ import { confirmGhost } from '../domain/nodeFactory';
 import type { GhostSuggestion, IdeaNode } from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
 
+export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty';
+
 export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const [nodes, setNodes] = useState<IdeaNode[]>(initialNodes);
   const [ghosts, setGhosts] = useState<GhostSuggestion[]>(initialGhosts);
   const [selectedNodeId, setSelectedNodeId] = useState('faq');
+  const [aiRequestStatus, setAiRequestStatus] = useState<AiRequestStatus>('idle');
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
   const visibleGhosts = ghosts.filter((ghost) => ghost.parentId === selectedNode.id).slice(0, MAX_VISIBLE_GHOSTS);
@@ -43,9 +46,25 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   }
 
   async function requestGhosts() {
-    const nextGhosts = await aiClient.getGhostSuggestions({ nodeId: selectedNode.id, context: { selectedNode } });
-    if (nextGhosts.length > 0) {
-      setGhosts(nextGhosts.slice(0, MAX_VISIBLE_GHOSTS));
+    setAiRequestStatus('loading');
+
+    try {
+      const nextGhosts = await aiClient.getGhostSuggestions({
+        nodeId: selectedNode.id,
+        action: 'problem_deep_dive',
+        context: { selectedNode },
+      });
+      const scopedGhosts = nextGhosts.slice(0, MAX_VISIBLE_GHOSTS).map((ghost) => ({ ...ghost, parentId: selectedNode.id }));
+
+      if (scopedGhosts.length === 0) {
+        setAiRequestStatus('empty');
+        return;
+      }
+
+      setGhosts((current) => [...current.filter((ghost) => ghost.parentId !== selectedNode.id), ...scopedGhosts]);
+      setAiRequestStatus('ready');
+    } catch (_error: unknown) {
+      setAiRequestStatus('empty');
     }
   }
 
@@ -57,6 +76,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     visibleGhosts,
     acceptedCount: acceptedNodes.length,
     hypothesis,
+    aiRequestStatus,
     setSelectedNodeId,
     acceptGhost,
     dismissGhost,

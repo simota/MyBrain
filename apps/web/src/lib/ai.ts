@@ -13,8 +13,12 @@ export interface AiClient {
 }
 
 export class MockAiClient implements AiClient {
-  async getGhostSuggestions(): Promise<GhostSuggestion[]> {
-    return initialGhosts;
+  async getGhostSuggestions(input: AiSuggestionRequest): Promise<GhostSuggestion[]> {
+    return initialGhosts.map((ghost) => ({
+      ...ghost,
+      id: `${ghost.id}-${input.nodeId}`,
+      parentId: input.nodeId,
+    }));
   }
 }
 

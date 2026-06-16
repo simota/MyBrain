@@ -30,6 +30,7 @@ describe('useIdeaMap', () => {
     });
 
     expect(result.current.visibleGhosts).toHaveLength(MAX_VISIBLE_GHOSTS);
+    expect(result.current.aiRequestStatus).toBe('ready');
   });
 
   test('keeps AI ghosts out of confirmed nodes until acceptGhost is called', async () => {
@@ -55,5 +56,43 @@ describe('useIdeaMap', () => {
 
     expect(result.current.nodes).toHaveLength(initialNodeCount + 1);
     expect(result.current.selectedNode).toMatchObject({ label: aiGhost.label, state: 'confirmed' });
+  });
+
+  test('does not mutate confirmed nodes when AI suggestions are empty', async () => {
+    const aiClient: AiClient = {
+      async getGhostSuggestions() {
+        return [];
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+    const initialNodeCount = result.current.nodes.length;
+
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    expect(result.current.nodes).toHaveLength(initialNodeCount);
+    expect(result.current.aiRequestStatus).toBe('empty');
+  });
+
+  test('replaces ghosts only for the selected node', async () => {
+    const aiGhost = ghost(7);
+    const aiClient: AiClient = {
+      async getGhostSuggestions() {
+        return [aiGhost];
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    expect(result.current.visibleGhosts).toHaveLength(1);
+    expect(result.current.visibleGhosts[0]).toMatchObject({ id: aiGhost.id, parentId: 'sales' });
+    expect(result.current.ghosts.some((item) => item.parentId === 'faq')).toBe(true);
   });
 });
