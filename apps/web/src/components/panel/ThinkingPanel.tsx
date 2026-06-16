@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GhostSuggestion, HypothesisSnapshot, IdeaNode } from '../../domain/types';
 
 interface ThinkingPanelProps {
@@ -10,6 +10,10 @@ interface ThinkingPanelProps {
 export function ThinkingPanel({ hypothesis, selectedNode, visibleGhosts }: ThinkingPanelProps) {
   const [isValidationPlanOpen, setIsValidationPlanOpen] = useState(false);
   const validationPlanId = 'validation-plan';
+
+  useEffect(() => {
+    setIsValidationPlanOpen(false);
+  }, [selectedNode.id]);
 
   return (
     <aside className="thinking-panel" aria-label="Thinking Panel">

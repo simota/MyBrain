@@ -81,4 +81,20 @@ describe('App behavior', () => {
     expect(screen.getByText('成功条件')).toBeInTheDocument();
     expect(screen.getByText(/これはローカルの検証メモで、参加者記録ではありません。/)).toBeInTheDocument();
   });
+
+  test('closes the local validation plan when selecting another node', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const nextAction = screen.getByRole('button', { name: /5社ヒアリング案を作る/ });
+    await user.click(nextAction);
+    expect(nextAction).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('30分で確認する質問')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /営業支援/ }));
+
+    expect(screen.getByRole('button', { name: /5社ヒアリング案を作る/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('30分で確認する質問')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
+  });
 });
