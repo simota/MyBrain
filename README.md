@@ -8,6 +8,33 @@
 ```text
 IdeaMap_Studio_Design_Package/
 ├─ README.md
+├─ AGENTS.md
+├─ CLAUDE.md
+├─ package.json
+├─ package-lock.json
+├─ package_manifest.json
+├─ apps/
+│  ├─ web/
+│  │  ├─ index.html
+│  │  ├─ design_tokens.json
+│  │  ├─ package.json
+│  │  └─ src/
+│  │     ├─ App.tsx
+│  │     ├─ components/
+│  │     ├─ data/
+│  │     ├─ domain/
+│  │     ├─ lib/
+│  │     ├─ state/
+│  │     ├─ theme/
+│  │     └─ main.tsx
+│  └─ server/
+│     ├─ package.json
+│     └─ src/
+│        ├─ app.ts
+│        ├─ aiProvider.ts
+│        ├─ aiValidation.ts
+│        ├─ schemas.ts
+│        └─ index.ts
 ├─ docs/
 │  ├─ 00_executive_summary.md
 │  ├─ 01_product_prd.md
@@ -22,7 +49,16 @@ IdeaMap_Studio_Design_Package/
 │  ├─ 10_validation_kpi.md
 │  ├─ 11_gtm_pricing_business.md
 │  ├─ 12_risks_decisions_open_questions.md
-│  └─ 13_implementation_handoff.md
+│  ├─ 13_implementation_handoff.md
+│  ├─ 14_alpha_test_plan.md
+│  ├─ 15_alpha_observation_template.md
+│  ├─ 16_alpha_evidence_decision.md
+│  ├─ 17_v0_1_ux_repair_charter.md
+│  ├─ 18_product_roadmap.md
+│  ├─ CHARTER.md
+│  ├─ CHARTER.roster.yaml
+│  ├─ CHARTER.run.log.md
+│  └─ architecture/
 ├─ assets/
 │  ├─ ui_v1_dashboard.png
 │  ├─ ui_v2_refined_mindmap.png
@@ -34,34 +70,41 @@ IdeaMap_Studio_Design_Package/
 │  └─ ai_actions_prompt_pack.md
 ├─ prototype/
 │  └─ static_mockup.html
-├─ src/
-│  ├─ App.tsx
-│  ├─ App.css
-│  └─ main.tsx
-├─ index.html
-├─ package.json
-├─ package-lock.json
-├─ design_tokens.json
-└─ package_manifest.json
 ```
 
-## Alphaプロトタイプの実行
+## 実行と検証
 
 ```bash
 npm install
 npm run dev
 ```
 
-ローカル確認URL:
+`npm run dev` は `apps/web` の Vite 開発サーバーを起動する。ローカル確認URL:
 
 ```text
 http://localhost:5173/
 ```
 
-ビルド確認:
+バックエンドAPIを起動する場合:
+
+```bash
+npm --workspace apps/server run dev
+```
+
+API確認URL:
+
+```text
+http://localhost:8787/v1/healthz
+```
+
+検証コマンド:
 
 ```bash
 npm run build
+npm test
+npm run typecheck
+python3 -m json.tool package_manifest.json
+python3 -m json.tool apps/web/design_tokens.json
 ```
 
 ## 推奨の読み順
