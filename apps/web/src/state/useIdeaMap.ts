@@ -8,6 +8,45 @@ import { createAiClient, type AiClient } from '../lib/ai';
 
 export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
 
+function toAcceptedNodeId(ghostId: string) {
+  return ghostId.replace(/^ghost-/, 'accepted-');
+}
+
+function suggestionKey(item: Pick<GhostSuggestion | IdeaNode, 'label' | 'type'>) {
+  return `${item.type}:${item.label.trim().toLocaleLowerCase()}`;
+}
+
+function uniqueFreshGhosts(input: {
+  suggestions: GhostSuggestion[];
+  parentId: string;
+  nodes: IdeaNode[];
+  ghosts: GhostSuggestion[];
+}) {
+  const existingGhosts = input.ghosts.filter((ghost) => ghost.parentId === input.parentId);
+  const confirmedChildren = input.nodes.filter((node) => node.parentId === input.parentId);
+  const usedIds = new Set([
+    ...existingGhosts.map((ghost) => ghost.id),
+    ...confirmedChildren.map((node) => node.id),
+    ...confirmedChildren.map((node) => node.id.replace(/^accepted-/, 'ghost-')),
+  ]);
+  const usedKeys = new Set([...existingGhosts.map(suggestionKey), ...confirmedChildren.map(suggestionKey)]);
+  const freshGhosts: GhostSuggestion[] = [];
+
+  for (const suggestion of input.suggestions) {
+    const scopedGhost = { ...suggestion, parentId: input.parentId };
+    const key = suggestionKey(scopedGhost);
+
+    if (usedIds.has(scopedGhost.id) || usedIds.has(toAcceptedNodeId(scopedGhost.id)) || usedKeys.has(key)) continue;
+
+    usedIds.add(scopedGhost.id);
+    usedIds.add(toAcceptedNodeId(scopedGhost.id));
+    usedKeys.add(key);
+    freshGhosts.push(scopedGhost);
+  }
+
+  return freshGhosts.slice(0, MAX_VISIBLE_GHOSTS);
+}
+
 export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const [nodes, setNodes] = useState<IdeaNode[]>(initialNodes);
   const [ghosts, setGhosts] = useState<GhostSuggestion[]>(initialGhosts);
@@ -87,7 +126,12 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
         return;
       }
 
-      const scopedGhosts = suggestionResult.ghosts.slice(0, MAX_VISIBLE_GHOSTS).map((ghost) => ({ ...ghost, parentId: selectedNode.id }));
+      const scopedGhosts = uniqueFreshGhosts({
+        suggestions: suggestionResult.ghosts,
+        parentId: selectedNode.id,
+        nodes,
+        ghosts,
+      });
 
       if (scopedGhosts.length === 0) {
         setAiRequestStatus('empty');

@@ -109,6 +109,52 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('empty');
   });
 
+  test('treats duplicate AI suggestions as empty without replacing current ghosts', async () => {
+    const aiClient: AiClient = {
+      async getGhostSuggestions() {
+        return { status: 'ok', ghosts: [{ ...ghost(3), label: '競合を考える', type: 'competitor' }] };
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+    const initialVisibleGhostIds = result.current.visibleGhosts.map((item) => item.id);
+
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    expect(result.current.visibleGhosts.map((item) => item.id)).toEqual(initialVisibleGhostIds);
+    expect(result.current.aiRequestStatus).toBe('empty');
+  });
+
+  test('filters already confirmed AI suggestions while keeping fresh suggestions', async () => {
+    const duplicateSuggestion = { ...ghost(4), label: '競合を考える', type: 'competitor' } satisfies GhostSuggestion;
+    const freshGhost = ghost(5);
+    const aiClient: AiClient = {
+      async getGhostSuggestions() {
+        return { status: 'ok', ghosts: [duplicateSuggestion, freshGhost] };
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+    const visibleGhost = result.current.visibleGhosts.find((item) => item.label === duplicateSuggestion.label);
+
+    if (!visibleGhost) throw new Error('expected a duplicate initial visible ghost');
+
+    act(() => {
+      result.current.acceptGhost(visibleGhost);
+    });
+    act(() => {
+      result.current.setSelectedNodeId('faq');
+    });
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    expect(result.current.visibleGhosts).toHaveLength(1);
+    expect(result.current.visibleGhosts[0]).toMatchObject({ id: freshGhost.id, label: freshGhost.label });
+    expect(result.current.nodes.filter((node) => node.label === duplicateSuggestion.label)).toHaveLength(1);
+    expect(result.current.aiRequestStatus).toBe('ready');
+  });
+
   test('marks AI suggestions unavailable without mutating confirmed nodes', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
