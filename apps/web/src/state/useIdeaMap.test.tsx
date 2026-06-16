@@ -92,6 +92,25 @@ describe('useIdeaMap', () => {
     expect(result.current.visibleGhosts).toHaveLength(0);
   });
 
+  test('ignores ghost acceptance after the selected node context changes', () => {
+    const { result } = renderHook(() => useIdeaMap());
+    const staleGhost = result.current.visibleGhosts[0];
+    const initialNodeCount = result.current.nodes.length;
+
+    if (!staleGhost) throw new Error('expected an initial visible ghost');
+
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+    act(() => {
+      result.current.acceptGhost(staleGhost);
+    });
+
+    expect(result.current.selectedNode.id).toBe('sales');
+    expect(result.current.nodes).toHaveLength(initialNodeCount);
+    expect(result.current.nodes.some((node) => node.id === staleGhost.id.replace('ghost-', 'accepted-'))).toBe(false);
+  });
+
   test('does not mutate confirmed nodes when AI suggestions are empty', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {

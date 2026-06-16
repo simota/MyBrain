@@ -81,9 +81,11 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   }
 
   function acceptGhost(ghost: GhostSuggestion, edited = false) {
-    if (!ghosts.some((item) => item.id === ghost.id)) return;
+    const currentGhost = visibleGhosts.find((item) => item.id === ghost.id);
 
-    const acceptedNode = confirmGhost(ghost, edited);
+    if (!currentGhost) return;
+
+    const acceptedNode = confirmGhost(currentGhost, edited);
 
     setNodes((current) => (current.some((node) => node.id === acceptedNode.id) ? current : [...current, acceptedNode]));
     setGhosts((current) => current.filter((item) => item.id !== ghost.id));
