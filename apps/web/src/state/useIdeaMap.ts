@@ -22,9 +22,11 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
 
   function acceptGhost(ghost: GhostSuggestion, edited = false) {
+    if (!ghosts.some((item) => item.id === ghost.id)) return;
+
     const acceptedNode = confirmGhost(ghost, edited);
 
-    setNodes((current) => [...current, acceptedNode]);
+    setNodes((current) => (current.some((node) => node.id === acceptedNode.id) ? current : [...current, acceptedNode]));
     setGhosts((current) => current.filter((item) => item.id !== ghost.id));
     setSelectedNodeId(acceptedNode.id);
   }

@@ -61,6 +61,28 @@ describe('useIdeaMap', () => {
     expect(result.current.selectedNode).toMatchObject({ label: aiGhost.label, state: 'confirmed' });
   });
 
+  test('accepts a ghost only once when the same suggestion is submitted twice', async () => {
+    const aiGhost = ghost(2);
+    const aiClient: AiClient = {
+      async getGhostSuggestions() {
+        return [aiGhost];
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    act(() => {
+      result.current.acceptGhost(aiGhost);
+      result.current.acceptGhost(aiGhost);
+    });
+
+    expect(result.current.nodes.filter((node) => node.label === aiGhost.label)).toHaveLength(1);
+    expect(result.current.visibleGhosts).toHaveLength(0);
+  });
+
   test('does not mutate confirmed nodes when AI suggestions are empty', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
