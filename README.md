@@ -34,8 +34,34 @@ IdeaMap_Studio_Design_Package/
 │  └─ ai_actions_prompt_pack.md
 ├─ prototype/
 │  └─ static_mockup.html
+├─ src/
+│  ├─ App.tsx
+│  ├─ App.css
+│  └─ main.tsx
+├─ index.html
+├─ package.json
+├─ package-lock.json
 ├─ design_tokens.json
 └─ package_manifest.json
+```
+
+## Alphaプロトタイプの実行
+
+```bash
+npm install
+npm run dev
+```
+
+ローカル確認URL:
+
+```text
+http://localhost:5173/
+```
+
+ビルド確認:
+
+```bash
+npm run build
 ```
 
 ## 推奨の読み順
@@ -45,6 +71,7 @@ IdeaMap_Studio_Design_Package/
 3. `docs/03_ux_flows.md` と `docs/04_ui_design_spec.md` で体験・画面を確認
 4. `docs/05_mindmap_interaction_spec.md` と `docs/06_ai_experience_spec.md` でコア仕様を確認
 5. `docs/08_technical_architecture.md` と `docs/13_implementation_handoff.md` で実装検討
+6. `docs/14_alpha_test_plan.md` と `docs/15_alpha_observation_template.md` でAlpha検証を実施
 
 ## 重要な設計方針
 
