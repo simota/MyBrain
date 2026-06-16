@@ -55,6 +55,8 @@ IdeaMap_Studio_Design_Package/
 │  ├─ 16_alpha_evidence_decision.md
 │  ├─ 17_v0_1_ux_repair_charter.md
 │  ├─ 18_product_roadmap.md
+│  ├─ 19_v0_1_alpha_retest_readiness_kit.md
+│  ├─ 20_v0_1_alpha_retest_evidence_log.md
 │  ├─ CHARTER.md
 │  ├─ CHARTER.roster.yaml
 │  ├─ CHARTER.run.log.md
@@ -115,6 +117,7 @@ python3 -m json.tool apps/web/design_tokens.json
 4. `docs/05_mindmap_interaction_spec.md` と `docs/06_ai_experience_spec.md` でコア仕様を確認
 5. `docs/08_technical_architecture.md` と `docs/13_implementation_handoff.md` で実装検討
 6. `docs/14_alpha_test_plan.md` と `docs/15_alpha_observation_template.md` でAlpha検証を実施
+7. Alpha No-Go後は `docs/17_v0_1_ux_repair_charter.md`、`docs/19_v0_1_alpha_retest_readiness_kit.md`、`docs/20_v0_1_alpha_retest_evidence_log.md` でリテストを管理
 
 ## 重要な設計方針
 
