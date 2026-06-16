@@ -118,7 +118,12 @@ describe("IdeaMap backend contract", () => {
         suggestion: {
           id: "suggestion-1",
           label: "Validated pain point",
-          type: "problem"
+          type: "problem",
+          state: "suggestion",
+          reason: "This was proposed as an AI candidate before the user accepted it.",
+          confidence: "low",
+          evidence_level: "assumption",
+          created_by: "ai"
         }
       })
     });
@@ -132,5 +137,38 @@ describe("IdeaMap backend contract", () => {
         created_by: "user"
       }
     });
+  });
+
+  it("rejects accept payloads that are not AI-created suggestions", async () => {
+    for (const suggestion of [
+      {
+        id: "confirmed-1",
+        label: "Already confirmed node",
+        type: "problem",
+        state: "confirmed",
+        reason: "Confirmed nodes cannot be accepted as ghost suggestions.",
+        confidence: "low",
+        evidence_level: "assumption",
+        created_by: "ai"
+      },
+      {
+        id: "user-1",
+        label: "User-created candidate",
+        type: "problem",
+        state: "suggestion",
+        reason: "User-created payloads must not masquerade as AI suggestions.",
+        confidence: "low",
+        evidence_level: "assumption",
+        created_by: "user"
+      }
+    ]) {
+      const res = await createApp().request("/v1/suggestions:accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ map_id: "map-1", suggestion })
+      });
+      expect(res.status).toBe(400);
+      await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
+    }
   });
 });

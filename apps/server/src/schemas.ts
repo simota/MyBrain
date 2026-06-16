@@ -61,7 +61,11 @@ export const AcceptSuggestionRequestSchema = z.object({
     id: z.string().trim().min(1).max(120),
     label: z.string().trim().min(1).max(120),
     type: z.enum(nodeTypeValues),
-    reason: z.string().trim().max(500).optional()
+    state: z.literal("suggestion"),
+    reason: z.string().trim().min(1).max(500),
+    confidence: z.enum(["unknown", "low", "medium", "high"]),
+    evidence_level: z.enum(evidenceLevelValues),
+    created_by: z.literal("ai")
   }),
   map_id: z.string().trim().min(1).max(120),
   parent_id: z.string().trim().min(1).max(120).nullable().optional(),
