@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
-import { MockAIProvider, type AIProvider, type GenerateMapInput, type HypothesisInput, type SuggestionsInput, type ValidationInput } from "./aiProvider.js";
+import { createAIProvider, MockAIProvider, type AIProvider, type GenerateMapInput, type HypothesisInput, type SuggestionsInput, type ValidationInput } from "./aiProvider.js";
 import type { AISuggestionsResponse, SuggestionCandidate } from "./types.js";
 
 class TooManySuggestionsProvider extends MockAIProvider {
@@ -105,6 +105,18 @@ describe("IdeaMap backend contract", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "problem_deep_dive", context: {} })
     });
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
+  });
+
+  it("does not fall back to mock suggestions for unsupported provider modes", async () => {
+    const provider = createAIProvider({ AI_PROVIDER: "real", M0_GATE_PASSED: "true" });
+    const res = await createApp(provider).request("/v1/nodes/node-1/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: {} })
+    });
+
     expect(res.status).toBe(502);
     await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
   });

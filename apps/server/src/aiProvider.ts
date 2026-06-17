@@ -143,11 +143,25 @@ export class MockAIProvider implements AIProvider {
   }
 }
 
-export function createAIProvider(env: NodeJS.ProcessEnv = process.env): AIProvider {
-  const gatePassed = env["M0_GATE_PASSED"] === "true";
-  const providerMode = env["AI_PROVIDER"] ?? "mock";
-  if (providerMode === "real" && gatePassed) {
-    return new MockAIProvider();
+class UnavailableAIProvider implements AIProvider {
+  async generateMap(_input: GenerateMapInput): Promise<unknown> {
+    return { schema_version: "ai.v1", provider_status: "unavailable" };
   }
-  return new MockAIProvider();
+
+  async generateSuggestions(_input: SuggestionsInput): Promise<unknown> {
+    return { schema_version: "ai.v1", provider_status: "unavailable" };
+  }
+
+  async generateHypothesis(_input: HypothesisInput): Promise<unknown> {
+    return { schema_version: "ai.v1", provider_status: "unavailable" };
+  }
+
+  async generateValidation(_input: ValidationInput): Promise<unknown> {
+    return { schema_version: "ai.v1", provider_status: "unavailable" };
+  }
+}
+
+export function createAIProvider(env: NodeJS.ProcessEnv = process.env): AIProvider {
+  const providerMode = env["AI_PROVIDER"] ?? "mock";
+  return providerMode === "mock" ? new MockAIProvider() : new UnavailableAIProvider();
 }
