@@ -68,12 +68,11 @@ function parseCandidate(value: unknown): AiV1Candidate | null {
 }
 
 export function parseAiV1SuggestionsResponse(output: unknown, parentId: string): GhostSuggestion[] {
-  if (!isRecord(output) || output.schema_version !== 'ai.v1' || !Array.isArray(output.candidates) || !Array.isArray(output.questions)) {
+  if (!isAiV1SuggestionsResponse(output)) {
     return [];
   }
 
   return output.candidates
-    .slice(0, MAX_VISIBLE_GHOSTS)
     .map(parseCandidate)
     .filter((candidate): candidate is AiV1Candidate => candidate !== null)
     .map((candidate, index) => ({
@@ -89,6 +88,9 @@ export function parseAiV1SuggestionsResponse(output: unknown, parentId: string):
 
 export function isAiV1SuggestionsResponse(output: unknown): output is AiV1SuggestionsResponse {
   if (!isRecord(output) || output.schema_version !== 'ai.v1' || !Array.isArray(output.candidates) || !Array.isArray(output.questions)) {
+    return false;
+  }
+  if (output.candidates.length > MAX_VISIBLE_GHOSTS || output.questions.length > MAX_VISIBLE_GHOSTS) {
     return false;
   }
 

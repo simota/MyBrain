@@ -71,6 +71,34 @@ describe('HttpAiClient', () => {
     await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual({ status: 'ok', ghosts: [] });
   });
 
+  test('marks over-cap suggestion responses unavailable instead of trimming them', async () => {
+    const client = new HttpAiClient('http://localhost:8787');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            schema_version: 'ai.v1',
+            candidates: Array.from({ length: 7 }, (_item, index) => ({
+              id: `candidate-${index}`,
+              label: `候補${index}`,
+              type: 'problem',
+              state: 'suggestion',
+              reason: '候補数上限を超える応答は契約違反です。',
+              confidence: 'low',
+              evidence_level: 'assumption',
+              created_by: 'ai',
+            })),
+            questions: [],
+          }),
+        ),
+      ),
+    );
+
+    await expect(client.getGhostSuggestions({ nodeId: 'faq' })).resolves.toEqual({ status: 'unavailable' });
+  });
+
   test('marks invalid, failed, or thrown responses unavailable', async () => {
     const client = new HttpAiClient('http://localhost:8787');
 
