@@ -33,13 +33,27 @@ const validators: { [K in keyof AIOutputByKind]: ValidateFunction<AIOutputByKind
   validation: ajv.compile<AIValidationResponse>(aiV1Schemas.validation)
 };
 
+function hasDuplicateSuggestionCandidateIds(output: AISuggestionsResponse): boolean {
+  const seen = new Set<string>();
+
+  for (const candidate of output.candidates) {
+    if (seen.has(candidate.id)) return true;
+    seen.add(candidate.id);
+  }
+
+  return false;
+}
+
 export function validateAIOutput<K extends keyof AIOutputByKind>(
   kind: K,
   output: unknown
 ): Valid<AIOutputByKind[K]> | Invalid {
   const validate = validators[kind];
   if (validate(output)) {
-    return { ok: true, value: output };
+    if (kind === "suggestions" && hasDuplicateSuggestionCandidateIds(output as AISuggestionsResponse)) {
+      return { ok: false, error_code: "AI_OUTPUT_INVALID" };
+    }
+    return { ok: true, value: output as AIOutputByKind[K] };
   }
   return { ok: false, error_code: "AI_OUTPUT_INVALID" };
 }

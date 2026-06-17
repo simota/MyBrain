@@ -33,6 +33,38 @@ class EmptySuggestionsProvider extends MockAIProvider {
   }
 }
 
+class DuplicateSuggestionIdsProvider extends MockAIProvider {
+  override async generateSuggestions(_input: SuggestionsInput): Promise<AISuggestionsResponse> {
+    const candidates: SuggestionCandidate[] = [
+      {
+        id: "same-candidate",
+        label: "First candidate",
+        type: "problem",
+        state: "suggestion",
+        reason: "Duplicate ids make later accept or dismiss actions ambiguous.",
+        confidence: "low",
+        evidence_level: "assumption",
+        created_by: "ai"
+      },
+      {
+        id: "same-candidate",
+        label: "Second candidate",
+        type: "risk",
+        state: "suggestion",
+        reason: "The server contract should reject duplicates before UI state exists.",
+        confidence: "low",
+        evidence_level: "assumption",
+        created_by: "ai"
+      }
+    ];
+    return {
+      schema_version: "ai.v1",
+      candidates,
+      questions: []
+    };
+  }
+}
+
 class RootSuggestionProvider implements AIProvider {
   private readonly fallback = new MockAIProvider();
 
@@ -166,6 +198,17 @@ describe("IdeaMap backend contract", () => {
       candidates: [],
       questions: []
     });
+  });
+
+  it("rejects duplicate suggestion candidate ids before they reach callers", async () => {
+    const res = await createApp(new DuplicateSuggestionIdsProvider()).request("/v1/nodes/node-1/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: {} })
+    });
+
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
   });
 
   it.each(["%20", "x".repeat(121)])("rejects invalid suggestion node id %s before invoking the provider", async (nodeId) => {
