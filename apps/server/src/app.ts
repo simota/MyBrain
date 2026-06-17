@@ -43,7 +43,7 @@ function invalidAIOutput(c: Context<AppEnv>): Response {
 }
 
 function acceptedNode(input: {
-  suggestion: { id: string; label: string; type: IdeaNode["type"] };
+  suggestion: { id: string; label: string; type: Exclude<IdeaNode["type"], "root"> };
   map_id: string;
   parent_id?: string | null | undefined;
   position_x: number;

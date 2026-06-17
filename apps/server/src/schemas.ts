@@ -15,6 +15,18 @@ const nodeTypeValues = [
   "learning"
 ] as const;
 
+const suggestionNodeTypeValues = [
+  "idea",
+  "customer",
+  "problem",
+  "solution",
+  "revenue",
+  "competitor",
+  "risk",
+  "mvp",
+  "learning"
+] as const;
+
 const nodeStateValues = [
   "suggestion",
   "confirmed",
@@ -63,7 +75,7 @@ export const AcceptSuggestionRequestSchema = z.object({
   suggestion: z.object({
     id: z.string().trim().min(1).max(120),
     label: z.string().trim().min(1).max(120),
-    type: z.enum(nodeTypeValues),
+    type: z.enum(suggestionNodeTypeValues),
     state: z.literal("suggestion"),
     reason: z.string().trim().min(1).max(500),
     confidence: z.enum(["unknown", "low", "medium", "high"]),
@@ -88,6 +100,7 @@ const stringSchema = { type: "string", minLength: 1, maxLength: 500 } as const;
 const confidenceSchema = { enum: ["unknown", "low", "medium", "high"] } as const;
 const evidenceLevelSchema = { enum: evidenceLevelValues } as const;
 const nodeTypeSchema = { enum: nodeTypeValues } as const;
+const suggestionNodeTypeSchema = { enum: suggestionNodeTypeValues } as const;
 const nodeStateSchema = { enum: nodeStateValues } as const;
 
 export const aiV1NodeJsonSchema = {
@@ -145,7 +158,7 @@ export const aiV1SuggestionCandidateJsonSchema = {
   properties: {
     id: stringSchema,
     label: { type: "string", minLength: 1, maxLength: 120 },
-    type: nodeTypeSchema,
+    type: suggestionNodeTypeSchema,
     state: { const: "suggestion" },
     reason: { type: "string", minLength: 1, maxLength: 500 },
     confidence: confidenceSchema,

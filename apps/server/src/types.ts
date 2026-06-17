@@ -60,7 +60,7 @@ export interface IdeaEdge {
 export interface SuggestionCandidate {
   id: string;
   label: string;
-  type: NodeType;
+  type: Exclude<NodeType, "root">;
   state: "suggestion";
   reason: string;
   confidence: "unknown" | "low" | "medium" | "high";

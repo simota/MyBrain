@@ -33,6 +33,41 @@ class EmptySuggestionsProvider extends MockAIProvider {
   }
 }
 
+class RootSuggestionProvider implements AIProvider {
+  private readonly fallback = new MockAIProvider();
+
+  async generateMap(input: GenerateMapInput): Promise<unknown> {
+    return this.fallback.generateMap(input);
+  }
+
+  async generateSuggestions(_input: SuggestionsInput): Promise<unknown> {
+    return {
+      schema_version: "ai.v1",
+      candidates: [
+        {
+          id: "root-candidate",
+          label: "Duplicate root",
+          type: "root",
+          state: "suggestion",
+          reason: "Ghost suggestions must not create a second root node.",
+          confidence: "low",
+          evidence_level: "assumption",
+          created_by: "ai"
+        }
+      ],
+      questions: []
+    };
+  }
+
+  async generateHypothesis(input: HypothesisInput): Promise<unknown> {
+    return this.fallback.generateHypothesis(input);
+  }
+
+  async generateValidation(input: ValidationInput): Promise<unknown> {
+    return this.fallback.generateValidation(input);
+  }
+}
+
 class CountingSuggestionsProvider extends MockAIProvider {
   calls = 0;
 
@@ -156,6 +191,17 @@ describe("IdeaMap backend contract", () => {
     await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
   });
 
+  it("rejects root-typed AI suggestion candidates before they reach callers", async () => {
+    const res = await createApp(new RootSuggestionProvider()).request("/v1/nodes/node-1/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: {} })
+    });
+
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
+  });
+
   it("does not fall back to mock suggestions for unsupported provider modes", async () => {
     const provider = createAIProvider({ AI_PROVIDER: "real", M0_GATE_PASSED: "true" });
     const res = await createApp(provider).request("/v1/nodes/node-1/suggestions", {
@@ -229,6 +275,29 @@ describe("IdeaMap backend contract", () => {
       expect(res.status).toBe(400);
       await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
     }
+  });
+
+  it("rejects root-typed accept payloads", async () => {
+    const res = await createApp().request("/v1/suggestions:accept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        map_id: "map-1",
+        suggestion: {
+          id: "root-candidate",
+          label: "Duplicate root",
+          type: "root",
+          state: "suggestion",
+          reason: "Accepting a root suggestion would create a second map root.",
+          confidence: "low",
+          evidence_level: "assumption",
+          created_by: "ai"
+        }
+      })
+    });
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
   });
 
   it("returns markdown export for a valid map id", async () => {
