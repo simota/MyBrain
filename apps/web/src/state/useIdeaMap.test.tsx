@@ -438,4 +438,74 @@ describe('useIdeaMap', () => {
     expect(result.current.ghosts.some((item) => item.id === 'ghost-extra-32')).toBe(false);
     expect(result.current.aiRequestStatus).toBe('idle');
   });
+
+  test('ignores in-flight AI suggestions after dismissing a visible ghost', async () => {
+    const requests: Array<{
+      resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
+    }> = [];
+    const aiClient: AiClient = {
+      getGhostSuggestions() {
+        const pending = deferred<Awaited<ReturnType<AiClient['getGhostSuggestions']>>>();
+        requests.push({ resolve: pending.resolve });
+        return pending.promise;
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+    const visibleGhost = result.current.visibleGhosts[0];
+
+    if (!visibleGhost) throw new Error('expected an initial visible ghost');
+
+    let request: Promise<void> | undefined;
+    await act(async () => {
+      request = result.current.requestGhosts();
+    });
+    act(() => {
+      result.current.dismissGhost(visibleGhost.id);
+    });
+
+    await act(async () => {
+      requests[0]?.resolve({ status: 'ok', ghosts: [ghost(33)] });
+      await request;
+    });
+
+    expect(result.current.visibleGhosts.some((item) => item.id === visibleGhost.id)).toBe(false);
+    expect(result.current.ghosts.some((item) => item.id === 'ghost-extra-33')).toBe(false);
+    expect(result.current.aiRequestStatus).toBe('idle');
+  });
+
+  test('ignores in-flight AI suggestions after requesting a local alternative', async () => {
+    const requests: Array<{
+      resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
+    }> = [];
+    const aiClient: AiClient = {
+      getGhostSuggestions() {
+        const pending = deferred<Awaited<ReturnType<AiClient['getGhostSuggestions']>>>();
+        requests.push({ resolve: pending.resolve });
+        return pending.promise;
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+    const visibleGhost = result.current.visibleGhosts[0];
+
+    if (!visibleGhost) throw new Error('expected an initial visible ghost');
+
+    let request: Promise<void> | undefined;
+    await act(async () => {
+      request = result.current.requestGhosts();
+    });
+    act(() => {
+      result.current.requestAlternative(visibleGhost);
+    });
+
+    await act(async () => {
+      requests[0]?.resolve({ status: 'ok', ghosts: [ghost(34)] });
+      await request;
+    });
+
+    expect(result.current.visibleGhosts.find((item) => item.id === visibleGhost.id)).toMatchObject({
+      label: `${visibleGhost.label}の別案`,
+    });
+    expect(result.current.ghosts.some((item) => item.id === 'ghost-extra-34')).toBe(false);
+    expect(result.current.aiRequestStatus).toBe('idle');
+  });
 });

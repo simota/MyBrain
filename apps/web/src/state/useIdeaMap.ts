@@ -99,6 +99,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
     if (!currentGhost) return;
 
+    invalidatePendingAiRequest();
     setGhosts((current) => current.filter((item) => item.id !== ghostId));
   }
 
@@ -107,6 +108,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
     if (!currentGhost) return;
 
+    invalidatePendingAiRequest();
     setGhosts((current) =>
       current.map((item) =>
         item.id === currentGhost.id
