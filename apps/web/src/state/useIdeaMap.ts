@@ -68,6 +68,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
   function selectNode(nodeId: string) {
     if (nodeId === selectedNodeId) return;
+    if (!nodes.some((node) => node.id === nodeId)) return;
 
     invalidatePendingAiRequest();
     setSelectedNodeId(nodeId);
@@ -89,7 +90,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
     setNodes((current) => (current.some((node) => node.id === acceptedNode.id) ? current : [...current, acceptedNode]));
     setGhosts((current) => current.filter((item) => item.id !== ghost.id));
-    selectNode(acceptedNode.id);
+    invalidatePendingAiRequest();
+    setSelectedNodeId(acceptedNode.id);
   }
 
   function dismissGhost(ghostId: string) {

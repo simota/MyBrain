@@ -152,6 +152,31 @@ describe('useIdeaMap', () => {
     });
   });
 
+  test('ignores unknown node selection without resetting local AI request state', async () => {
+    const aiClient: AiClient = {
+      async getGhostSuggestions() {
+        return { status: 'ok', ghosts: [ghost(40)] };
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    const selectedNodeId = result.current.selectedNodeId;
+    const visibleGhostIds = result.current.visibleGhosts.map((item) => item.id);
+
+    act(() => {
+      result.current.setSelectedNodeId('missing-node');
+    });
+
+    expect(result.current.selectedNodeId).toBe(selectedNodeId);
+    expect(result.current.selectedNode.id).toBe(selectedNodeId);
+    expect(result.current.visibleGhosts.map((item) => item.id)).toEqual(visibleGhostIds);
+    expect(result.current.aiRequestStatus).toBe('ready');
+  });
+
   test('does not mutate confirmed nodes when AI suggestions are empty', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
