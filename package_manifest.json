@@ -6,6 +6,7 @@
   "files": [
     "AGENTS.md",
     "CLAUDE.md",
+    "Makefile",
     "README.md",
     "apps/server/.gitignore",
     "apps/server/package.json",
