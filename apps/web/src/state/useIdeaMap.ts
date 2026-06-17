@@ -1,15 +1,85 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_VISIBLE_GHOSTS, promptActions, type PromptActionId } from '../data/constants';
 import { initialGhosts, initialNodes } from '../data/seed';
 import { buildHypothesis } from '../domain/hypothesis';
-import { confirmGhost } from '../domain/nodeFactory';
-import type { GhostSuggestion, IdeaNode } from '../domain/types';
+import { confirmGhost, makeNode } from '../domain/nodeFactory';
+import type { GhostSuggestion, IdeaNode, NodeComment } from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
 
 export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
 
+const LOCAL_DRAFT_STORAGE_KEY = 'ideamap.local-draft.v1';
+
+interface IdeaMapDraft {
+  version: 1;
+  hasStarted: boolean;
+  theme: string;
+  nodes: IdeaNode[];
+  ghosts: GhostSuggestion[];
+  nodeComments: NodeComment[];
+  selectedNodeId: string;
+  selectedPromptActionId: PromptActionId;
+}
+
 function toAcceptedNodeId(ghostId: string) {
   return ghostId.replace(/^ghost-/, 'accepted-');
+}
+
+function maxSequence(items: string[], prefix: string) {
+  return items.reduce((max, item) => {
+    if (!item.startsWith(prefix)) return max;
+
+    const value = Number(item.slice(prefix.length));
+    return Number.isInteger(value) && value > max ? value : max;
+  }, 0);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isPromptActionId(value: unknown): value is PromptActionId {
+  return typeof value === 'string' && promptActions.some((action) => action.id === value);
+}
+
+function getLocalStorage() {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    return window.localStorage;
+  } catch (_error: unknown) {
+    return null;
+  }
+}
+
+function readLocalDraft(): IdeaMapDraft | null {
+  const storage = getLocalStorage();
+  if (!storage) return null;
+
+  try {
+    const raw = storage.getItem(LOCAL_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || parsed.version !== 1) return null;
+    if (typeof parsed.theme !== 'string' || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.ghosts)) return null;
+    if (!Array.isArray(parsed.nodeComments) || typeof parsed.selectedNodeId !== 'string') return null;
+    if (!isPromptActionId(parsed.selectedPromptActionId)) return null;
+    if (!parsed.nodes.some((node) => isRecord(node) && node.id === parsed.selectedNodeId)) return null;
+
+    return {
+      version: 1,
+      hasStarted: parsed.hasStarted === true,
+      theme: parsed.theme,
+      nodes: parsed.nodes as IdeaNode[],
+      ghosts: parsed.ghosts as GhostSuggestion[],
+      nodeComments: parsed.nodeComments as NodeComment[],
+      selectedNodeId: parsed.selectedNodeId,
+      selectedPromptActionId: parsed.selectedPromptActionId,
+    };
+  } catch (_error: unknown) {
+    return null;
+  }
 }
 
 function suggestionKey(item: Pick<GhostSuggestion | IdeaNode, 'label' | 'type'>) {
@@ -47,20 +117,111 @@ function uniqueFreshGhosts(input: {
   return freshGhosts.slice(0, MAX_VISIBLE_GHOSTS);
 }
 
+function buildLocalInitialNodes(theme: string): IdeaNode[] {
+  const descriptionsByNodeId: Record<string, string> = {
+    sales: `${theme}を営業・提案業務へ応用する案`,
+    recruiting: `${theme}を採用・オンボーディングへ応用する案`,
+    reports: `${theme}を業界特化レポートへ応用する案`,
+    subsidy: `${theme}を申請・要件確認へ応用する案`,
+    faq: `${theme}を社内FAQとナレッジ検索へ絞る案`,
+  };
+
+  return initialNodes.map((node) => {
+    if (node.id === 'root') return { ...node, label: theme, description: '入力テーマ' };
+    if (node.type === 'idea') return { ...node, description: descriptionsByNodeId[node.id] ?? `${theme}から展開する候補` };
+    return node;
+  });
+}
+
+function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
+  const ids = new Set([nodeId]);
+  let changed = true;
+
+  while (changed) {
+    changed = false;
+    for (const node of nodes) {
+      if (node.parentId && ids.has(node.parentId) && !ids.has(node.id)) {
+        ids.add(node.id);
+        changed = true;
+      }
+    }
+  }
+
+  return ids;
+}
+
+function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedNode: IdeaNode; hypothesis: ReturnType<typeof buildHypothesis> }) {
+  const confirmedNodes = input.nodes.filter((node) => node.state !== 'rejected');
+  const childNodes = input.nodes.filter((node) => node.parentId === input.selectedNode.id);
+
+  return [
+    `# ${input.theme}`,
+    '',
+    '## 仮説',
+    `${input.hypothesis.who}では、${input.hypothesis.problem}。${input.hypothesis.solution}ことで価値を作れるのではないか。`,
+    '',
+    '## マップ概要',
+    ...confirmedNodes.map((node) => `- ${node.label} (${node.type})${node.description ? `: ${node.description}` : ''}`),
+    '',
+    `## 選択中の枝: ${input.selectedNode.label}`,
+    ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- 子ノードはまだありません。']),
+    '',
+    '## 未検証の問い',
+    ...input.hypothesis.openQuestions.map((question) => `- ${question}`),
+    '',
+    '## 次の検証アクション',
+    `- ${input.hypothesis.validation}`,
+  ].join('\n');
+}
+
 export function useIdeaMap(aiClient: AiClient = createAiClient()) {
-  const [nodes, setNodes] = useState<IdeaNode[]>(initialNodes);
-  const [ghosts, setGhosts] = useState<GhostSuggestion[]>(initialGhosts);
-  const [selectedNodeId, setSelectedNodeId] = useState('faq');
-  const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>('customer_profile');
+  const restoredDraft = useMemo(() => readLocalDraft(), []);
+  const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
+  const [theme, setTheme] = useState(restoredDraft?.theme ?? 'AI BtoB SaaS');
+  const [nodes, setNodes] = useState<IdeaNode[]>(restoredDraft?.nodes ?? initialNodes);
+  const [ghosts, setGhosts] = useState<GhostSuggestion[]>(restoredDraft?.ghosts ?? initialGhosts);
+  const [nodeComments, setNodeComments] = useState<NodeComment[]>(restoredDraft?.nodeComments ?? []);
+  const [selectedNodeId, setSelectedNodeId] = useState(restoredDraft?.selectedNodeId ?? 'faq');
+  const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>(
+    restoredDraft?.selectedPromptActionId ?? 'customer_profile',
+  );
   const [aiRequestStatus, setAiRequestStatus] = useState<AiRequestStatus>('idle');
   const latestAiRequestId = useRef(0);
+  const manualNodeSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).map((node) => node.id), 'user-node-'));
+  const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
   const inFlightAiRequest = useRef<{ nodeId: string; actionId: PromptActionId } | null>(null);
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
   const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
   const visibleGhosts = ghosts.filter((ghost) => ghost.parentId === selectedNode.id).slice(0, MAX_VISIBLE_GHOSTS);
   const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
+  const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
+  const markdownDraft = useMemo(() => buildMarkdownDraft({ theme, nodes, selectedNode, hypothesis }), [hypothesis, nodes, selectedNode, theme]);
+
+  useEffect(() => {
+    if (!hasStarted) return;
+
+    const storage = getLocalStorage();
+    if (!storage) return;
+
+    const draft: IdeaMapDraft = {
+      version: 1,
+      hasStarted,
+      theme,
+      nodes,
+      ghosts,
+      nodeComments,
+      selectedNodeId: selectedNode.id,
+      selectedPromptActionId,
+    };
+
+    try {
+      storage.setItem(LOCAL_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    } catch (_error: unknown) {
+      // Local autosave is best-effort; UI state must remain usable if storage is unavailable.
+    }
+  }, [ghosts, hasStarted, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme]);
 
   function invalidatePendingAiRequest() {
     latestAiRequestId.current += 1;
@@ -81,6 +242,100 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
     invalidatePendingAiRequest();
     setSelectedPromptActionId(actionId);
+  }
+
+  function selectNextNode() {
+    const selectedIndex = nodes.findIndex((node) => node.id === selectedNode.id);
+    const nextNode = nodes[(selectedIndex + 1) % nodes.length] ?? nodes[0];
+    if (!nextNode || nextNode.id === selectedNode.id) return;
+
+    invalidatePendingAiRequest();
+    setSelectedNodeId(nextNode.id);
+  }
+
+  function startTheme(rawTheme: string) {
+    const nextTheme = rawTheme.trim();
+    if (!nextTheme) return false;
+
+    invalidatePendingAiRequest();
+    setTheme(nextTheme);
+    setNodes(buildLocalInitialNodes(nextTheme));
+    setNodeComments([]);
+    setSelectedNodeId('root');
+    setHasStarted(true);
+    return true;
+  }
+
+  function addChildNode(rawLabel: string) {
+    const label = rawLabel.trim();
+    if (!label) return false;
+
+    const childCount = nodes.filter((node) => node.parentId === selectedNode.id).length;
+    manualNodeSequence.current += 1;
+    const childNode = makeNode(
+      `user-node-${manualNodeSequence.current}`,
+      label,
+      selectedNode.type === 'root' ? 'idea' : 'learning',
+      { left: `${18 + (childCount % 4) * 18}%`, top: `${42 + Math.floor(childCount / 4) * 12}%` },
+      {
+        parentId: selectedNode.id,
+        createdBy: 'user',
+        state: 'edited',
+        description: `${selectedNode.label}から手動追加`,
+      },
+    );
+
+    invalidatePendingAiRequest();
+    setNodes((current) => [...current, childNode]);
+    setSelectedNodeId(childNode.id);
+    return true;
+  }
+
+  function editSelectedNode(rawLabel: string) {
+    const label = rawLabel.trim();
+    if (!label) return false;
+
+    invalidatePendingAiRequest();
+    setNodes((current) =>
+      current.map((node) =>
+        node.id === selectedNode.id ? { ...node, label, state: node.id === 'root' ? node.state : 'edited' } : node,
+      ),
+    );
+    if (selectedNode.id === 'root') setTheme(label);
+    return true;
+  }
+
+  function deleteSelectedNode() {
+    if (selectedNode.id === 'root') return false;
+
+    const removedIds = collectNodeAndDescendantIds(nodes, selectedNode.id);
+    const nextSelectedNodeId = selectedNode.parentId ?? 'root';
+
+    invalidatePendingAiRequest();
+    setNodes((current) => current.filter((node) => !removedIds.has(node.id)));
+    setGhosts((current) => current.filter((ghost) => !removedIds.has(ghost.parentId)));
+    setNodeComments((current) => current.filter((comment) => !removedIds.has(comment.nodeId)));
+    setSelectedNodeId(nextSelectedNodeId);
+    return true;
+  }
+
+  function addNodeComment(rawBody: string) {
+    const body = rawBody.trim();
+    if (!body) return false;
+
+    commentSequence.current += 1;
+    setNodeComments((current) => [
+      {
+        id: `local-comment-${commentSequence.current}`,
+        nodeId: selectedNode.id,
+        body,
+        commenterLabel: 'Local teammate',
+        createdAtLabel: 'ローカルメモ',
+        scope: 'local_mock',
+      },
+      ...current,
+    ]);
+    return true;
   }
 
   function acceptGhost(ghost: GhostSuggestion, edited = false) {
@@ -176,19 +431,41 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     }
   }
 
+  async function copyMarkdownToClipboard() {
+    if (!navigator.clipboard?.writeText) return false;
+
+    try {
+      await navigator.clipboard.writeText(markdownDraft);
+      return true;
+    } catch (_error: unknown) {
+      return false;
+    }
+  }
+
   return {
     nodes,
     ghosts,
+    theme,
+    hasStarted,
     selectedNode,
     selectedNodeId,
+    selectedNodeComments,
     visibleGhosts,
     acceptedCount: acceptedNodes.length,
     hypothesis,
+    markdownDraft,
     aiRequestStatus,
     selectedPromptAction,
     selectedPromptActionId,
     setSelectedNodeId: selectNode,
+    selectNextNode,
     setSelectedPromptActionId: selectPromptAction,
+    startTheme,
+    addChildNode,
+    editSelectedNode,
+    deleteSelectedNode,
+    addNodeComment,
+    copyMarkdownToClipboard,
     acceptGhost,
     dismissGhost,
     requestAlternative,

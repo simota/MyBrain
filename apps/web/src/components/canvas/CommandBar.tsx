@@ -50,7 +50,13 @@ export function CommandBar({
           AIに依頼：{selectedNode.label}で{selectedPromptAction.command}
           {acceptedCount > 0 ? `（採用済み ${acceptedCount} 件）` : ''}
         </span>
-        <button type="button" onClick={onRequestGhosts} disabled={isLoading} aria-describedby="command-status">
+        <button
+          type="button"
+          onClick={onRequestGhosts}
+          disabled={isLoading}
+          aria-describedby="command-status"
+          data-command-trigger="true"
+        >
           {isLoading ? '作成中' : '送信'}
         </button>
       </div>

@@ -38,6 +38,9 @@ const apiSuggestionActions: readonly string[] = [
 
 const localActionToApiAction: Record<string, ApiSuggestionAction> = {
   customer_profile: 'customer_deep_dive',
+  problem_frame: 'problem_deep_dive',
+  solution_generation: 'solution_generation',
+  revenue_model: 'hypothesis_generation',
   competitor_scan: 'competitor_analysis',
   mvp_slice: 'solution_generation',
   pricing_angle: 'hypothesis_generation',
@@ -49,6 +52,24 @@ const mockGhostTemplatesByAction: Record<string, MockGhostTemplate[]> = {
     { label: '利用場面', type: 'problem', reason: 'いつ困るのかを特定すると、価値を感じる瞬間が見えます。', tone: 'danger' },
     { label: '決裁者', type: 'revenue', reason: '利用者と支払者が違う可能性を早めに確認します。', tone: 'amber' },
     { label: '初回接点', type: 'learning', reason: '最初に話を聞ける相手を具体化すると検証が進みます。', tone: 'blue' },
+  ],
+  problem_frame: [
+    { label: '切実な課題', type: 'problem', reason: '放置した時の損失や頻度を言語化すると優先度を判断できます。', tone: 'danger' },
+    { label: '発生タイミング', type: 'problem', reason: '業務のどの瞬間に困るかを絞ると検証質問が鋭くなります。', tone: 'danger' },
+    { label: '既存回避策', type: 'competitor', reason: '今の手作業や表計算が十分なら新規導入理由が弱くなります。', tone: 'amber' },
+    { label: '損失指標', type: 'learning', reason: '時間、ミス、機会損失のどれを測るか先に決めます。', tone: 'blue' },
+  ],
+  solution_generation: [
+    { label: '最小解決策', type: 'solution', reason: '最初は1つの利用場面だけを解決して価値を確認します。', tone: 'purple' },
+    { label: '運用導線', type: 'solution', reason: '既存ツールの中で完結すると初回導入の摩擦を下げられます。', tone: 'purple' },
+    { label: '人力補完', type: 'mvp', reason: '自動化前に手動運用で成果だけを測れます。', tone: 'purple' },
+    { label: '除外範囲', type: 'risk', reason: '初期検証に不要な高度機能を明確に外します。', tone: 'danger' },
+  ],
+  revenue_model: [
+    { label: '月額課金', type: 'revenue', reason: '継続利用の頻度と部署単位の予算で単価を仮置きします。', tone: 'green' },
+    { label: '有料PoC', type: 'revenue', reason: '月額契約前に短期検証費として支払い意思を確認できます。', tone: 'amber' },
+    { label: '成果指標連動', type: 'revenue', reason: '削減時間や増収への近さで高単価化の余地を見ます。', tone: 'green' },
+    { label: '稟議条件', type: 'risk', reason: '導入前に必要な成果資料や承認者を特定します。', tone: 'danger' },
   ],
   competitor_scan: [
     { label: '競合を考える', type: 'competitor', reason: '既存SaaSだけでなく、Notion検索や人力対応も代替になり得ます。', tone: 'amber' },

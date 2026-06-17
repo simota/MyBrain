@@ -131,4 +131,23 @@ describe('MockAiClient', () => {
     expect(pricingGhosts[0]).toMatchObject({ label: '支払い意欲', parentId: 'faq' });
     expect(customerGhosts[0]?.id).not.toBe(pricingGhosts[0]?.id);
   });
+
+  test('returns local deepening candidates for customer, problem, solution, and revenue categories', async () => {
+    const client = new MockAiClient();
+
+    const results = await Promise.all([
+      client.getGhostSuggestions({ nodeId: 'faq', action: 'customer_profile' }),
+      client.getGhostSuggestions({ nodeId: 'faq', action: 'problem_frame' }),
+      client.getGhostSuggestions({ nodeId: 'faq', action: 'solution_generation' }),
+      client.getGhostSuggestions({ nodeId: 'faq', action: 'revenue_model' }),
+    ]);
+    const firstGhosts = results.map((result) => (result.status === 'ok' ? result.ghosts[0] : null));
+
+    expect(firstGhosts).toEqual([
+      expect.objectContaining({ label: '顧客セグメント', type: 'customer' }),
+      expect.objectContaining({ label: '切実な課題', type: 'problem' }),
+      expect.objectContaining({ label: '最小解決策', type: 'solution' }),
+      expect.objectContaining({ label: '月額課金', type: 'revenue' }),
+    ]);
+  });
 });

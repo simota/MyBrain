@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import { MAX_VISIBLE_GHOSTS } from '../data/constants';
 import type { GhostSuggestion } from '../domain/types';
 import type { AiClient } from '../lib/ai';
@@ -26,6 +26,147 @@ function ghost(index: number): GhostSuggestion {
 }
 
 describe('useIdeaMap', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test('starts from a non-empty theme and applies it to the root node', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      expect(result.current.startTheme('  教育現場の業務改善AI  ')).toBe(true);
+    });
+
+    expect(result.current.hasStarted).toBe(true);
+    expect(result.current.theme).toBe('教育現場の業務改善AI');
+    expect(result.current.selectedNode).toMatchObject({ id: 'root', label: '教育現場の業務改善AI' });
+  });
+
+  test('generates five local initial idea candidates from the submitted theme', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('教育現場の業務改善AI');
+    });
+
+    const initialCandidates = result.current.nodes.filter((node) => node.type === 'idea' && !node.parentId);
+
+    expect(initialCandidates).toHaveLength(5);
+    expect(initialCandidates.every((node) => node.description?.includes('教育現場の業務改善AI'))).toBe(true);
+  });
+
+  test('keeps the map closed when theme input is empty', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      expect(result.current.startTheme('   ')).toBe(false);
+    });
+
+    expect(result.current.hasStarted).toBe(false);
+    expect(result.current.theme).toBe('AI BtoB SaaS');
+    expect(result.current.selectedNode.id).toBe('faq');
+  });
+
+  test('adds, edits, and deletes a manual child node', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('AI BtoB SaaS');
+      result.current.setSelectedNodeId('sales');
+    });
+    act(() => {
+      expect(result.current.editSelectedNode('営業AI支援')).toBe(true);
+    });
+    act(() => {
+      expect(result.current.addChildNode('導入前チェック')).toBe(true);
+    });
+
+    expect(result.current.selectedNode).toMatchObject({
+      id: 'user-node-1',
+      label: '導入前チェック',
+      parentId: 'sales',
+      createdBy: 'user',
+      state: 'edited',
+    });
+
+    act(() => {
+      expect(result.current.deleteSelectedNode()).toBe(true);
+    });
+
+    expect(result.current.selectedNode).toMatchObject({ id: 'sales', label: '営業AI支援' });
+    expect(result.current.nodes.some((node) => node.id === 'user-node-1')).toBe(false);
+  });
+
+  test('stores local mock comments per node and removes them with deleted nodes', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('AI BtoB SaaS');
+      result.current.setSelectedNodeId('sales');
+    });
+    act(() => {
+      expect(result.current.addNodeComment('営業チーム観点で要確認')).toBe(true);
+      expect(result.current.addNodeComment('   ')).toBe(false);
+    });
+
+    expect(result.current.selectedNodeComments).toHaveLength(1);
+    expect(result.current.selectedNodeComments[0]).toMatchObject({
+      nodeId: 'sales',
+      body: '営業チーム観点で要確認',
+      scope: 'local_mock',
+    });
+
+    act(() => {
+      result.current.setSelectedNodeId('faq');
+    });
+    expect(result.current.selectedNodeComments).toHaveLength(0);
+
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+      result.current.deleteSelectedNode();
+    });
+
+    expect(result.current.selectedNode.id).toBe('root');
+    expect(result.current.selectedNodeComments).toHaveLength(0);
+  });
+
+  test('autosaves a started map and restores it in a new hook instance', () => {
+    const first = renderHook(() => useIdeaMap());
+
+    act(() => {
+      first.result.current.startTheme('製造業向けAI');
+    });
+    act(() => {
+      first.result.current.setSelectedNodeId('sales');
+    });
+    act(() => {
+      first.result.current.editSelectedNode('製造業営業AI');
+    });
+
+    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('製造業営業AI');
+
+    const second = renderHook(() => useIdeaMap());
+
+    expect(second.result.current.hasStarted).toBe(true);
+    expect(second.result.current.theme).toBe('製造業向けAI');
+    expect(second.result.current.selectedNode).toMatchObject({ id: 'sales', label: '製造業営業AI' });
+  });
+
+  test('builds a Markdown draft from the current hypothesis and map summary', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('教育現場の業務改善AI');
+      result.current.setSelectedNodeId('faq');
+    });
+
+    expect(result.current.markdownDraft).toContain('# 教育現場の業務改善AI');
+    expect(result.current.markdownDraft).toContain('## 仮説');
+    expect(result.current.markdownDraft).toContain('## マップ概要');
+    expect(result.current.markdownDraft).toContain('社内FAQ AI');
+    expect(result.current.markdownDraft).toContain('## 次の検証アクション');
+  });
+
   test('clamps visible ghosts to MAX_VISIBLE_GHOSTS', async () => {
     const requestedActions: Array<string | undefined> = [];
     const aiClient: AiClient = {

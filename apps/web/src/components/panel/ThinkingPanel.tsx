@@ -1,24 +1,126 @@
-import { useEffect, useState } from 'react';
-import type { GhostSuggestion, HypothesisSnapshot, IdeaNode } from '../../domain/types';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { GhostSuggestion, HypothesisSnapshot, IdeaNode, NodeComment } from '../../domain/types';
 
 interface ThinkingPanelProps {
   hypothesis: HypothesisSnapshot;
   selectedNode: IdeaNode;
+  childNodes: IdeaNode[];
   visibleGhosts: GhostSuggestion[];
+  selectedNodeComments: NodeComment[];
+  markdownDraft: string;
+  onAddNode: (label: string) => boolean;
+  onEditNode: (label: string) => boolean;
+  onDeleteNode: () => boolean;
+  onAddNodeComment: (body: string) => boolean;
+  onCopyMarkdown: () => Promise<boolean>;
 }
 
-export function ThinkingPanel({ hypothesis, selectedNode, visibleGhosts }: ThinkingPanelProps) {
+export function ThinkingPanel({
+  hypothesis,
+  selectedNode,
+  childNodes,
+  visibleGhosts,
+  selectedNodeComments,
+  markdownDraft,
+  onAddNode,
+  onEditNode,
+  onDeleteNode,
+  onAddNodeComment,
+  onCopyMarkdown,
+}: ThinkingPanelProps) {
   const [isValidationPlanOpen, setIsValidationPlanOpen] = useState(false);
+  const [isOrganizingOpen, setIsOrganizingOpen] = useState(false);
+  const [isSubmapOpen, setIsSubmapOpen] = useState(false);
+  const [isMarkdownOpen, setIsMarkdownOpen] = useState(false);
+  const [markdownCopyStatus, setMarkdownCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [newNodeLabel, setNewNodeLabel] = useState('');
+  const [editNodeLabel, setEditNodeLabel] = useState(selectedNode.label);
+  const [commentText, setCommentText] = useState('');
+  const [validationLogText, setValidationLogText] = useState('');
+  const [validationLogs, setValidationLogs] = useState<string[]>([]);
   const validationPlanId = 'validation-plan';
+  const confidenceLabel = hypothesis.confidence === 'high' ? '高' : hypothesis.confidence === 'medium' ? '中' : '低';
+  const evaluationItems = [
+    { label: '市場性', value: confidenceLabel, reason: `${hypothesis.who}の課題頻度を確認する必要があります。` },
+    { label: '支払い意欲', value: selectedNode.type === 'revenue' ? '中' : '低', reason: '予算部署と有料PoCの条件はまだ仮説です。' },
+    { label: '検証容易性', value: '中', reason: `${hypothesis.validation}から小さく検証できます。` },
+  ];
+  const validationActions = [
+    `ヒアリング: ${hypothesis.who}に30分で課題頻度、代替手段、支払い条件を確認する。`,
+    `MVP: ${hypothesis.validation}を人力または既存ツールで再現し、価値だけを測る。`,
+    `LP: ${selectedNode.label}の価値提案、想定価格、相談CTAを1ページで検証する。`,
+  ];
+  const organizingSuggestions = [
+    `統合候補: ${childNodes[0]?.label ?? selectedNode.label} と ${visibleGhosts[0]?.label ?? '近いゴースト'} の重複を確認する。`,
+    `クラスタ: 顧客、課題、解決策、収益モデルの4視点で枝を並べ直す。`,
+    `退避候補: 根拠が弱い案は削除せず、検証後に戻せる保留扱いにする。`,
+  ];
 
   useEffect(() => {
     setIsValidationPlanOpen(false);
+    setIsOrganizingOpen(false);
+    setIsSubmapOpen(false);
+    setIsMarkdownOpen(false);
+    setMarkdownCopyStatus('idle');
+    setNewNodeLabel('');
+    setEditNodeLabel(selectedNode.label);
+    setCommentText('');
   }, [selectedNode.id]);
+
+  function handleAddNode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (onAddNode(newNodeLabel)) setNewNodeLabel('');
+  }
+
+  function handleEditNode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onEditNode(editNodeLabel);
+  }
+
+  function handleValidationLogSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = validationLogText.trim();
+    if (!text) return;
+
+    setValidationLogs((current) => [text, ...current].slice(0, 5));
+    setValidationLogText('');
+  }
+
+  function handleCommentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (onAddNodeComment(commentText)) setCommentText('');
+  }
+
+  async function handleCopyMarkdown() {
+    const copied = await onCopyMarkdown();
+    setMarkdownCopyStatus(copied ? 'copied' : 'failed');
+  }
 
   return (
     <aside className="thinking-panel" aria-label="Thinking Panel">
       <h1>{selectedNode.label}</h1>
       <span className="status-pill">{selectedNode.state === 'confirmed' ? '採用済み・仮説' : '仮説・未検証'}</span>
+
+      <section className="panel-section node-ops" aria-label="ノード操作">
+        <h2>ノード操作</h2>
+        <form className="node-op-form" onSubmit={handleEditNode}>
+          <label htmlFor="edit-node-label">表示名</label>
+          <input id="edit-node-label" value={editNodeLabel} onChange={(event) => setEditNodeLabel(event.target.value)} />
+          <button type="submit" disabled={editNodeLabel.trim().length === 0}>
+            名前を更新
+          </button>
+        </form>
+        <form className="node-op-form" onSubmit={handleAddNode}>
+          <label htmlFor="new-node-label">新しい子ノード</label>
+          <input id="new-node-label" value={newNodeLabel} onChange={(event) => setNewNodeLabel(event.target.value)} />
+          <button type="submit" disabled={newNodeLabel.trim().length === 0}>
+            追加
+          </button>
+        </form>
+        <button className="delete-node-action" type="button" onClick={onDeleteNode} disabled={selectedNode.id === 'root'}>
+          削除
+        </button>
+      </section>
 
       <section className="panel-section">
         <h2>仮説</h2>
@@ -26,6 +128,147 @@ export function ThinkingPanel({ hypothesis, selectedNode, visibleGhosts }: Think
           {hypothesis.who}では、{hypothesis.problem}。{hypothesis.solution}ことで、
           質問対応工数と新人教育コストを削減できるのではないか。最初の検証として、{hypothesis.validation}。
         </p>
+      </section>
+
+      <section className="panel-section">
+        <h2>評価・確信度</h2>
+        <div className="evaluation-list">
+          {evaluationItems.map((item) => (
+            <div className="evaluation-item" key={item.label}>
+              <strong>{item.label}</strong>
+              <span>{item.value}</span>
+              <p>{item.reason}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="panel-section">
+        <h2>2軸評価マップ</h2>
+        <div className="axis-map" aria-label="市場性 × 検証容易性">
+          <span className="axis-label axis-market">市場性</span>
+          <span className="axis-label axis-validation">検証容易性</span>
+          <span className="axis-dot selected">{selectedNode.label}</span>
+          <span className="axis-dot secondary">検証候補</span>
+        </div>
+      </section>
+
+      <section className="panel-section">
+        <h2>整理AI</h2>
+        <button className="panel-toggle" type="button" aria-expanded={isOrganizingOpen} onClick={() => setIsOrganizingOpen((current) => !current)}>
+          整理案を見る
+        </button>
+        {isOrganizingOpen ? (
+          <ul className="local-suggestion-list">
+            {organizingSuggestions.map((suggestion) => (
+              <li key={suggestion}>{suggestion}</li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <section className="panel-section">
+        <h2>サブマップ</h2>
+        <button className="panel-toggle" type="button" aria-expanded={isSubmapOpen} onClick={() => setIsSubmapOpen((current) => !current)}>
+          サブマップを開く
+        </button>
+        {isSubmapOpen ? (
+          <div className="submap-preview">
+            <h3>{selectedNode.label} 詳細サブマップ</h3>
+            <ul>
+              {(childNodes.length > 0 ? childNodes : [selectedNode]).map((node) => (
+                <li key={node.id}>{node.label}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="panel-section">
+        <h2>検証ログ</h2>
+        <form className="node-op-form" onSubmit={handleValidationLogSubmit}>
+          <label htmlFor="validation-log-text">学びメモ</label>
+          <input id="validation-log-text" value={validationLogText} onChange={(event) => setValidationLogText(event.target.value)} />
+          <button type="submit" disabled={validationLogText.trim().length === 0}>
+            学びを追加
+          </button>
+        </form>
+        <p className="panel-note">ローカルの仮説メモです。参加者記録や引用ではありません。</p>
+        {validationLogs.length > 0 ? (
+          <ul className="local-suggestion-list">
+            {validationLogs.map((log) => (
+              <li key={log}>{log}</li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <section className="panel-section">
+        <h2>チームコメント</h2>
+        <form className="node-op-form" onSubmit={handleCommentSubmit}>
+          <label htmlFor="node-comment-text">ノードコメント</label>
+          <input id="node-comment-text" value={commentText} onChange={(event) => setCommentText(event.target.value)} />
+          <button type="submit" disabled={commentText.trim().length === 0}>
+            コメントを追加
+          </button>
+        </form>
+        <p className="panel-note">ローカルのチームコメントモックです。同期、権限、実ユーザー情報は含みません。</p>
+        {selectedNodeComments.length > 0 ? (
+          <ul className="comment-list">
+            {selectedNodeComments.map((comment) => (
+              <li key={comment.id}>
+                <strong>{comment.commenterLabel}</strong>
+                <span>{comment.createdAtLabel}</span>
+                <p>{comment.body}</p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <section className="panel-section">
+        <h2>保存復元契約</h2>
+        <div className="integration-contract" aria-label="ブラウザ内保存復元">
+          <strong>ブラウザ内に自動保存中</strong>
+          <span>対象: {selectedNode.label} を含む現在のマップ</span>
+          <span>状態: リロード後にこの端末で復元されます</span>
+        </div>
+        <p className="panel-note">保存先はこのブラウザのローカルストレージです。同期、アカウント連携、外部保存は行いません。</p>
+      </section>
+
+      <section className="panel-section">
+        <h2>Notion連携</h2>
+        <div className="integration-contract" aria-label="Notion連携ローカル契約">
+          <strong>Markdown外部保存はPost-MVPまで未接続</strong>
+          <span>対象: {selectedNode.label} の仮説ドラフト</span>
+          <span>認証: 未設定 / API送信なし</span>
+          <button type="button" disabled>
+            Notionへ保存
+          </button>
+        </div>
+        <p className="panel-note">これはローカルの連携契約表示です。Notion認証情報、ワークスペースID、外部保存は扱いません。</p>
+      </section>
+
+      <section className="panel-section">
+        <h2>Markdown出力</h2>
+        <button className="panel-toggle" type="button" aria-expanded={isMarkdownOpen} onClick={() => setIsMarkdownOpen((current) => !current)}>
+          Markdownを生成
+        </button>
+        {isMarkdownOpen ? (
+          <div className="markdown-draft" aria-label="Markdown出力プレビュー">
+            <pre>{markdownDraft}</pre>
+            <button type="button" onClick={handleCopyMarkdown}>
+              Markdownをコピー
+            </button>
+            <p className="panel-note">
+              {markdownCopyStatus === 'copied'
+                ? 'Markdownをクリップボードにコピーしました。'
+                : markdownCopyStatus === 'failed'
+                  ? 'クリップボードへコピーできませんでした。プレビュー本文を選択してコピーしてください。'
+                  : '外部保存、実参加者証跡、Notion連携は含みません。'}
+            </p>
+          </div>
+        ) : null}
       </section>
 
       <section className="panel-section">
@@ -65,6 +308,13 @@ export function ThinkingPanel({ hypothesis, selectedNode, visibleGhosts }: Think
             <p>
               対象: {hypothesis.who}。最初の検証: {hypothesis.validation}。
             </p>
+            <h3>検証アクション</h3>
+            <ul>
+              {validationActions.map((action) => (
+                <li key={action}>{action}</li>
+              ))}
+            </ul>
+            <h3>質問</h3>
             <ul>
               <li>現状の運用で一番重い質問は何ですか？</li>
               <li>代替手段で十分だと判断される条件は何ですか？</li>
