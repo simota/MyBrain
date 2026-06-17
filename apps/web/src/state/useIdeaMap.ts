@@ -3,7 +3,7 @@ import { MAX_VISIBLE_GHOSTS, promptActions, type PromptActionId } from '../data/
 import { initialGhosts, initialNodes } from '../data/seed';
 import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
-import type { GhostSuggestion, IdeaNode, NodeComment } from '../domain/types';
+import type { GhostSuggestion, IdeaNode, NodeComment, NodePosition } from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
 
 export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
@@ -319,6 +319,13 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     return true;
   }
 
+  function moveNode(nodeId: string, position: NodePosition) {
+    if (!nodes.some((node) => node.id === nodeId)) return false;
+
+    setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, position } : node)));
+    return true;
+  }
+
   function addNodeComment(rawBody: string) {
     const body = rawBody.trim();
     if (!body) return false;
@@ -464,6 +471,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     addChildNode,
     editSelectedNode,
     deleteSelectedNode,
+    moveNode,
     addNodeComment,
     copyMarkdownToClipboard,
     acceptGhost,

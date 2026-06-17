@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from './App';
@@ -86,6 +86,43 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: /営業支援/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
     expect(screen.getByText(/AIに依頼：営業支援で顧客像を具体化して/)).toBeInTheDocument();
+  });
+
+  test('moves a node with pointer drag and keeps links reactive', async () => {
+    await renderStartedApp();
+    const canvas = screen.getByLabelText('Mind-map Canvas');
+    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 1000,
+      bottom: 800,
+      width: 1000,
+      height: 800,
+      toJSON: () => undefined,
+    });
+
+    fireEvent.pointerDown(salesNode, { button: 0, clientX: 220, clientY: 64, pointerId: 1 });
+    fireEvent.pointerMove(salesNode, { clientX: 320, clientY: 144, pointerId: 1 });
+    fireEvent.pointerUp(salesNode, { pointerId: 1 });
+
+    expect(salesNode).toHaveAttribute('aria-pressed', 'true');
+    expect(salesNode).toHaveStyle({ left: '32%', top: '18%' });
+    expect(canvas.querySelector('.map-link')).toBeInTheDocument();
+  });
+
+  test('nudges the focused node with arrow keys as a keyboard alternative', async () => {
+    const user = await renderStartedApp();
+    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+
+    salesNode.focus();
+    await user.keyboard('{ArrowRight}{Shift>}{ArrowDown}{/Shift}');
+
+    expect(salesNode).toHaveAttribute('aria-pressed', 'true');
+    expect(salesNode).toHaveStyle({ left: '24%', top: '13%' });
   });
 
   test('shows local evaluation and confidence reasons', async () => {

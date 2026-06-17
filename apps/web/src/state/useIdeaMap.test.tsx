@@ -152,6 +152,21 @@ describe('useIdeaMap', () => {
     expect(second.result.current.selectedNode).toMatchObject({ id: 'sales', label: '製造業営業AI' });
   });
 
+  test('moves a known node and ignores unknown node movement', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('AI BtoB SaaS');
+    });
+    act(() => {
+      expect(result.current.moveNode('sales', { left: '34%', top: '18%' })).toBe(true);
+      expect(result.current.moveNode('missing-node', { left: '1%', top: '1%' })).toBe(false);
+    });
+
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.position).toEqual({ left: '34%', top: '18%' });
+    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('"left":"34%"');
+  });
+
   test('builds a Markdown draft from the current hypothesis and map summary', () => {
     const { result } = renderHook(() => useIdeaMap());
 

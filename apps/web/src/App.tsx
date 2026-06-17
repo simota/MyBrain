@@ -87,6 +87,7 @@ function App() {
           onDismissGhost={ideaMap.dismissGhost}
           onAlternativeGhost={ideaMap.requestAlternative}
           onRequestGhosts={ideaMap.requestGhosts}
+          onMoveNode={ideaMap.moveNode}
         />
 
           <ThinkingPanel
