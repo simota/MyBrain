@@ -301,6 +301,39 @@ describe('useIdeaMap', () => {
     expect(requestedActions).toEqual(['pricing_angle']);
   });
 
+  test('ignores duplicate in-flight AI requests for the same selected node and action', async () => {
+    const requests: Array<{
+      resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
+    }> = [];
+    const aiClient: AiClient = {
+      getGhostSuggestions() {
+        const pending = deferred<Awaited<ReturnType<AiClient['getGhostSuggestions']>>>();
+        requests.push({ resolve: pending.resolve });
+        return pending.promise;
+      },
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    let firstRequest: Promise<void> | undefined;
+    await act(async () => {
+      firstRequest = result.current.requestGhosts();
+    });
+    await act(async () => {
+      await result.current.requestGhosts();
+    });
+
+    expect(requests).toHaveLength(1);
+
+    await act(async () => {
+      requests[0]?.resolve({ status: 'ok', ghosts: [ghost(19)] });
+      await firstRequest;
+    });
+
+    expect(result.current.visibleGhosts).toHaveLength(1);
+    expect(result.current.visibleGhosts[0]).toMatchObject({ id: 'ghost-extra-19', label: '追加提案19' });
+    expect(result.current.aiRequestStatus).toBe('ready');
+  });
+
   test('ignores stale AI suggestions when an older request resolves after a newer one', async () => {
     const requests: Array<{
       action: string | undefined;

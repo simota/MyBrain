@@ -54,6 +54,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>('customer_profile');
   const [aiRequestStatus, setAiRequestStatus] = useState<AiRequestStatus>('idle');
   const latestAiRequestId = useRef(0);
+  const inFlightAiRequest = useRef<{ nodeId: string; actionId: PromptActionId } | null>(null);
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
   const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
@@ -63,6 +64,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
   function invalidatePendingAiRequest() {
     latestAiRequestId.current += 1;
+    inFlightAiRequest.current = null;
     setAiRequestStatus('idle');
   }
 
@@ -123,14 +125,23 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   }
 
   async function requestGhosts() {
+    const requestScope = { nodeId: selectedNode.id, actionId: selectedPromptActionId };
+    if (
+      inFlightAiRequest.current?.nodeId === requestScope.nodeId &&
+      inFlightAiRequest.current.actionId === requestScope.actionId
+    ) {
+      return;
+    }
+
     const requestId = latestAiRequestId.current + 1;
     latestAiRequestId.current = requestId;
+    inFlightAiRequest.current = requestScope;
     setAiRequestStatus('loading');
 
     try {
       const suggestionResult = await aiClient.getGhostSuggestions({
-        nodeId: selectedNode.id,
-        action: selectedPromptActionId,
+        nodeId: requestScope.nodeId,
+        action: requestScope.actionId,
         context: { selectedNode, selectedPromptAction },
       });
       if (requestId !== latestAiRequestId.current) return;
@@ -158,6 +169,10 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
       if (requestId !== latestAiRequestId.current) return;
 
       setAiRequestStatus('unavailable');
+    } finally {
+      if (requestId === latestAiRequestId.current) {
+        inFlightAiRequest.current = null;
+      }
     }
   }
 
