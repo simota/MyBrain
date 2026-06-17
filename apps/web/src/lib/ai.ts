@@ -15,6 +15,33 @@ export interface AiClient {
 }
 
 type MockGhostTemplate = Pick<GhostSuggestion, 'label' | 'type' | 'reason' | 'tone'>;
+type ApiSuggestionAction =
+  | 'initial_map_generation'
+  | 'customer_deep_dive'
+  | 'problem_deep_dive'
+  | 'solution_generation'
+  | 'competitor_analysis'
+  | 'critical_review'
+  | 'hypothesis_generation'
+  | 'validation_plan_generation';
+
+const apiSuggestionActions: readonly string[] = [
+  'initial_map_generation',
+  'customer_deep_dive',
+  'problem_deep_dive',
+  'solution_generation',
+  'competitor_analysis',
+  'critical_review',
+  'hypothesis_generation',
+  'validation_plan_generation',
+];
+
+const localActionToApiAction: Record<string, ApiSuggestionAction> = {
+  customer_profile: 'customer_deep_dive',
+  competitor_scan: 'competitor_analysis',
+  mvp_slice: 'solution_generation',
+  pricing_angle: 'hypothesis_generation',
+};
 
 const mockGhostTemplatesByAction: Record<string, MockGhostTemplate[]> = {
   customer_profile: [
@@ -43,6 +70,15 @@ const mockGhostTemplatesByAction: Record<string, MockGhostTemplate[]> = {
   ],
 };
 
+function isApiSuggestionAction(action: string): action is ApiSuggestionAction {
+  return apiSuggestionActions.includes(action);
+}
+
+function toApiSuggestionAction(action: string | undefined): ApiSuggestionAction {
+  if (!action) return 'problem_deep_dive';
+  return localActionToApiAction[action] ?? (isApiSuggestionAction(action) ? action : 'problem_deep_dive');
+}
+
 export class MockAiClient implements AiClient {
   async getGhostSuggestions(input: AiSuggestionRequest): Promise<AiSuggestionResult> {
     const templates = mockGhostTemplatesByAction[input.action ?? ''] ?? initialGhosts;
@@ -68,7 +104,7 @@ export class HttpAiClient implements AiClient {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: input.action ?? 'problem_deep_dive',
+          action: toApiSuggestionAction(input.action),
           context: input.context ?? {},
         }),
       });

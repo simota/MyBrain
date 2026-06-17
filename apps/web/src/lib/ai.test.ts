@@ -36,7 +36,7 @@ describe('HttpAiClient', () => {
     const result = await client.getGhostSuggestions({ nodeId: 'faq', action: 'competitor_scan' });
 
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/nodes/faq/suggestions', expect.any(Object));
-    expect(JSON.parse(String(requestBody))).toMatchObject({ action: 'competitor_scan' });
+    expect(JSON.parse(String(requestBody))).toMatchObject({ action: 'competitor_analysis' });
     expect(result).toMatchObject({ status: 'ok' });
     expect(result.status === 'ok' ? result.ghosts : []).toHaveLength(1);
     expect(result.status === 'ok' ? result.ghosts[0] : null).toMatchObject({
@@ -45,6 +45,23 @@ describe('HttpAiClient', () => {
       parentId: 'faq',
       tone: 'amber',
     });
+  });
+
+  test('maps local prompt actions to ai.v1 suggestion actions', async () => {
+    let requestBody: BodyInit | null | undefined;
+    const client = new HttpAiClient('http://localhost:8787');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        requestBody = init?.body;
+        return new Response(JSON.stringify({ schema_version: 'ai.v1', candidates: [], questions: [] }));
+      }),
+    );
+
+    await client.getGhostSuggestions({ nodeId: 'faq', action: 'customer_profile' });
+
+    expect(JSON.parse(String(requestBody))).toMatchObject({ action: 'customer_deep_dive' });
   });
 
   test('returns ok with no ghosts for schema-valid empty responses', async () => {
