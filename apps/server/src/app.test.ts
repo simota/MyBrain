@@ -23,6 +23,16 @@ class TooManySuggestionsProvider extends MockAIProvider {
   }
 }
 
+class EmptySuggestionsProvider extends MockAIProvider {
+  override async generateSuggestions(_input: SuggestionsInput): Promise<AISuggestionsResponse> {
+    return {
+      schema_version: "ai.v1",
+      candidates: [],
+      questions: []
+    };
+  }
+}
+
 class InvalidProvider implements AIProvider {
   async generateMap(_input: GenerateMapInput): Promise<unknown> {
     return { schema_version: "ai.v1", root: null };
@@ -97,6 +107,21 @@ describe("IdeaMap backend contract", () => {
     expect(res.status).toBe(502);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
     await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
+  });
+
+  it("allows empty suggestion responses as a valid empty state", async () => {
+    const res = await createApp(new EmptySuggestionsProvider()).request("/v1/nodes/node-1/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: {} })
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      schema_version: "ai.v1",
+      candidates: [],
+      questions: []
+    });
   });
 
   it("rejects confirmed suggestions before they reach callers", async () => {

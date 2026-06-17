@@ -191,7 +191,7 @@ export const aiV1Schemas = {
       schema_version: { const: "ai.v1" },
       candidates: {
         type: "array",
-        minItems: 1,
+        minItems: 0,
         maxItems: MAX_VISIBLE_CANDIDATES,
         items: aiV1SuggestionCandidateJsonSchema
       },
