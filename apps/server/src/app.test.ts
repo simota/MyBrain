@@ -33,6 +33,15 @@ class EmptySuggestionsProvider extends MockAIProvider {
   }
 }
 
+class CountingSuggestionsProvider extends MockAIProvider {
+  calls = 0;
+
+  override async generateSuggestions(input: SuggestionsInput): Promise<AISuggestionsResponse> {
+    this.calls += 1;
+    return super.generateSuggestions(input);
+  }
+}
+
 class InvalidProvider implements AIProvider {
   async generateMap(_input: GenerateMapInput): Promise<unknown> {
     return { schema_version: "ai.v1", root: null };
@@ -122,6 +131,19 @@ describe("IdeaMap backend contract", () => {
       candidates: [],
       questions: []
     });
+  });
+
+  it.each(["%20", "x".repeat(121)])("rejects invalid suggestion node id %s before invoking the provider", async (nodeId) => {
+    const provider = new CountingSuggestionsProvider();
+    const res = await createApp(provider).request(`/v1/nodes/${nodeId}/suggestions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: {} })
+    });
+
+    expect(res.status).toBe(400);
+    expect(provider.calls).toBe(0);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
   });
 
   it("rejects confirmed suggestions before they reach callers", async () => {

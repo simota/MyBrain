@@ -9,6 +9,7 @@ import {
   AcceptSuggestionRequestSchema,
   GenerateMapRequestSchema,
   HypothesisRequestSchema,
+  SuggestionNodeIdParamSchema,
   SuggestionsRequestSchema,
   ValidationRequestSchema,
   aiV1Schemas
@@ -124,13 +125,16 @@ export function createApp(provider: AIProvider = createAIProvider()): Hono<AppEn
   });
 
   app.post("/v1/nodes/:nodeId/suggestions", aiRouteLimit, async (c) => {
-    const nodeId = c.req.param("nodeId");
+    const parsedNodeId = SuggestionNodeIdParamSchema.safeParse(c.req.param("nodeId"));
+    if (!parsedNodeId.success) {
+      return invalidInput(c);
+    }
     const body = await readJson(c);
     const parsed = SuggestionsRequestSchema.safeParse(body);
     if (!parsed.success) {
       return invalidInput(c);
     }
-    const output = await provider.generateSuggestions({ ...parsed.data, nodeId });
+    const output = await provider.generateSuggestions({ ...parsed.data, nodeId: parsedNodeId.data });
     const validated = validateAIOutput("suggestions", output);
     if (!validated.ok) {
       return invalidAIOutput(c);

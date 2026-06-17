@@ -56,6 +56,8 @@ export const SuggestionsRequestSchema = z.object({
   context: z.record(z.string(), z.unknown()).default({})
 });
 
+export const SuggestionNodeIdParamSchema = z.string().trim().min(1).max(120);
+
 export const AcceptSuggestionRequestSchema = z.object({
   suggestion: z.object({
     id: z.string().trim().min(1).max(120),
