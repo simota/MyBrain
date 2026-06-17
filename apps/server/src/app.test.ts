@@ -65,6 +65,27 @@ class DuplicateSuggestionIdsProvider extends MockAIProvider {
   }
 }
 
+class LongSuggestionIdProvider extends MockAIProvider {
+  override async generateSuggestions(_input: SuggestionsInput): Promise<AISuggestionsResponse> {
+    return {
+      schema_version: "ai.v1",
+      candidates: [
+        {
+          id: "x".repeat(121),
+          label: "Long id candidate",
+          type: "problem",
+          state: "suggestion",
+          reason: "Suggestion ids must stay compatible with the accept contract.",
+          confidence: "low",
+          evidence_level: "assumption",
+          created_by: "ai"
+        }
+      ],
+      questions: []
+    };
+  }
+}
+
 class RootSuggestionProvider implements AIProvider {
   private readonly fallback = new MockAIProvider();
 
@@ -202,6 +223,17 @@ describe("IdeaMap backend contract", () => {
 
   it("rejects duplicate suggestion candidate ids before they reach callers", async () => {
     const res = await createApp(new DuplicateSuggestionIdsProvider()).request("/v1/nodes/node-1/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "problem_deep_dive", context: {} })
+    });
+
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "AI_OUTPUT_INVALID" });
+  });
+
+  it("rejects suggestion candidate ids that would not satisfy accept payload validation", async () => {
+    const res = await createApp(new LongSuggestionIdProvider()).request("/v1/nodes/node-1/suggestions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "problem_deep_dive", context: {} })

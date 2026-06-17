@@ -97,6 +97,7 @@ export const ValidationRequestSchema = z.object({
 });
 
 const stringSchema = { type: "string", minLength: 1, maxLength: 500 } as const;
+const suggestionCandidateIdSchema = { type: "string", minLength: 1, maxLength: 120 } as const;
 const confidenceSchema = { enum: ["unknown", "low", "medium", "high"] } as const;
 const evidenceLevelSchema = { enum: evidenceLevelValues } as const;
 const nodeTypeSchema = { enum: nodeTypeValues } as const;
@@ -156,7 +157,7 @@ export const aiV1SuggestionCandidateJsonSchema = {
     "created_by"
   ],
   properties: {
-    id: stringSchema,
+    id: suggestionCandidateIdSchema,
     label: { type: "string", minLength: 1, maxLength: 120 },
     type: suggestionNodeTypeSchema,
     state: { const: "suggestion" },
