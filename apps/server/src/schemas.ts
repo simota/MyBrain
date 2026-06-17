@@ -57,6 +57,7 @@ export const SuggestionsRequestSchema = z.object({
 });
 
 export const SuggestionNodeIdParamSchema = z.string().trim().min(1).max(120);
+export const ExportMapIdParamSchema = z.string().trim().min(1).max(120);
 
 export const AcceptSuggestionRequestSchema = z.object({
   suggestion: z.object({

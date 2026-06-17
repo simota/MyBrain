@@ -230,4 +230,20 @@ describe("IdeaMap backend contract", () => {
       await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
     }
   });
+
+  it("returns markdown export for a valid map id", async () => {
+    const res = await createApp().request("/v1/maps/map-1/export");
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/markdown");
+    await expect(res.text()).resolves.toContain("Map: map-1");
+  });
+
+  it.each(["%20", "x".repeat(121)])("rejects invalid export map id %s", async (mapId) => {
+    const res = await createApp().request(`/v1/maps/${mapId}/export`);
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
+    await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
+  });
 });

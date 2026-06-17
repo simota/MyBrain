@@ -7,6 +7,7 @@ import { problem } from "./errors.js";
 import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
 import {
   AcceptSuggestionRequestSchema,
+  ExportMapIdParamSchema,
   GenerateMapRequestSchema,
   HypothesisRequestSchema,
   SuggestionNodeIdParamSchema,
@@ -182,13 +183,16 @@ export function createApp(provider: AIProvider = createAIProvider()): Hono<AppEn
   });
 
   app.get("/v1/maps/:mapId/export", (c) => {
-    const mapId = c.req.param("mapId");
+    const parsedMapId = ExportMapIdParamSchema.safeParse(c.req.param("mapId"));
+    if (!parsedMapId.success) {
+      return invalidInput(c);
+    }
     c.header("Content-Type", "text/markdown; charset=utf-8");
-    return c.text(
+    return c.body(
       [
         "# Business Hypothesis",
         "",
-        `Map: ${mapId}`,
+        `Map: ${parsedMapId.data}`,
         "",
         "## Summary",
         "Export generation is available as an API contract endpoint.",
