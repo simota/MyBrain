@@ -98,6 +98,30 @@ button {
   grid-template-rows: calc(100vh - 64px);
 }
 
+.workspace.fullscreen {
+  grid-template-columns: 1fr;
+  grid-template-rows: 100vh;
+}
+
+.fullscreen-exit {
+  position: absolute;
+  z-index: 7;
+  top: 24px;
+  left: 36px;
+  padding: 8px 16px;
+  color: var(--color-surface);
+  font-size: 13px;
+  font-weight: 800;
+  background: var(--color-primary);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.34);
+}
+
+.fullscreen-exit:hover {
+  transform: translateY(-1px);
+}
+
 .theme-start {
   min-height: calc(100vh - 64px);
   display: grid;
@@ -392,6 +416,7 @@ button {
 .connect-handle:focus-visible,
 .connection-cancel:focus-visible,
 .ghost-toggle:focus-visible,
+.fullscreen-exit:focus-visible,
 .chip:focus-visible,
 .ghost-actions button:focus-visible,
 .node-context-menu button:focus-visible,

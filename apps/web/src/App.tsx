@@ -19,6 +19,23 @@ function isEditableTarget(target: EventTarget | null) {
 function App() {
   const ideaMap = useIdeaMap();
   const [themeInput, setThemeInput] = useState('');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  function toggleFullscreen() {
+    const entering = !isFullscreen;
+    setIsFullscreen(entering);
+    // Best-effort native fullscreen on top of the chrome-collapsing layout; guarded for
+    // environments without the Fullscreen API (e.g. tests).
+    try {
+      if (entering) {
+        document.documentElement.requestFullscreen?.();
+      } else if (document.fullscreenElement) {
+        document.exitFullscreen?.();
+      }
+    } catch {
+      /* ignore — the layout-level fullscreen still applies */
+    }
+  }
 
   function handleThemeSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,6 +94,20 @@ function App() {
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [ideaMap]);
 
+  // Esc exits fullscreen, unless a connection is in progress (Esc cancels that first).
+  useEffect(() => {
+    if (!isFullscreen) return undefined;
+
+    function handleEscape(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('.canvas[data-connecting="true"]')) return;
+      setIsFullscreen(false);
+    }
+
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isFullscreen]);
+
   // When AI candidates land after an explicit request, move focus to the first ghost action
   // so keyboard users can complete the accept/dismiss loop without hunting for it.
   const previousAiStatus = useRef(ideaMap.aiRequestStatus);
@@ -95,12 +126,17 @@ function App() {
   }, [ideaMap.aiRequestStatus, ideaMap.visibleGhosts.length]);
 
   return (
-    <div className="studio-shell" style={cssVars}>
-      <TopBar projectTitle={ideaMap.hasStarted ? `${ideaMap.theme}案` : '新しい事業テーマ'} />
+    <div className={['studio-shell', isFullscreen ? 'fullscreen' : ''].join(' ').trim()} style={cssVars}>
+      {isFullscreen ? null : (
+        <TopBar
+          projectTitle={ideaMap.hasStarted ? `${ideaMap.theme}案` : '新しい事業テーマ'}
+          onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
+        />
+      )}
 
       {ideaMap.hasStarted ? (
-        <main className="workspace">
-        <SlimNav />
+        <main className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}>
+        {isFullscreen ? null : <SlimNav />}
 
         <MindMapCanvas
           nodes={ideaMap.nodes}
@@ -123,19 +159,25 @@ function App() {
           onDeleteNode={ideaMap.deleteNode}
         />
 
-          <ThinkingPanel
-            hypothesis={ideaMap.hypothesis}
-            selectedNode={ideaMap.selectedNode}
-            childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
-            visibleGhosts={ideaMap.visibleGhosts}
-            selectedNodeComments={ideaMap.selectedNodeComments}
-            markdownDraft={ideaMap.markdownDraft}
-            onAddNode={ideaMap.addChildNode}
-            onEditNode={ideaMap.editSelectedNode}
-            onDeleteNode={ideaMap.deleteSelectedNode}
-            onAddNodeComment={ideaMap.addNodeComment}
-            onCopyMarkdown={ideaMap.copyMarkdownToClipboard}
-          />
+          {isFullscreen ? (
+            <button className="fullscreen-exit" type="button" onClick={toggleFullscreen}>
+              ⛶ 通常表示に戻る (Esc)
+            </button>
+          ) : (
+            <ThinkingPanel
+              hypothesis={ideaMap.hypothesis}
+              selectedNode={ideaMap.selectedNode}
+              childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
+              visibleGhosts={ideaMap.visibleGhosts}
+              selectedNodeComments={ideaMap.selectedNodeComments}
+              markdownDraft={ideaMap.markdownDraft}
+              onAddNode={ideaMap.addChildNode}
+              onEditNode={ideaMap.editSelectedNode}
+              onDeleteNode={ideaMap.deleteSelectedNode}
+              onAddNodeComment={ideaMap.addNodeComment}
+              onCopyMarkdown={ideaMap.copyMarkdownToClipboard}
+            />
+          )}
       </main>
       ) : (
         <main className="theme-start" aria-label="テーマ入力">

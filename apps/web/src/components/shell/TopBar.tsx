@@ -2,9 +2,10 @@ import { modes } from '../../data/constants';
 
 interface TopBarProps {
   projectTitle?: string;
+  onToggleFullscreen?: () => void;
 }
 
-export function TopBar({ projectTitle = 'AI BtoB SaaS案' }: TopBarProps) {
+export function TopBar({ projectTitle = 'AI BtoB SaaS案', onToggleFullscreen }: TopBarProps) {
   return (
     <header className="top-bar" aria-label="Top Bar">
       <div className="brand">IdeaMap Studio</div>
@@ -16,6 +17,11 @@ export function TopBar({ projectTitle = 'AI BtoB SaaS案' }: TopBarProps) {
           </button>
         ))}
       </nav>
+      {onToggleFullscreen ? (
+        <button className="secondary-action" type="button" onClick={onToggleFullscreen}>
+          ⛶ 全画面
+        </button>
+      ) : null}
       <button className="secondary-action">共有</button>
       <button className="primary-action">出力</button>
     </header>

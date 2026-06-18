@@ -347,6 +347,35 @@ describe('App behavior', () => {
     expect(screen.getByText('採用済み・仮説')).toBeInTheDocument();
   });
 
+  test('toggles fullscreen to hide app chrome and restores it on exit', async () => {
+    const user = await renderStartedApp();
+
+    expect(screen.getByLabelText('Top Bar')).toBeInTheDocument();
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '⛶ 全画面' }));
+
+    // In fullscreen, the canvas stays but the surrounding chrome is hidden.
+    expect(screen.getByLabelText('Mind-map Canvas')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Top Bar')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Thinking Panel')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /通常表示に戻る/ }));
+
+    expect(screen.getByLabelText('Top Bar')).toBeInTheDocument();
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+  });
+
+  test('exits fullscreen with the Escape key', async () => {
+    const user = await renderStartedApp();
+    await user.click(screen.getByRole('button', { name: '⛶ 全画面' }));
+    expect(screen.queryByLabelText('Thinking Panel')).not.toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+  });
+
   test('AI suggestion frame is minimized by default and toggles open and closed', async () => {
     const user = await renderStartedApp();
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
