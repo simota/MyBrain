@@ -350,18 +350,23 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     return true;
   }
 
-  function editSelectedNode(rawLabel: string) {
+  function editNode(nodeId: string, rawLabel: string) {
     const label = rawLabel.trim();
     if (!label) return false;
+    if (!nodes.some((node) => node.id === nodeId)) return false;
 
     invalidatePendingAiRequest();
     setNodes((current) =>
       current.map((node) =>
-        node.id === selectedNode.id ? { ...node, label, state: node.id === 'root' ? node.state : 'edited' } : node,
+        node.id === nodeId ? { ...node, label, state: node.id === 'root' ? node.state : 'edited' } : node,
       ),
     );
-    if (selectedNode.id === 'root') setTheme(label);
+    if (nodeId === 'root') setTheme(label);
     return true;
+  }
+
+  function editSelectedNode(rawLabel: string) {
+    return editNode(selectedNode.id, rawLabel);
   }
 
   function deleteNode(nodeId: string) {
@@ -575,6 +580,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     addChildNode,
     addChildNodeFor,
     addNode,
+    editNode,
     editSelectedNode,
     deleteSelectedNode,
     deleteNode,

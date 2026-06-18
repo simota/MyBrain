@@ -28,6 +28,7 @@ interface MindMapCanvasProps {
   onAddChildNode: (nodeId: string, label: string) => boolean;
   onAddNode: (label: string, position: IdeaNode['position']) => boolean;
   onDeleteNode: (nodeId: string) => boolean;
+  onEditNode: (nodeId: string, label: string) => boolean;
 }
 
 interface LinkPoint {
@@ -193,6 +194,7 @@ export function MindMapCanvas({
   onAddChildNode,
   onAddNode,
   onDeleteNode,
+  onEditNode,
 }: MindMapCanvasProps) {
   const canvasRef = useRef<HTMLElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -606,6 +608,7 @@ export function MindMapCanvas({
             onPointerEnd={handleNodePointerEnd}
             onNudge={handleNodeNudge}
             onContextMenu={handleNodeContextMenu}
+            onCommitEdit={onEditNode}
             isConnectionSource={connectionSourceId === node.id}
             isConnectionTarget={Boolean(connectionSourceId && connectionSourceId !== node.id)}
           />

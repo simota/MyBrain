@@ -90,6 +90,41 @@ describe('useIdeaMap', () => {
     expect(second.result.current.mode).toBe('評価');
   });
 
+  test('editNode updates an arbitrary node label without requiring it to be selected', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    // Default selection is `faq`; edit a different node by id.
+    expect(result.current.selectedNodeId).not.toBe('sales');
+    act(() => {
+      expect(result.current.editNode('sales', '  営業支援AI  ')).toBe(true);
+    });
+
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業支援AI');
+  });
+
+  test('editNode rejects an empty label and an unknown node id', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      expect(result.current.editNode('faq', '   ')).toBe(false);
+      expect(result.current.editNode('does-not-exist', 'x')).toBe(false);
+    });
+  });
+
+  test('editNode on the root node also updates the theme', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('元テーマ');
+    });
+    act(() => {
+      expect(result.current.editNode('root', '新テーマ')).toBe(true);
+    });
+
+    expect(result.current.theme).toBe('新テーマ');
+    expect(result.current.nodes.find((node) => node.id === 'root')?.label).toBe('新テーマ');
+  });
+
   test('starts from a non-empty theme and applies it to the root node', () => {
     const { result } = renderHook(() => useIdeaMap());
 

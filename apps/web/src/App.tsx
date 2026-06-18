@@ -212,6 +212,7 @@ function App() {
           onAddChildNode={ideaMap.addChildNodeFor}
           onAddNode={ideaMap.addNode}
           onDeleteNode={ideaMap.deleteNode}
+          onEditNode={ideaMap.editNode}
         />
 
           {isFullscreen ? (

@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type { IdeaNode } from '../../domain/types';
 
 interface MindMapNodeProps {
@@ -11,6 +11,7 @@ interface MindMapNodeProps {
   onPointerEnd: (node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => void;
   onNudge: (node: IdeaNode, delta: { x: number; y: number }) => void;
   onContextMenu: (node: IdeaNode, event: MouseEvent<HTMLButtonElement>) => void;
+  onCommitEdit: (nodeId: string, label: string) => void;
   isConnectionSource: boolean;
   isConnectionTarget: boolean;
 }
@@ -32,9 +33,23 @@ export function MindMapNode({
   onPointerEnd,
   onNudge,
   onContextMenu,
+  onCommitEdit,
   isConnectionSource,
   isConnectionTarget,
 }: MindMapNodeProps) {
+  // Inline label editing lives entirely in local state; the confirmed map state is only touched
+  // on commit via onCommitEdit. `draft` is the in-progress text; `null` means "not editing".
+  const [draft, setDraft] = useState<string | null>(null);
+  const isEditing = draft !== null;
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Focus and select-all when entering edit mode so the user can overwrite or refine immediately.
+  useEffect(() => {
+    if (!isEditing) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [isEditing]);
+
   const variant = node.type === 'root' ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   const classes = [
     'map-node',
@@ -43,9 +58,36 @@ export function MindMapNode({
     isRelated ? 'related' : 'dimmed',
     isConnectionSource ? 'connection-source' : '',
     isConnectionTarget ? 'connection-target' : '',
+    isEditing ? 'editing' : '',
   ].join(' ');
 
+  function beginEdit() {
+    // Editing always selects the node first so the rest of the UI reflects the active target.
+    onSelect(node.id);
+    setDraft(node.label);
+  }
+
+  function commitEdit() {
+    if (draft === null) return;
+    const label = draft.trim();
+    setDraft(null);
+    // Mirror editSelectedNode's validation: reject empty, skip no-op edits.
+    if (!label || label === node.label) return;
+    onCommitEdit(node.id, label);
+  }
+
+  function cancelEdit() {
+    setDraft(null);
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    // F2/Enter start editing on a focused node — a keyboard path that mirrors double-click.
+    if ((event.key === 'F2' || event.key === 'Enter') && !isEditing) {
+      event.preventDefault();
+      beginEdit();
+      return;
+    }
+
     const nudge = nudgeByKey[event.key];
     if (!nudge) return;
 
@@ -54,26 +96,62 @@ export function MindMapNode({
     onNudge(node, { x: nudge.x * multiplier, y: nudge.y * multiplier });
   }
 
+  // Isolate input keys from the node button: Enter commits, Esc cancels, and every other key
+  // (incl. arrows) must not bubble up to nudge/contextMenu/global shortcuts.
+  function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitEdit();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelEdit();
+    }
+  }
+
+  function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
+    setDraft(event.target.value);
+  }
+
   return (
     <button
       className={classes}
       style={node.position}
       type="button"
       data-node-id={node.id}
-      onClick={() => onSelect(node.id)}
+      onClick={() => (isEditing ? undefined : onSelect(node.id))}
+      onDoubleClick={() => beginEdit()}
       onContextMenu={(event) => onContextMenu(node, event)}
       onKeyDown={handleKeyDown}
-      onPointerCancel={(event) => onPointerEnd(node, event)}
-      onPointerDown={(event) => onPointerDown(node, event)}
-      onPointerMove={(event) => onPointerMove(node, event)}
-      onPointerUp={(event) => onPointerEnd(node, event)}
+      onPointerCancel={(event) => (isEditing ? undefined : onPointerEnd(node, event))}
+      onPointerDown={(event) => (isEditing ? undefined : onPointerDown(node, event))}
+      onPointerMove={(event) => (isEditing ? undefined : onPointerMove(node, event))}
+      onPointerUp={(event) => (isEditing ? undefined : onPointerEnd(node, event))}
       aria-pressed={isSelected}
-      aria-keyshortcuts="ArrowUp ArrowRight ArrowDown ArrowLeft Shift+ArrowUp Shift+ArrowRight Shift+ArrowDown Shift+ArrowLeft"
-      title="Drag to move"
+      aria-keyshortcuts="ArrowUp ArrowRight ArrowDown ArrowLeft Shift+ArrowUp Shift+ArrowRight Shift+ArrowDown Shift+ArrowLeft F2"
+      title={isEditing ? undefined : 'Drag to move · Double-click to edit'}
     >
       <span className="node-title">
         {node.icon ? <span className="node-icon">{node.icon}</span> : null}
-        {node.label}
+        {isEditing ? (
+          <input
+            ref={inputRef}
+            className="node-label-input"
+            type="text"
+            value={draft}
+            aria-label="ノードのラベルを編集"
+            onChange={handleInputChange}
+            onKeyDown={handleInputKeyDown}
+            onBlur={commitEdit}
+            // Keep pointer interactions on the input local — never start a drag/select/pan.
+            onClick={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onPointerUp={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+          />
+        ) : (
+          node.label
+        )}
       </span>
       {node.description ? <small>{node.description}</small> : null}
       {node.subitems?.map((subitem) => (
