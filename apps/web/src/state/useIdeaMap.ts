@@ -369,6 +369,28 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     return editNode(selectedNode.id, rawLabel);
   }
 
+  function editNodeDescription(nodeId: string, rawDescription: string) {
+    if (!nodes.some((node) => node.id === nodeId)) return false;
+
+    // Unlike the label, the description may be cleared: an empty (whitespace-only) value drops the
+    // property entirely so it matches IdeaNode['description'] being optional.
+    const description = rawDescription.trim();
+
+    invalidatePendingAiRequest();
+    setNodes((current) =>
+      current.map((node) => {
+        if (node.id !== nodeId) return node;
+        const state = node.id === 'root' ? node.state : 'edited';
+        if (!description) {
+          const { description: _removed, ...rest } = node;
+          return { ...rest, state };
+        }
+        return { ...node, description, state };
+      }),
+    );
+    return true;
+  }
+
   function deleteNode(nodeId: string) {
     const targetNode = nodes.find((node) => node.id === nodeId);
     if (!targetNode || targetNode.id === 'root') return false;
@@ -582,6 +604,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     addNode,
     editNode,
     editSelectedNode,
+    editNodeDescription,
     deleteSelectedNode,
     deleteNode,
     moveNode,

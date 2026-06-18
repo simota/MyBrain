@@ -125,6 +125,41 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.find((node) => node.id === 'root')?.label).toBe('新テーマ');
   });
 
+  test('editNodeDescription updates the description of an arbitrary node', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      expect(result.current.editNodeDescription('sales', '  営業向けの詳細  ')).toBe(true);
+    });
+
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.description).toBe('営業向けの詳細');
+  });
+
+  test('editNodeDescription with an empty value clears the description', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.editNodeDescription('sales', '一時的な詳細');
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.description).toBe('一時的な詳細');
+
+    act(() => {
+      expect(result.current.editNodeDescription('sales', '   ')).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.description).toBeUndefined();
+  });
+
+  test('editNodeDescription rejects an unknown node id but allows the root node', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      expect(result.current.editNodeDescription('does-not-exist', 'x')).toBe(false);
+      expect(result.current.editNodeDescription('root', 'ルートの詳細')).toBe(true);
+    });
+
+    expect(result.current.nodes.find((node) => node.id === 'root')?.description).toBe('ルートの詳細');
+  });
+
   test('starts from a non-empty theme and applies it to the root node', () => {
     const { result } = renderHook(() => useIdeaMap());
 
