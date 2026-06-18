@@ -82,6 +82,7 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /営業支援/ }));
+    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
 
     expect(screen.getByRole('button', { name: /営業支援/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
@@ -326,6 +327,8 @@ describe('App behavior', () => {
     expect(screen.getByRole('heading', { level: 1, name: '新規ノード' })).toBeInTheDocument();
 
     await user.keyboard('{Meta>}k{/Meta}');
+    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
+    await user.keyboard('{Meta>}k{/Meta}');
     expect(screen.getByRole('button', { name: '送信' })).toHaveFocus();
 
     await user.keyboard('[Space]');
@@ -399,6 +402,7 @@ describe('App behavior', () => {
     await user.click(within(ghost).getByRole('button', { name: '消す' }));
     expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
     await user.click(screen.getByRole('button', { name: '送信' }));
 
     expect(await screen.findByLabelText('顧客セグメント AI提案')).toBeInTheDocument();
@@ -411,6 +415,7 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
     await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
+    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
     await user.click(screen.getByRole('button', { name: 'MVPを小さくする' }));
     expect(screen.getByRole('button', { name: 'MVPを小さくする' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/AIに依頼：社内FAQ AIで最小MVPに絞って/)).toBeInTheDocument();
@@ -426,6 +431,7 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
     await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
+    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
     await user.click(screen.getByRole('button', { name: '課題を深掘り' }));
     await user.click(screen.getByRole('button', { name: '送信' }));
 
