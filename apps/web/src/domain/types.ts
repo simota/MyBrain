@@ -36,6 +36,13 @@ export interface IdeaNode {
   subitems?: string[];
 }
 
+export interface MindMapConnection {
+  id: string;
+  sourceNodeId: string;
+  targetNodeId: string;
+  kind: 'custom';
+}
+
 export interface GhostSuggestion {
   id: string;
   label: string;

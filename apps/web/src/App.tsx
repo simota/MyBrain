@@ -76,6 +76,7 @@ function App() {
 
         <MindMapCanvas
           nodes={ideaMap.nodes}
+          connections={ideaMap.connections}
           selectedNode={ideaMap.selectedNode}
           visibleGhosts={ideaMap.visibleGhosts}
           acceptedCount={ideaMap.acceptedCount}
@@ -88,6 +89,10 @@ function App() {
           onAlternativeGhost={ideaMap.requestAlternative}
           onRequestGhosts={ideaMap.requestGhosts}
           onMoveNode={ideaMap.moveNode}
+          onAddConnection={ideaMap.addConnection}
+          onRemoveConnection={ideaMap.removeConnection}
+          onAddChildNode={ideaMap.addChildNodeFor}
+          onDeleteNode={ideaMap.deleteNode}
         />
 
           <ThinkingPanel

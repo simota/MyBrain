@@ -1,6 +1,6 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { PromptActionId } from '../../data/constants';
-import type { GhostSuggestion, IdeaNode } from '../../domain/types';
+import type { GhostSuggestion, IdeaNode, MindMapConnection } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
 import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
@@ -8,6 +8,7 @@ import { MindMapNode } from './MindMapNode';
 
 interface MindMapCanvasProps {
   nodes: IdeaNode[];
+  connections: MindMapConnection[];
   selectedNode: IdeaNode;
   visibleGhosts: GhostSuggestion[];
   acceptedCount: number;
@@ -20,6 +21,10 @@ interface MindMapCanvasProps {
   onAlternativeGhost: (ghost: GhostSuggestion) => void;
   onRequestGhosts: () => Promise<void>;
   onMoveNode: (nodeId: string, position: IdeaNode['position']) => boolean;
+  onAddConnection: (sourceNodeId: string, targetNodeId: string) => boolean;
+  onRemoveConnection: (connectionId: string) => boolean;
+  onAddChildNode: (nodeId: string, label: string) => boolean;
+  onDeleteNode: (nodeId: string) => boolean;
 }
 
 interface LinkPoint {
@@ -36,6 +41,12 @@ interface DragState {
   nodeId: string;
   originNode: CanvasPoint;
   originPointer: CanvasPoint;
+}
+
+interface ContextMenuState {
+  nodeId: string;
+  x: number;
+  y: number;
 }
 
 const CANVAS_BOUNDS = {
@@ -105,6 +116,7 @@ function linkPath(from: LinkPoint, to: LinkPoint) {
 
 export function MindMapCanvas({
   nodes,
+  connections,
   selectedNode,
   visibleGhosts,
   acceptedCount,
@@ -117,9 +129,15 @@ export function MindMapCanvas({
   onAlternativeGhost,
   onRequestGhosts,
   onMoveNode,
+  onAddConnection,
+  onRemoveConnection,
+  onAddChildNode,
+  onDeleteNode,
 }: MindMapCanvasProps) {
   const canvasRef = useRef<HTMLElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const [connectionSourceId, setConnectionSourceId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
   const nodeLinks = nodes.flatMap((node) => {
     if (!node.parentId) return [];
@@ -130,7 +148,7 @@ export function MindMapCanvas({
     const to = positionToPoint(node.position, node.type === 'root');
     const isActive = node.id === selectedNode.id || parent.id === selectedNode.id;
 
-    return [{ id: `${parent.id}-${node.id}`, d: linkPath(from, to), isActive, isGhost: false }];
+    return [{ id: `${parent.id}-${node.id}`, d: linkPath(from, to), isActive, isGhost: false, isCustom: false }];
   });
   const ghostLinks = visibleGhosts.flatMap((ghost) => {
     const parent = nodeLookup.get(ghost.parentId);
@@ -139,8 +157,23 @@ export function MindMapCanvas({
     const from = positionToPoint(parent.position, parent.type === 'root');
     const to = positionToPoint(ghost.position);
 
-    return [{ id: `${parent.id}-${ghost.id}`, d: linkPath(from, to), isActive: parent.id === selectedNode.id, isGhost: true }];
+    return [{ id: `${parent.id}-${ghost.id}`, d: linkPath(from, to), isActive: parent.id === selectedNode.id, isGhost: true, isCustom: false }];
   });
+  const customLinks = connections.flatMap((connection) => {
+    const source = nodeLookup.get(connection.sourceNodeId);
+    const target = nodeLookup.get(connection.targetNodeId);
+    if (!source || !target) return [];
+
+    const from = positionToPoint(source.position, source.type === 'root');
+    const to = positionToPoint(target.position, target.type === 'root');
+    const isActive = source.id === selectedNode.id || target.id === selectedNode.id;
+
+    return [{ id: connection.id, d: linkPath(from, to), isActive, isGhost: false, isCustom: true }];
+  });
+  const contextNode = contextMenu ? nodeLookup.get(contextMenu.nodeId) : null;
+  const connectedToContextNode = contextNode
+    ? connections.filter((connection) => connection.sourceNodeId === contextNode.id || connection.targetNodeId === contextNode.id)
+    : [];
 
   function getPointerPoint(clientX: number, clientY: number): CanvasPoint | null {
     const canvas = canvasRef.current;
@@ -163,6 +196,7 @@ export function MindMapCanvas({
 
     event.currentTarget.setPointerCapture?.(event.pointerId);
     onSelectNode(node.id);
+    setContextMenu(null);
     setDragState({
       nodeId: node.id,
       originNode: positionToCanvasPoint(node.position),
@@ -200,13 +234,55 @@ export function MindMapCanvas({
     onMoveNode(node.id, pointToPosition({ x: current.x + delta.x, y: current.y + delta.y }));
   }
 
+  function handleNodeContextMenu(node: IdeaNode, event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    onSelectNode(node.id);
+    setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
+  }
+
+  function startConnection(nodeId: string) {
+    setConnectionSourceId(nodeId);
+    setContextMenu(null);
+  }
+
+  function completeConnection(targetNodeId: string) {
+    if (!connectionSourceId) return;
+
+    onAddConnection(connectionSourceId, targetNodeId);
+    setConnectionSourceId(null);
+    setContextMenu(null);
+  }
+
+  function addBranch(nodeId: string) {
+    onAddChildNode(nodeId, '新しい枝');
+    setContextMenu(null);
+  }
+
+  function deleteContextNode(nodeId: string) {
+    onDeleteNode(nodeId);
+    setContextMenu(null);
+    if (connectionSourceId === nodeId) setConnectionSourceId(null);
+  }
+
   return (
-    <section className="canvas" aria-label="Mind-map Canvas" data-dragging={dragState ? 'true' : undefined} ref={canvasRef}>
+    <section
+      className="canvas"
+      aria-label="Mind-map Canvas"
+      data-connecting={connectionSourceId ? 'true' : undefined}
+      data-dragging={dragState ? 'true' : undefined}
+      onContextMenu={(event) => event.preventDefault()}
+      ref={canvasRef}
+    >
       <div className="canvas-grid" aria-hidden="true" />
       <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {[...nodeLinks, ...ghostLinks].map((link) => (
+        {[...nodeLinks, ...customLinks, ...ghostLinks].map((link) => (
           <path
-            className={['map-link', link.isActive ? 'active' : '', link.isGhost ? 'ghost-link' : ''].join(' ')}
+            className={[
+              'map-link',
+              link.isActive ? 'active' : '',
+              link.isGhost ? 'ghost-link' : '',
+              link.isCustom ? 'custom-link' : '',
+            ].join(' ')}
             d={link.d}
             key={link.id}
             pathLength={1}
@@ -224,6 +300,9 @@ export function MindMapCanvas({
           onPointerMove={handleNodePointerMove}
           onPointerEnd={handleNodePointerEnd}
           onNudge={handleNodeNudge}
+          onContextMenu={handleNodeContextMenu}
+          isConnectionSource={connectionSourceId === node.id}
+          isConnectionTarget={Boolean(connectionSourceId && connectionSourceId !== node.id)}
         />
       ))}
       {visibleGhosts.map((ghost) => (
@@ -237,6 +316,51 @@ export function MindMapCanvas({
         onSelectPromptAction={onSelectPromptAction}
         onRequestGhosts={onRequestGhosts}
       />
+      {connectionSourceId ? (
+        <div className="connection-hint" role="status">
+          接続元: {nodeLookup.get(connectionSourceId)?.label ?? '選択中'}。接続先ノードを右クリックして「このノードへ接続」を選択。
+        </div>
+      ) : null}
+      {contextMenu && contextNode ? (
+        <div
+          className="node-context-menu"
+          role="menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <strong>{contextNode.label}</strong>
+          <button type="button" role="menuitem" onClick={() => startConnection(contextNode.id)}>
+            ここから接続開始
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!connectionSourceId || connectionSourceId === contextNode.id}
+            onClick={() => completeConnection(contextNode.id)}
+          >
+            このノードへ接続
+          </button>
+          <button type="button" role="menuitem" onClick={() => addBranch(contextNode.id)}>
+            子ノードを追加
+          </button>
+          {connectedToContextNode.map((connection) => (
+            <button
+              key={connection.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onRemoveConnection(connection.id);
+                setContextMenu(null);
+              }}
+            >
+              任意接続を削除
+            </button>
+          ))}
+          <button type="button" role="menuitem" disabled={contextNode.id === 'root'} onClick={() => deleteContextNode(contextNode.id)}>
+            ノードを削除
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

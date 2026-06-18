@@ -3,7 +3,7 @@ import { MAX_VISIBLE_GHOSTS, promptActions, type PromptActionId } from '../data/
 import { initialGhosts, initialNodes } from '../data/seed';
 import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
-import type { GhostSuggestion, IdeaNode, NodeComment, NodePosition } from '../domain/types';
+import type { GhostSuggestion, IdeaNode, MindMapConnection, NodeComment, NodePosition } from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
 
 export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
@@ -15,6 +15,7 @@ interface IdeaMapDraft {
   hasStarted: boolean;
   theme: string;
   nodes: IdeaNode[];
+  connections: MindMapConnection[];
   ghosts: GhostSuggestion[];
   nodeComments: NodeComment[];
   selectedNodeId: string;
@@ -72,6 +73,7 @@ function readLocalDraft(): IdeaMapDraft | null {
       hasStarted: parsed.hasStarted === true,
       theme: parsed.theme,
       nodes: parsed.nodes as IdeaNode[],
+      connections: Array.isArray(parsed.connections) ? (parsed.connections as MindMapConnection[]) : [],
       ghosts: parsed.ghosts as GhostSuggestion[],
       nodeComments: parsed.nodeComments as NodeComment[],
       selectedNodeId: parsed.selectedNodeId,
@@ -179,6 +181,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
   const [theme, setTheme] = useState(restoredDraft?.theme ?? 'AI BtoB SaaS');
   const [nodes, setNodes] = useState<IdeaNode[]>(restoredDraft?.nodes ?? initialNodes);
+  const [connections, setConnections] = useState<MindMapConnection[]>(restoredDraft?.connections ?? []);
+  const connectionsRef = useRef(restoredDraft?.connections ?? []);
   const [ghosts, setGhosts] = useState<GhostSuggestion[]>(restoredDraft?.ghosts ?? initialGhosts);
   const [nodeComments, setNodeComments] = useState<NodeComment[]>(restoredDraft?.nodeComments ?? []);
   const [selectedNodeId, setSelectedNodeId] = useState(restoredDraft?.selectedNodeId ?? 'faq');
@@ -190,6 +194,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const manualNodeSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).map((node) => node.id), 'user-node-'));
   const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
   const inFlightAiRequest = useRef<{ nodeId: string; actionId: PromptActionId } | null>(null);
+
+  connectionsRef.current = connections;
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
   const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
@@ -210,6 +216,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
       hasStarted,
       theme,
       nodes,
+      connections,
       ghosts,
       nodeComments,
       selectedNodeId: selectedNode.id,
@@ -221,7 +228,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     } catch (_error: unknown) {
       // Local autosave is best-effort; UI state must remain usable if storage is unavailable.
     }
-  }, [ghosts, hasStarted, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme]);
+  }, [connections, ghosts, hasStarted, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme]);
 
   function invalidatePendingAiRequest() {
     latestAiRequestId.current += 1;
@@ -260,28 +267,33 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     invalidatePendingAiRequest();
     setTheme(nextTheme);
     setNodes(buildLocalInitialNodes(nextTheme));
+    connectionsRef.current = [];
+    setConnections([]);
     setNodeComments([]);
     setSelectedNodeId('root');
     setHasStarted(true);
     return true;
   }
 
-  function addChildNode(rawLabel: string) {
+  function addChildNodeFor(parentNodeId: string, rawLabel: string) {
     const label = rawLabel.trim();
     if (!label) return false;
 
-    const childCount = nodes.filter((node) => node.parentId === selectedNode.id).length;
+    const parentNode = nodes.find((node) => node.id === parentNodeId);
+    if (!parentNode) return false;
+
+    const childCount = nodes.filter((node) => node.parentId === parentNode.id).length;
     manualNodeSequence.current += 1;
     const childNode = makeNode(
       `user-node-${manualNodeSequence.current}`,
       label,
-      selectedNode.type === 'root' ? 'idea' : 'learning',
+      parentNode.type === 'root' ? 'idea' : 'learning',
       { left: `${18 + (childCount % 4) * 18}%`, top: `${42 + Math.floor(childCount / 4) * 12}%` },
       {
-        parentId: selectedNode.id,
+        parentId: parentNode.id,
         createdBy: 'user',
         state: 'edited',
-        description: `${selectedNode.label}から手動追加`,
+        description: `${parentNode.label}から手動追加`,
       },
     );
 
@@ -289,6 +301,10 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     setNodes((current) => [...current, childNode]);
     setSelectedNodeId(childNode.id);
     return true;
+  }
+
+  function addChildNode(rawLabel: string) {
+    return addChildNodeFor(selectedNode.id, rawLabel);
   }
 
   function editSelectedNode(rawLabel: string) {
@@ -305,24 +321,66 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     return true;
   }
 
-  function deleteSelectedNode() {
-    if (selectedNode.id === 'root') return false;
+  function deleteNode(nodeId: string) {
+    const targetNode = nodes.find((node) => node.id === nodeId);
+    if (!targetNode || targetNode.id === 'root') return false;
 
-    const removedIds = collectNodeAndDescendantIds(nodes, selectedNode.id);
-    const nextSelectedNodeId = selectedNode.parentId ?? 'root';
+    const removedIds = collectNodeAndDescendantIds(nodes, targetNode.id);
+    const nextSelectedNodeId = targetNode.parentId ?? 'root';
 
     invalidatePendingAiRequest();
     setNodes((current) => current.filter((node) => !removedIds.has(node.id)));
     setGhosts((current) => current.filter((ghost) => !removedIds.has(ghost.parentId)));
+    setConnections((current) => {
+      const next = current.filter((connection) => !removedIds.has(connection.sourceNodeId) && !removedIds.has(connection.targetNodeId));
+      connectionsRef.current = next;
+      return next;
+    });
     setNodeComments((current) => current.filter((comment) => !removedIds.has(comment.nodeId)));
     setSelectedNodeId(nextSelectedNodeId);
     return true;
+  }
+
+  function deleteSelectedNode() {
+    return deleteNode(selectedNode.id);
   }
 
   function moveNode(nodeId: string, position: NodePosition) {
     if (!nodes.some((node) => node.id === nodeId)) return false;
 
     setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, position } : node)));
+    return true;
+  }
+
+  function addConnection(sourceNodeId: string, targetNodeId: string) {
+    if (sourceNodeId === targetNodeId) return false;
+
+    const source = nodes.find((node) => node.id === sourceNodeId);
+    const target = nodes.find((node) => node.id === targetNodeId);
+    if (!source || !target) return false;
+    if (target.parentId === source.id) return false;
+    if (connectionsRef.current.some((connection) => connection.sourceNodeId === source.id && connection.targetNodeId === target.id)) return false;
+
+    const nextConnections: MindMapConnection[] = [
+      ...connectionsRef.current,
+      {
+        id: `connection-${source.id}-${target.id}`,
+        sourceNodeId: source.id,
+        targetNodeId: target.id,
+        kind: 'custom',
+      },
+    ];
+    connectionsRef.current = nextConnections;
+    setConnections(nextConnections);
+    return true;
+  }
+
+  function removeConnection(connectionId: string) {
+    if (!connectionsRef.current.some((connection) => connection.id === connectionId)) return false;
+
+    const nextConnections = connectionsRef.current.filter((connection) => connection.id !== connectionId);
+    connectionsRef.current = nextConnections;
+    setConnections(nextConnections);
     return true;
   }
 
@@ -451,6 +509,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
   return {
     nodes,
+    connections,
     ghosts,
     theme,
     hasStarted,
@@ -469,9 +528,13 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     setSelectedPromptActionId: selectPromptAction,
     startTheme,
     addChildNode,
+    addChildNodeFor,
     editSelectedNode,
     deleteSelectedNode,
+    deleteNode,
     moveNode,
+    addConnection,
+    removeConnection,
     addNodeComment,
     copyMarkdownToClipboard,
     acceptGhost,

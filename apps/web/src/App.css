@@ -286,6 +286,17 @@ button {
   animation: link-drift 1800ms ease-in-out infinite;
 }
 
+.map-link.custom-link {
+  stroke: rgba(139, 92, 246, 0.7);
+  stroke-dasharray: 0.08 0.035;
+  stroke-width: 0.46;
+}
+
+.map-link.custom-link.active {
+  stroke: rgba(124, 58, 237, 0.92);
+  stroke-width: 0.62;
+}
+
 .map-node {
   position: absolute;
   z-index: 3;
@@ -380,6 +391,7 @@ button {
 .map-node:focus-visible,
 .chip:focus-visible,
 .ghost-actions button:focus-visible,
+.node-context-menu button:focus-visible,
 .next-action:focus-visible,
 .command-input button:focus-visible,
 .theme-form textarea:focus-visible,
@@ -444,9 +456,23 @@ button {
 
 .map-node.related::before,
 .map-node.focus::before,
-.map-node.root::before {
+.map-node.root::before,
+.map-node.connection-source::before,
+.map-node.connection-target::before {
   opacity: 1;
   transform: scale(1);
+}
+
+.map-node.connection-source {
+  border-color: #7c3aed;
+  box-shadow:
+    0 0 0 8px rgba(124, 58, 237, 0.12),
+    0 24px 58px rgba(124, 58, 237, 0.2),
+    0 2px 0 rgba(255, 255, 255, 0.88) inset;
+}
+
+.canvas[data-connecting="true"] .map-node.connection-target {
+  border-style: dashed;
 }
 
 .map-node.standard:hover,
@@ -654,6 +680,70 @@ button {
   color: #64748b;
   font-size: 12px;
   font-weight: 600;
+}
+
+.connection-hint {
+  position: absolute;
+  z-index: 6;
+  top: 24px;
+  left: 50%;
+  max-width: 520px;
+  padding: 10px 14px;
+  color: #4c1d95;
+  font-size: 13px;
+  font-weight: 800;
+  background: rgba(245, 243, 255, 0.94);
+  border: 1px solid rgba(196, 181, 253, 0.9);
+  border-radius: 999px;
+  box-shadow: 0 16px 34px rgba(76, 29, 149, 0.14);
+  transform: translateX(-50%);
+}
+
+.node-context-menu {
+  position: fixed;
+  z-index: 20;
+  width: 194px;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 251, 255, 0.94)),
+    var(--color-surface);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 14px;
+  box-shadow:
+    0 24px 58px rgba(15, 23, 42, 0.2),
+    0 1px 0 rgba(255, 255, 255, 0.88) inset;
+  backdrop-filter: blur(14px);
+}
+
+.node-context-menu strong {
+  padding: 2px 4px 6px;
+  color: #0f172a;
+  font-size: 12px;
+}
+
+.node-context-menu button {
+  min-height: 34px;
+  padding: 7px 9px;
+  text-align: left;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 800;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+
+.node-context-menu button:hover:not(:disabled) {
+  color: #1d4ed8;
+  background: #eef4ff;
+  border-color: #bfdbfe;
+}
+
+.node-context-menu button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
 }
 
 .thinking-panel {

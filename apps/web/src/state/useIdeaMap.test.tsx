@@ -167,6 +167,31 @@ describe('useIdeaMap', () => {
     expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('"left":"34%"');
   });
 
+  test('adds and removes custom node connections while rejecting invalid links', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('AI BtoB SaaS');
+    });
+    act(() => {
+      expect(result.current.addConnection('sales', 'reports')).toBe(true);
+      expect(result.current.addConnection('sales', 'reports')).toBe(false);
+      expect(result.current.addConnection('sales', 'sales')).toBe(false);
+      expect(result.current.addConnection('missing', 'reports')).toBe(false);
+    });
+
+    expect(result.current.connections).toHaveLength(1);
+    expect(result.current.connections[0]).toMatchObject({ sourceNodeId: 'sales', targetNodeId: 'reports', kind: 'custom' });
+    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('connection-sales-reports');
+
+    act(() => {
+      expect(result.current.removeConnection('connection-sales-reports')).toBe(true);
+      expect(result.current.removeConnection('connection-sales-reports')).toBe(false);
+    });
+
+    expect(result.current.connections).toHaveLength(0);
+  });
+
   test('builds a Markdown draft from the current hypothesis and map summary', () => {
     const { result } = renderHook(() => useIdeaMap());
 

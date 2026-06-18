@@ -1,4 +1,4 @@
-import type { KeyboardEvent, PointerEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import type { IdeaNode } from '../../domain/types';
 
 interface MindMapNodeProps {
@@ -10,6 +10,9 @@ interface MindMapNodeProps {
   onPointerMove: (node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => void;
   onPointerEnd: (node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => void;
   onNudge: (node: IdeaNode, delta: { x: number; y: number }) => void;
+  onContextMenu: (node: IdeaNode, event: MouseEvent<HTMLButtonElement>) => void;
+  isConnectionSource: boolean;
+  isConnectionTarget: boolean;
 }
 
 const nudgeByKey: Record<string, { x: number; y: number }> = {
@@ -28,9 +31,19 @@ export function MindMapNode({
   onPointerMove,
   onPointerEnd,
   onNudge,
+  onContextMenu,
+  isConnectionSource,
+  isConnectionTarget,
 }: MindMapNodeProps) {
   const variant = node.type === 'root' ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
-  const classes = ['map-node', variant, node.tone ?? 'default', isRelated ? 'related' : 'dimmed'].join(' ');
+  const classes = [
+    'map-node',
+    variant,
+    node.tone ?? 'default',
+    isRelated ? 'related' : 'dimmed',
+    isConnectionSource ? 'connection-source' : '',
+    isConnectionTarget ? 'connection-target' : '',
+  ].join(' ');
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const nudge = nudgeByKey[event.key];
@@ -47,6 +60,7 @@ export function MindMapNode({
       style={node.position}
       type="button"
       onClick={() => onSelect(node.id)}
+      onContextMenu={(event) => onContextMenu(node, event)}
       onKeyDown={handleKeyDown}
       onPointerCancel={(event) => onPointerEnd(node, event)}
       onPointerDown={(event) => onPointerDown(node, event)}

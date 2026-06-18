@@ -125,6 +125,39 @@ describe('App behavior', () => {
     expect(salesNode).toHaveStyle({ left: '24%', top: '13%' });
   });
 
+  test('creates and removes custom connections from the node context menu', async () => {
+    const user = await renderStartedApp();
+    const canvas = screen.getByLabelText('Mind-map Canvas');
+    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+    const reportsNode = screen.getByRole('button', { name: /業界特化レポートAI/ });
+
+    fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
+    await user.click(screen.getByRole('menuitem', { name: 'ここから接続開始' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('接続元: 営業支援');
+
+    fireEvent.contextMenu(reportsNode, { clientX: 720, clientY: 120 });
+    await user.click(screen.getByRole('menuitem', { name: 'このノードへ接続' }));
+
+    expect(canvas.querySelector('.map-link.custom-link')).toBeInTheDocument();
+
+    fireEvent.contextMenu(reportsNode, { clientX: 720, clientY: 120 });
+    await user.click(screen.getByRole('menuitem', { name: '任意接続を削除' }));
+
+    expect(canvas.querySelector('.map-link.custom-link')).not.toBeInTheDocument();
+  });
+
+  test('adds a branch from the context menu for the target node', async () => {
+    const user = await renderStartedApp();
+    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+
+    fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
+    await user.click(screen.getByRole('menuitem', { name: '子ノードを追加' }));
+
+    expect(screen.getByRole('button', { name: /新しい枝/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 1, name: '新しい枝' })).toBeInTheDocument();
+  });
+
   test('shows local evaluation and confidence reasons', async () => {
     await renderStartedApp();
 
