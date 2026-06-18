@@ -1211,3 +1211,66 @@ button {
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+.chips-label {
+  width: 100%;
+  margin-bottom: 4px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.command-hint {
+  margin: 6px 0 0;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.command-hint kbd {
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  background: #eef4ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+}
+
+.command-perspective {
+  margin-right: 8px;
+  padding: 2px 8px;
+  color: var(--color-primary);
+  font-weight: 800;
+  background: var(--color-primary-soft);
+  border-radius: 999px;
+}
+
+.shortcut-legend {
+  margin-top: 10px;
+  color: #475569;
+  font-size: 12px;
+}
+
+.shortcut-legend > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.shortcut-legend ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+.shortcut-legend kbd {
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 11px;
+  background: #eef4ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+}

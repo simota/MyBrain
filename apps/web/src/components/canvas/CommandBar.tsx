@@ -32,7 +32,10 @@ export function CommandBar({
 
   return (
     <div className="command-bar" aria-label="Command Bar">
-      <div className="chips">
+      <div className="chips" role="group" aria-label="AIに提案させる観点">
+        <span className="chips-label" id="chips-label">
+          どの観点でAIに提案させますか
+        </span>
         {promptActions.map((action) => (
           <button
             className={['chip', action.id === selectedPromptActionId ? 'active' : ''].join(' ')}
@@ -47,6 +50,7 @@ export function CommandBar({
       </div>
       <div className="command-input">
         <span>
+          <strong className="command-perspective">観点：{selectedPromptAction.label}</strong>
           AIに依頼：{selectedNode.label}で{selectedPromptAction.command}
           {acceptedCount > 0 ? `（採用済み ${acceptedCount} 件）` : ''}
         </span>
@@ -63,6 +67,21 @@ export function CommandBar({
       <p id="command-status" className="command-status" aria-live="polite" aria-atomic="true">
         {statusText[aiRequestStatus]}
       </p>
+      {aiRequestStatus === 'idle' ? (
+        <p className="command-hint">
+          <kbd>送信</kbd> ボタン、または <kbd>Space</kbd> キーでAI候補（ゴースト）が表示されます。
+        </p>
+      ) : null}
+      <details className="shortcut-legend">
+        <summary>⌨ キーボード操作</summary>
+        <ul>
+          <li><kbd>⌘/Ctrl</kbd>+<kbd>K</kbd> 送信ボタンへ移動</li>
+          <li><kbd>Tab</kbd> 次のノードを選択</li>
+          <li><kbd>Enter</kbd> 子ノードを追加</li>
+          <li><kbd>Space</kbd> AI候補を要求</li>
+          <li><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> 選択中ノードを移動（<kbd>Shift</kbd>で大きく）</li>
+        </ul>
+      </details>
     </div>
   );
 }

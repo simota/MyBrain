@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { MindMapCanvas } from './components/canvas/MindMapCanvas';
 import { ThinkingPanel } from './components/panel/ThinkingPanel';
 import { SlimNav } from './components/shell/SlimNav';
@@ -45,8 +45,16 @@ function App() {
       }
 
       if (event.key === 'Tab') {
+        // Only hijack Tab for node cycling while the user is already inside the canvas
+        // (focus on a node or nothing). Elsewhere, let native Tab reach the command bar,
+        // ghost actions, and the thinking panel so the keyboard flow is never trapped.
+        const active = document.activeElement;
+        const insideCanvas = !active || active === document.body || active.classList.contains('map-node');
+        if (!insideCanvas) return;
+
         event.preventDefault();
         ideaMap.selectNextNode();
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node.focus')?.focus());
         return;
       }
 
@@ -65,6 +73,17 @@ function App() {
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [ideaMap]);
+
+  // When AI candidates land after an explicit request, move focus to the first ghost action
+  // so keyboard users can complete the accept/dismiss loop without hunting for it.
+  const previousAiStatus = useRef(ideaMap.aiRequestStatus);
+  useEffect(() => {
+    const justBecameReady = previousAiStatus.current !== 'ready' && ideaMap.aiRequestStatus === 'ready';
+    previousAiStatus.current = ideaMap.aiRequestStatus;
+    if (!justBecameReady || ideaMap.visibleGhosts.length === 0) return;
+
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.ghost-actions button')?.focus());
+  }, [ideaMap.aiRequestStatus, ideaMap.visibleGhosts.length]);
 
   return (
     <div className="studio-shell" style={cssVars}>
