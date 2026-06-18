@@ -85,7 +85,13 @@ function App() {
     previousAiStatus.current = ideaMap.aiRequestStatus;
     if (!justBecameReady || ideaMap.visibleGhosts.length === 0) return;
 
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.ghost-actions button')?.focus());
+    // Land on the first ghost action when expanded; otherwise on the minimized AI-suggestion toggle.
+    requestAnimationFrame(() => {
+      const target =
+        document.querySelector<HTMLButtonElement>('.ghost-actions button') ??
+        document.querySelector<HTMLButtonElement>('.ghost-toggle');
+      target?.focus();
+    });
   }, [ideaMap.aiRequestStatus, ideaMap.visibleGhosts.length]);
 
   return (

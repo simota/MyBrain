@@ -138,6 +138,8 @@ export function MindMapCanvas({
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [connectionSourceId, setConnectionSourceId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  // AI suggestion (ghost) frame is minimized by default; users expand it via the toggle.
+  const [ghostsExpanded, setGhostsExpanded] = useState(false);
   const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
   const nodeLinks = nodes.flatMap((node) => {
     if (!node.parentId) return [];
@@ -304,7 +306,7 @@ export function MindMapCanvas({
     >
       <div className="canvas-grid" aria-hidden="true" />
       <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {[...nodeLinks, ...customLinks, ...ghostLinks].map((link) => (
+        {[...nodeLinks, ...customLinks, ...(ghostsExpanded ? ghostLinks : [])].map((link) => (
           <path
             className={[
               'map-link',
@@ -334,9 +336,22 @@ export function MindMapCanvas({
           isConnectionTarget={Boolean(connectionSourceId && connectionSourceId !== node.id)}
         />
       ))}
-      {visibleGhosts.map((ghost) => (
-        <GhostNode key={ghost.id} ghost={ghost} onAccept={onAcceptGhost} onDismiss={onDismissGhost} onAlternative={onAlternativeGhost} />
-      ))}
+      {visibleGhosts.length > 0 ? (
+        <button
+          type="button"
+          className="ghost-toggle"
+          aria-expanded={ghostsExpanded}
+          onClick={() => setGhostsExpanded((current) => !current)}
+        >
+          <span className="node-icon">✦</span>
+          AI提案 {visibleGhosts.length}件{ghostsExpanded ? 'を最小化' : 'を表示'}
+        </button>
+      ) : null}
+      {ghostsExpanded
+        ? visibleGhosts.map((ghost) => (
+            <GhostNode key={ghost.id} ghost={ghost} onAccept={onAcceptGhost} onDismiss={onDismissGhost} onAlternative={onAlternativeGhost} />
+          ))
+        : null}
       {!connectionSourceId && selectedNode.id !== 'root' ? (
         <button
           className="connect-handle"

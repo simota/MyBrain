@@ -391,6 +391,7 @@ button {
 .map-node:focus-visible,
 .connect-handle:focus-visible,
 .connection-cancel:focus-visible,
+.ghost-toggle:focus-visible,
 .chip:focus-visible,
 .ghost-actions button:focus-visible,
 .node-context-menu button:focus-visible,
@@ -844,6 +845,30 @@ button {
   background: rgba(255, 255, 255, 0.86);
   border: 1px solid rgba(196, 181, 253, 0.9);
   border-radius: 999px;
+}
+
+.ghost-toggle {
+  position: absolute;
+  z-index: 5;
+  top: 24px;
+  right: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 800;
+  background: linear-gradient(180deg, rgba(239, 246, 255, 0.96), rgba(219, 234, 254, 0.78));
+  border: 1.5px dashed rgba(37, 99, 235, 0.48);
+  border-radius: 999px;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.18);
+  backdrop-filter: blur(12px);
+}
+
+.ghost-toggle:hover {
+  border-color: rgba(37, 99, 235, 0.72);
+  transform: translateY(-1px);
 }
 
 .connect-handle {

@@ -329,6 +329,7 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: '送信' })).toHaveFocus();
 
     await user.keyboard('[Space]');
+    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
     expect(await screen.findByLabelText('顧客セグメント AI提案')).toBeInTheDocument();
   });
 
@@ -336,6 +337,7 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
     const ghost = screen.getByLabelText('競合を考える AI提案');
     await user.click(within(ghost).getByRole('button', { name: '採用' }));
 
@@ -345,10 +347,25 @@ describe('App behavior', () => {
     expect(screen.getByText('採用済み・仮説')).toBeInTheDocument();
   });
 
+  test('AI suggestion frame is minimized by default and toggles open and closed', async () => {
+    const user = await renderStartedApp();
+    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+
+    // Default minimized: ghost cards are not rendered, only a count toggle.
+    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /AI提案.*を表示/ }));
+    expect(screen.getByLabelText('競合を考える AI提案')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /AI提案.*を最小化/ }));
+    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+  });
+
   test('requesting AI suggestions refreshes ghost candidates without confirming them', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
     const ghost = screen.getByLabelText('競合を考える AI提案');
     await user.click(within(ghost).getByRole('button', { name: '消す' }));
     expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
@@ -364,6 +381,7 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
     await user.click(screen.getByRole('button', { name: 'MVPを小さくする' }));
     expect(screen.getByRole('button', { name: 'MVPを小さくする' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/AIに依頼：社内FAQ AIで最小MVPに絞って/)).toBeInTheDocument();
@@ -378,6 +396,7 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
     await user.click(screen.getByRole('button', { name: '課題を深掘り' }));
     await user.click(screen.getByRole('button', { name: '送信' }));
 
