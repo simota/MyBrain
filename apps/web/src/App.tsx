@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { MindMapCanvas } from './components/canvas/MindMapCanvas';
+import { NavDrawer, type DrawerKind } from './components/shell/NavDrawer';
 import { ThinkingPanel } from './components/panel/ThinkingPanel';
-import { SlimNav } from './components/shell/SlimNav';
+import { SlimNav, type NavActiveItem, type NavSelection } from './components/shell/SlimNav';
 import { TopBar } from './components/shell/TopBar';
 import { useIdeaMap } from './state/useIdeaMap';
 import { cssVars } from './theme/cssVars';
@@ -23,6 +24,35 @@ function App() {
   const { theme, setTheme } = useTheme();
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is
+  // derived from this — the open drawer wins, otherwise the canvas ('map') is active.
+  const [navDrawer, setNavDrawer] = useState<DrawerKind | null>(null);
+  const activeNav: NavActiveItem = navDrawer ?? 'map';
+
+  function handleNavSelect(id: NavSelection) {
+    switch (id) {
+      case 'add':
+        // Momentary action: drop a standalone node near the canvas centre and return to the map.
+        ideaMap.addNode('新規ノード', { left: '46%', top: '46%' });
+        setNavDrawer(null);
+        return;
+      case 'map':
+        // Back to the bare canvas view.
+        setNavDrawer(null);
+        return;
+      case 'idea':
+        // Momentary action: jump focus to the next idea/node so the user can hop between branches.
+        ideaMap.selectNextNode();
+        setNavDrawer(null);
+        return;
+      case 'search':
+      case 'memo':
+      case 'settings':
+        // View/drawer toggles: clicking the active one closes it, otherwise switch drawer.
+        setNavDrawer((current) => (current === id ? null : id));
+        return;
+    }
+  }
 
   function toggleFullscreen() {
     const entering = !isFullscreen;
@@ -147,7 +177,19 @@ function App() {
 
       {ideaMap.hasStarted ? (
         <main className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}>
-        {isFullscreen ? null : <SlimNav />}
+        {isFullscreen ? null : <SlimNav activeItem={activeNav} onSelect={handleNavSelect} />}
+
+        {isFullscreen || navDrawer === null ? null : (
+          <NavDrawer
+            kind={navDrawer}
+            nodes={ideaMap.nodes}
+            selectedNodeLabel={ideaMap.selectedNode.label}
+            selectedNodeComments={ideaMap.selectedNodeComments}
+            onSelectNode={ideaMap.setSelectedNodeId}
+            onAddNodeComment={ideaMap.addNodeComment}
+            onClose={() => setNavDrawer(null)}
+          />
+        )}
 
         <MindMapCanvas
           nodes={ideaMap.nodes}
