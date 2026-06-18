@@ -265,7 +265,13 @@ button {
 
 .map-links {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  /* An <svg> is a replaced element: `inset: 0` alone does not reliably stretch it to the canvas,
+     so its viewBox (0 0 100 100) would map to a wrong-sized box and links would miss the cards.
+     Pin the element box to the canvas explicitly so viewBox units map 1:1 to canvas pixels. */
+  width: 100%;
+  height: 100%;
   z-index: 1;
   overflow: visible;
   pointer-events: none;

@@ -78,50 +78,23 @@ function snap(value: number) {
 }
 
 // Pixel dimensions of each rendered node variant, pulled from the design tokens. A node renders
-// `focus` when selected, `child` when it has subitems, otherwise `standard`; root reuses the
-// standard box (its width is centered via CSS, see `isCentered` below). Heights follow the CSS:
-// only `.focus` overrides the height, everything else keeps the standard height.
+// `focus` when selected, `child` when it has subitems, otherwise `standard`. Heights follow the
+// CSS: only `.focus` overrides the height, everything else keeps the standard height. Used by the
+// drag/nudge coordinate math only — link rendering uses measured DOM rects instead.
 function nodeDimensionsPx(node: IdeaNode, isSelected: boolean) {
   if (isSelected) return { width: tokens.node.focused.width, height: tokens.node.focused.height };
   if (node.subitems) return { width: tokens.node.child.width, height: tokens.node.normal.height };
   return { width: tokens.node.normal.width, height: tokens.node.normal.height };
 }
 
-// A node's `position` places its top-left corner; link/drag math needs the card's visual center,
-// so the anchor offset is half the node size as a fraction of the MEASURED canvas. Measuring the
-// real canvas (instead of a guessed reference size) keeps the endpoint on the true center at any
-// window width, so links never read as detached.
+// Half the node size as a fraction of the MEASURED canvas — the offset from a right/bottom anchor
+// back to the node's top-left corner that the drag math operates in.
 function centerOffset(node: IdeaNode, isSelected: boolean, canvas: CanvasSize): CenterOffset {
   const { width, height } = nodeDimensionsPx(node, isSelected);
   return {
     x: (width / 2 / canvas.width) * 100,
     y: (height / 2 / canvas.height) * 100,
   };
-}
-
-function positionToPoint(
-  position: IdeaNode['position'] | GhostSuggestion['position'],
-  offset: CenterOffset,
-  isCentered = false,
-): LinkPoint {
-  const xOffset = isCentered ? 0 : offset.x;
-  const yOffset = offset.y;
-
-  const x =
-    typeof position.left === 'string'
-      ? Number.parseFloat(position.left) + xOffset
-      : typeof position.right === 'string'
-        ? 100 - Number.parseFloat(position.right) - xOffset
-        : 50;
-
-  const y =
-    typeof position.top === 'string'
-      ? Number.parseFloat(position.top) + yOffset
-      : typeof position.bottom === 'string'
-        ? 100 - Number.parseFloat(position.bottom) - yOffset
-        : 50;
-
-  return { x, y };
 }
 
 function positionToCanvasPoint(position: IdeaNode['position'], offset: CenterOffset) {
@@ -182,9 +155,18 @@ export function MindMapCanvas({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   // AI suggestion (ghost) frame is minimized by default; users expand it via the toggle.
   const [ghostsExpanded, setGhostsExpanded] = useState(false);
-  // Real measured canvas pixel size; null until first layout. Link anchors derive their center
-  // offset from this so they sit on the true card center at any window width.
+  // Real measured canvas pixel size; null until first layout. Drag math still needs this to
+  // translate node-size offsets, and the connect-handle relies on it for the same reason.
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
+  // Measured visual CENTER of each rendered node/ghost, in SVG viewBox units (0–100). Links are
+  // drawn between these real centers — not derived from `node.position` — because CSS transforms
+  // on `.map-node` (root `translateX(-50%)`, root/focus `scale()`, hover `translateY`) move the
+  // card away from its `position`, so only the rendered rect tells us where the card actually is.
+  // The geometric center is transform-invariant under `scale`/`translateX(-50%)` (origin: center),
+  // so a single layout measurement stays correct through enter/scale/hover animations.
+  const [centers, setCenters] = useState<Map<string, LinkPoint>>(() => new Map());
+
+  const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -192,11 +174,25 @@ export function MindMapCanvas({
 
     const measure = () => {
       const rect = canvas.getBoundingClientRect();
-      // If width or height is 0 (typical in test environments like jsdom),
-      // we fall back to a default size to ensure links and anchors render.
+      // Fall back to a sane size when the canvas hasn't been laid out (e.g. jsdom reports 0×0).
       const width = rect.width > 0 ? rect.width : 1024;
       const height = rect.height > 0 ? rect.height : 768;
       setCanvasSize({ width, height });
+
+      // Convert each measured card center into the SVG viewBox space (preserveAspectRatio="none",
+      // so x and y map independently to the canvas width/height).
+      const toViewBox = (clientX: number, clientY: number): LinkPoint => ({
+        x: ((clientX - rect.left) / width) * 100,
+        y: ((clientY - rect.top) / height) * 100,
+      });
+      const next = new Map<string, LinkPoint>();
+      canvas.querySelectorAll<HTMLElement>('[data-node-id], [data-ghost-id]').forEach((element) => {
+        const key = element.dataset.nodeId ?? element.dataset.ghostId;
+        if (!key) return;
+        const box = element.getBoundingClientRect();
+        next.set(key, toViewBox(box.left + box.width / 2, box.top + box.height / 2));
+      });
+      setCenters(next);
     };
     measure();
 
@@ -204,53 +200,53 @@ export function MindMapCanvas({
     const observer = new ResizeObserver(measure);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, []);
+    // Re-measure whenever the rendered cards can move: node/ghost sets, selection (changes the
+    // focused card size), ghost expansion, and live drag (the dragged card re-renders each move).
+  }, [nodes, visibleGhosts, ghostsExpanded, selectedNode.id, dragState]);
 
-  const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
-  // Center offset for a node given its rendered variant (selected nodes render larger).
+  // Drag/nudge math operates in the `position` (top-left %) model, not on rendered rects, so it
+  // still needs the node-size offset to recover the corner from a right/bottom anchor.
   const offsetFor = (node: IdeaNode) => centerOffset(node, node.id === selectedNode.id, canvasSize ?? { width: 1, height: 1 });
-  // Links derive their endpoints from the measured canvas; until that first measurement they would
-  // anchor incorrectly, so hold off rendering them rather than draw a detached line.
-  const nodeLinks = canvasSize
-    ? nodes.flatMap((node) => {
-        if (!node.parentId) return [];
-        const parent = nodeLookup.get(node.parentId);
-        if (!parent) return [];
 
-        const from = positionToPoint(parent.position, offsetFor(parent), parent.type === 'root');
-        const to = positionToPoint(node.position, offsetFor(node), node.type === 'root');
-        const isActive = node.id === selectedNode.id || parent.id === selectedNode.id;
+  // Build a link between two measured centers; skip if either endpoint isn't measured yet.
+  const linkBetween = (
+    fromKey: string,
+    toKey: string,
+    meta: { id: string; isActive: boolean; isGhost: boolean; isCustom: boolean },
+  ) => {
+    const from = centers.get(fromKey);
+    const to = centers.get(toKey);
+    if (!from || !to) return [];
+    return [{ ...meta, d: linkPath(from, to) }];
+  };
 
-        return [{ id: `${parent.id}-${node.id}`, d: linkPath(from, to), isActive, isGhost: false, isCustom: false }];
-      })
-    : [];
-  const ghostOffset: CenterOffset = canvasSize
-    ? { x: (tokens.node.ghost.width / 2 / canvasSize.width) * 100, y: (tokens.node.ghost.minHeight / 2 / canvasSize.height) * 100 }
-    : { x: 0, y: 0 };
-  const ghostLinks = canvasSize
-    ? visibleGhosts.flatMap((ghost) => {
-        const parent = nodeLookup.get(ghost.parentId);
-        if (!parent) return [];
+  const nodeLinks = nodes.flatMap((node) => {
+    if (!node.parentId) return [];
+    const parent = nodeLookup.get(node.parentId);
+    if (!parent) return [];
 
-        const from = positionToPoint(parent.position, offsetFor(parent), parent.type === 'root');
-        const to = positionToPoint(ghost.position, ghostOffset);
+    const isActive = node.id === selectedNode.id || parent.id === selectedNode.id;
+    return linkBetween(parent.id, node.id, { id: `${parent.id}-${node.id}`, isActive, isGhost: false, isCustom: false });
+  });
+  const ghostLinks = visibleGhosts.flatMap((ghost) => {
+    const parent = nodeLookup.get(ghost.parentId);
+    if (!parent) return [];
 
-        return [{ id: `${parent.id}-${ghost.id}`, d: linkPath(from, to), isActive: parent.id === selectedNode.id, isGhost: true, isCustom: false }];
-      })
-    : [];
-  const customLinks = canvasSize
-    ? connections.flatMap((connection) => {
-        const source = nodeLookup.get(connection.sourceNodeId);
-        const target = nodeLookup.get(connection.targetNodeId);
-        if (!source || !target) return [];
+    return linkBetween(parent.id, ghost.id, {
+      id: `${parent.id}-${ghost.id}`,
+      isActive: parent.id === selectedNode.id,
+      isGhost: true,
+      isCustom: false,
+    });
+  });
+  const customLinks = connections.flatMap((connection) => {
+    const source = nodeLookup.get(connection.sourceNodeId);
+    const target = nodeLookup.get(connection.targetNodeId);
+    if (!source || !target) return [];
 
-        const from = positionToPoint(source.position, offsetFor(source), source.type === 'root');
-        const to = positionToPoint(target.position, offsetFor(target), target.type === 'root');
-        const isActive = source.id === selectedNode.id || target.id === selectedNode.id;
-
-        return [{ id: connection.id, d: linkPath(from, to), isActive, isGhost: false, isCustom: true }];
-      })
-    : [];
+    const isActive = source.id === selectedNode.id || target.id === selectedNode.id;
+    return linkBetween(connection.sourceNodeId, connection.targetNodeId, { id: connection.id, isActive, isGhost: false, isCustom: true });
+  });
   const contextNode = contextMenu?.nodeId ? nodeLookup.get(contextMenu.nodeId) : null;
   const connectedToContextNode = contextNode
     ? connections.filter((connection) => connection.sourceNodeId === contextNode.id || connection.targetNodeId === contextNode.id)

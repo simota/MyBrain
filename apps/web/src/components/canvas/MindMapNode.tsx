@@ -59,6 +59,7 @@ export function MindMapNode({
       className={classes}
       style={node.position}
       type="button"
+      data-node-id={node.id}
       onClick={() => onSelect(node.id)}
       onContextMenu={(event) => onContextMenu(node, event)}
       onKeyDown={handleKeyDown}
