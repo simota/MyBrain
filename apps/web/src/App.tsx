@@ -156,6 +156,7 @@ function App() {
           onAddConnection={ideaMap.addConnection}
           onRemoveConnection={ideaMap.removeConnection}
           onAddChildNode={ideaMap.addChildNodeFor}
+          onAddNode={ideaMap.addNode}
           onDeleteNode={ideaMap.deleteNode}
         />
 

@@ -307,6 +307,25 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     return addChildNodeFor(selectedNode.id, rawLabel);
   }
 
+  function addNode(rawLabel: string, position: NodePosition) {
+    const label = rawLabel.trim();
+    if (!label) return false;
+
+    manualNodeSequence.current += 1;
+    // Standalone top-level node (no parentId): no parent link, the user can connect it later via
+    // the 🔗 handle. Treated as a user-authored idea, like a second root-less starting point.
+    const node = makeNode(`user-node-${manualNodeSequence.current}`, label, 'idea', position, {
+      createdBy: 'user',
+      state: 'edited',
+      description: '手動で追加したノード',
+    });
+
+    invalidatePendingAiRequest();
+    setNodes((current) => [...current, node]);
+    setSelectedNodeId(node.id);
+    return true;
+  }
+
   function editSelectedNode(rawLabel: string) {
     const label = rawLabel.trim();
     if (!label) return false;
@@ -529,6 +548,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     startTheme,
     addChildNode,
     addChildNodeFor,
+    addNode,
     editSelectedNode,
     deleteSelectedNode,
     deleteNode,

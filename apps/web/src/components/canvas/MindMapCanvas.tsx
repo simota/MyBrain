@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import tokens from '../../../design_tokens.json';
 import type { PromptActionId } from '../../data/constants';
 import type { GhostSuggestion, IdeaNode, MindMapConnection } from '../../domain/types';
@@ -25,6 +25,7 @@ interface MindMapCanvasProps {
   onAddConnection: (sourceNodeId: string, targetNodeId: string) => boolean;
   onRemoveConnection: (connectionId: string) => boolean;
   onAddChildNode: (nodeId: string, label: string) => boolean;
+  onAddNode: (label: string, position: IdeaNode['position']) => boolean;
   onDeleteNode: (nodeId: string) => boolean;
 }
 
@@ -45,7 +46,18 @@ interface DragState {
 }
 
 interface ContextMenuState {
-  nodeId: string;
+  // `nodeId` is null for the canvas (empty-space) menu, set for a node's menu.
+  nodeId: string | null;
+  x: number;
+  y: number;
+}
+
+interface CanvasSize {
+  width: number;
+  height: number;
+}
+
+interface CenterOffset {
   x: number;
   y: number;
 }
@@ -65,17 +77,35 @@ function snap(value: number) {
   return Math.round(value);
 }
 
-// A node's `position` places its top-left corner; link/drag math needs the card center, so the
-// anchor offset is half the node size expressed as a fraction of the canvas. These reference
-// dimensions are the design canvas the layout is tuned for. Deriving the offsets from the node
-// tokens (instead of hardcoding) keeps the link anchors centered whenever the cards are resized.
-const CANVAS_REFERENCE = { width: 1035, height: 654 };
-const NODE_X_OFFSET = (tokens.node.normal.width / 2 / CANVAS_REFERENCE.width) * 100;
-const NODE_Y_OFFSET = (tokens.node.normal.height / 2 / CANVAS_REFERENCE.height) * 100;
+// Pixel dimensions of each rendered node variant, pulled from the design tokens. A node renders
+// `focus` when selected, `child` when it has subitems, otherwise `standard`; root reuses the
+// standard box (its width is centered via CSS, see `isCentered` below). Heights follow the CSS:
+// only `.focus` overrides the height, everything else keeps the standard height.
+function nodeDimensionsPx(node: IdeaNode, isSelected: boolean) {
+  if (isSelected) return { width: tokens.node.focused.width, height: tokens.node.focused.height };
+  if (node.subitems) return { width: tokens.node.child.width, height: tokens.node.normal.height };
+  return { width: tokens.node.normal.width, height: tokens.node.normal.height };
+}
 
-function positionToPoint(position: IdeaNode['position'] | GhostSuggestion['position'], isCentered = false): LinkPoint {
-  const xOffset = isCentered ? 0 : NODE_X_OFFSET;
-  const yOffset = NODE_Y_OFFSET;
+// A node's `position` places its top-left corner; link/drag math needs the card's visual center,
+// so the anchor offset is half the node size as a fraction of the MEASURED canvas. Measuring the
+// real canvas (instead of a guessed reference size) keeps the endpoint on the true center at any
+// window width, so links never read as detached.
+function centerOffset(node: IdeaNode, isSelected: boolean, canvas: CanvasSize): CenterOffset {
+  const { width, height } = nodeDimensionsPx(node, isSelected);
+  return {
+    x: (width / 2 / canvas.width) * 100,
+    y: (height / 2 / canvas.height) * 100,
+  };
+}
+
+function positionToPoint(
+  position: IdeaNode['position'] | GhostSuggestion['position'],
+  offset: CenterOffset,
+  isCentered = false,
+): LinkPoint {
+  const xOffset = isCentered ? 0 : offset.x;
+  const yOffset = offset.y;
 
   const x =
     typeof position.left === 'string'
@@ -94,20 +124,20 @@ function positionToPoint(position: IdeaNode['position'] | GhostSuggestion['posit
   return { x, y };
 }
 
-function positionToCanvasPoint(position: IdeaNode['position']) {
+function positionToCanvasPoint(position: IdeaNode['position'], offset: CenterOffset) {
   // right/bottom anchors measure to the far edge, so subtract the full node size (2× the
   // half-size center offset) to recover the top-left corner the drag math operates on.
   const x =
     typeof position.left === 'string'
       ? Number.parseFloat(position.left)
       : typeof position.right === 'string'
-        ? 100 - Number.parseFloat(position.right) - NODE_X_OFFSET * 2
+        ? 100 - Number.parseFloat(position.right) - offset.x * 2
         : 50;
   const y =
     typeof position.top === 'string'
       ? Number.parseFloat(position.top)
       : typeof position.bottom === 'string'
-        ? 100 - Number.parseFloat(position.bottom) - NODE_Y_OFFSET * 2
+        ? 100 - Number.parseFloat(position.bottom) - offset.y * 2
         : 50;
 
   return { x, y };
@@ -143,6 +173,7 @@ export function MindMapCanvas({
   onAddConnection,
   onRemoveConnection,
   onAddChildNode,
+  onAddNode,
   onDeleteNode,
 }: MindMapCanvasProps) {
   const canvasRef = useRef<HTMLElement | null>(null);
@@ -151,39 +182,76 @@ export function MindMapCanvas({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   // AI suggestion (ghost) frame is minimized by default; users expand it via the toggle.
   const [ghostsExpanded, setGhostsExpanded] = useState(false);
+  // Real measured canvas pixel size; null until first layout. Link anchors derive their center
+  // offset from this so they sit on the true card center at any window width.
+  const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
+
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+
+    const measure = () => {
+      const rect = canvas.getBoundingClientRect();
+      // If width or height is 0 (typical in test environments like jsdom),
+      // we fall back to a default size to ensure links and anchors render.
+      const width = rect.width > 0 ? rect.width : 1024;
+      const height = rect.height > 0 ? rect.height : 768;
+      setCanvasSize({ width, height });
+    };
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+
   const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
-  const nodeLinks = nodes.flatMap((node) => {
-    if (!node.parentId) return [];
-    const parent = nodeLookup.get(node.parentId);
-    if (!parent) return [];
+  // Center offset for a node given its rendered variant (selected nodes render larger).
+  const offsetFor = (node: IdeaNode) => centerOffset(node, node.id === selectedNode.id, canvasSize ?? { width: 1, height: 1 });
+  // Links derive their endpoints from the measured canvas; until that first measurement they would
+  // anchor incorrectly, so hold off rendering them rather than draw a detached line.
+  const nodeLinks = canvasSize
+    ? nodes.flatMap((node) => {
+        if (!node.parentId) return [];
+        const parent = nodeLookup.get(node.parentId);
+        if (!parent) return [];
 
-    const from = positionToPoint(parent.position, parent.type === 'root');
-    const to = positionToPoint(node.position, node.type === 'root');
-    const isActive = node.id === selectedNode.id || parent.id === selectedNode.id;
+        const from = positionToPoint(parent.position, offsetFor(parent), parent.type === 'root');
+        const to = positionToPoint(node.position, offsetFor(node), node.type === 'root');
+        const isActive = node.id === selectedNode.id || parent.id === selectedNode.id;
 
-    return [{ id: `${parent.id}-${node.id}`, d: linkPath(from, to), isActive, isGhost: false, isCustom: false }];
-  });
-  const ghostLinks = visibleGhosts.flatMap((ghost) => {
-    const parent = nodeLookup.get(ghost.parentId);
-    if (!parent) return [];
+        return [{ id: `${parent.id}-${node.id}`, d: linkPath(from, to), isActive, isGhost: false, isCustom: false }];
+      })
+    : [];
+  const ghostOffset: CenterOffset = canvasSize
+    ? { x: (tokens.node.ghost.width / 2 / canvasSize.width) * 100, y: (tokens.node.ghost.minHeight / 2 / canvasSize.height) * 100 }
+    : { x: 0, y: 0 };
+  const ghostLinks = canvasSize
+    ? visibleGhosts.flatMap((ghost) => {
+        const parent = nodeLookup.get(ghost.parentId);
+        if (!parent) return [];
 
-    const from = positionToPoint(parent.position, parent.type === 'root');
-    const to = positionToPoint(ghost.position);
+        const from = positionToPoint(parent.position, offsetFor(parent), parent.type === 'root');
+        const to = positionToPoint(ghost.position, ghostOffset);
 
-    return [{ id: `${parent.id}-${ghost.id}`, d: linkPath(from, to), isActive: parent.id === selectedNode.id, isGhost: true, isCustom: false }];
-  });
-  const customLinks = connections.flatMap((connection) => {
-    const source = nodeLookup.get(connection.sourceNodeId);
-    const target = nodeLookup.get(connection.targetNodeId);
-    if (!source || !target) return [];
+        return [{ id: `${parent.id}-${ghost.id}`, d: linkPath(from, to), isActive: parent.id === selectedNode.id, isGhost: true, isCustom: false }];
+      })
+    : [];
+  const customLinks = canvasSize
+    ? connections.flatMap((connection) => {
+        const source = nodeLookup.get(connection.sourceNodeId);
+        const target = nodeLookup.get(connection.targetNodeId);
+        if (!source || !target) return [];
 
-    const from = positionToPoint(source.position, source.type === 'root');
-    const to = positionToPoint(target.position, target.type === 'root');
-    const isActive = source.id === selectedNode.id || target.id === selectedNode.id;
+        const from = positionToPoint(source.position, offsetFor(source), source.type === 'root');
+        const to = positionToPoint(target.position, offsetFor(target), target.type === 'root');
+        const isActive = source.id === selectedNode.id || target.id === selectedNode.id;
 
-    return [{ id: connection.id, d: linkPath(from, to), isActive, isGhost: false, isCustom: true }];
-  });
-  const contextNode = contextMenu ? nodeLookup.get(contextMenu.nodeId) : null;
+        return [{ id: connection.id, d: linkPath(from, to), isActive, isGhost: false, isCustom: true }];
+      })
+    : [];
+  const contextNode = contextMenu?.nodeId ? nodeLookup.get(contextMenu.nodeId) : null;
   const connectedToContextNode = contextNode
     ? connections.filter((connection) => connection.sourceNodeId === contextNode.id || connection.targetNodeId === contextNode.id)
     : [];
@@ -237,7 +305,7 @@ export function MindMapCanvas({
     setContextMenu(null);
     setDragState({
       nodeId: node.id,
-      originNode: positionToCanvasPoint(node.position),
+      originNode: positionToCanvasPoint(node.position, offsetFor(node)),
       originPointer: pointer,
     });
   }
@@ -268,14 +336,31 @@ export function MindMapCanvas({
 
   function handleNodeNudge(node: IdeaNode, delta: CanvasPoint) {
     onSelectNode(node.id);
-    const current = positionToCanvasPoint(node.position);
+    const current = positionToCanvasPoint(node.position, offsetFor(node));
     onMoveNode(node.id, pointToPosition({ x: current.x + delta.x, y: current.y + delta.y }));
   }
 
   function handleNodeContextMenu(node: IdeaNode, event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
+    event.stopPropagation();
     onSelectNode(node.id);
     setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
+  }
+
+  function handleCanvasContextMenu(event: MouseEvent<HTMLElement>) {
+    event.preventDefault();
+    // A right-click that bubbled up from a node is stopped in handleNodeContextMenu; reaching here
+    // means the user clicked empty canvas, so open the canvas (create-node) menu.
+    setContextMenu({ nodeId: null, x: event.clientX, y: event.clientY });
+  }
+
+  function addNodeAtContextMenu() {
+    if (!contextMenu) return;
+
+    const point = getPointerPoint(contextMenu.x, contextMenu.y);
+    const position = point ? pointToPosition(point) : pointToPosition({ x: 50, y: 50 });
+    onAddNode('新規ノード', position);
+    setContextMenu(null);
   }
 
   function startConnection(nodeId: string) {
@@ -312,7 +397,7 @@ export function MindMapCanvas({
       aria-label="Mind-map Canvas"
       data-connecting={connectionSourceId ? 'true' : undefined}
       data-dragging={dragState ? 'true' : undefined}
-      onContextMenu={(event) => event.preventDefault()}
+      onContextMenu={handleCanvasContextMenu}
       ref={canvasRef}
     >
       <div className="canvas-grid" aria-hidden="true" />
@@ -431,6 +516,18 @@ export function MindMapCanvas({
           ))}
           <button type="button" role="menuitem" disabled={contextNode.id === 'root'} onClick={() => deleteContextNode(contextNode.id)}>
             ノードを削除
+          </button>
+        </div>
+      ) : null}
+      {contextMenu && !contextMenu.nodeId ? (
+        <div
+          className="node-context-menu"
+          role="menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <button type="button" role="menuitem" onClick={addNodeAtContextMenu}>
+            新規ノードを作成
           </button>
         </div>
       ) : null}
