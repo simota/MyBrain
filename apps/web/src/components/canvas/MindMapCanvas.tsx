@@ -6,6 +6,7 @@ import type { AiRequestStatus } from '../../state/useIdeaMap';
 import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
 import { MindMapNode } from './MindMapNode';
+import { ShortcutHelp } from './ShortcutHelp';
 
 // The 🔗 connect-handle is hidden per product decision. The connection machinery is kept intact
 // (just unreachable from the UI) so it can be revived by flipping this flag back to true.
@@ -20,6 +21,10 @@ interface MindMapCanvasProps {
   aiRequestStatus: AiRequestStatus;
   mode: Mode;
   selectedPromptActionId: PromptActionId;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => boolean;
+  onRedo: () => boolean;
   onSelectNode: (nodeId: string) => void;
   onSelectPromptAction: (actionId: PromptActionId) => void;
   onAcceptGhost: (ghost: GhostSuggestion, edited?: boolean, editedLabel?: string) => void;
@@ -187,6 +192,10 @@ export function MindMapCanvas({
   aiRequestStatus,
   mode,
   selectedPromptActionId,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
   onSelectNode,
   onSelectPromptAction,
   onAcceptGhost,
@@ -208,6 +217,8 @@ export function MindMapCanvas({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   // AI suggestion (ghost) frame is minimized by default; users expand it via the toggle.
   const [ghostsExpanded, setGhostsExpanded] = useState(false);
+  // Keyboard/pointer shortcut legend overlay; opened via the "?" key or the help button.
+  const [helpOpen, setHelpOpen] = useState(false);
   // Real measured canvas pixel size; null until first layout. Drag math still needs this to
   // translate node-size offsets, and the connect-handle relies on it for the same reason.
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
@@ -328,6 +339,21 @@ export function MindMapCanvas({
     return () => window.removeEventListener('keydown', handleEscape);
   }, [connectionSourceId]);
 
+  // "?" toggles the shortcut legend from anywhere on the canvas, except while typing in a field
+  // (where "?" is a literal character). The overlay owns its own Esc handling once open.
+  useEffect(() => {
+    function handleHelpKey(event: globalThis.KeyboardEvent) {
+      if (event.key !== '?') return;
+      const target = event.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      event.preventDefault();
+      setHelpOpen((open) => !open);
+    }
+
+    window.addEventListener('keydown', handleHelpKey);
+    return () => window.removeEventListener('keydown', handleHelpKey);
+  }, []);
+
   // Wheel input: a plain scroll/swipe pans the map, while ctrl/⌘ + wheel (which is also what the
   // browser reports for a trackpad pinch) zooms toward the pointer. Registered as a native,
   // non-passive listener so preventDefault can stop the page from scrolling.
@@ -433,6 +459,20 @@ export function MindMapCanvas({
     // A right-click that bubbled up from a node is stopped in handleNodeContextMenu; reaching here
     // means the user clicked empty canvas, so open the canvas (create-node) menu.
     setContextMenu({ nodeId: null, x: event.clientX, y: event.clientY });
+  }
+
+  function handleCanvasDoubleClick(event: MouseEvent<HTMLElement>) {
+    // Only a double-click on empty canvas creates a node — double-clicking a node edits its label,
+    // and clicks on overlay controls keep their own behaviour.
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-node-id], [data-ghost-id], button, .command-bar, .node-context-menu, .connection-hint, .shortcut-help-overlay')) {
+      return;
+    }
+
+    // Use the click point when the canvas is measured; otherwise fall back to centre, mirroring the
+    // context-menu create path so the action always lands a node.
+    const point = getPointerPoint(event.clientX, event.clientY);
+    onAddNode('新規ノード', point ? pointToPosition(point) : pointToPosition({ x: 50, y: 50 }));
   }
 
   function handleCanvasPointerDown(event: PointerEvent<HTMLElement>) {
@@ -569,6 +609,7 @@ export function MindMapCanvas({
       data-dragging={dragState ? 'true' : undefined}
       data-panning={isPanning ? 'true' : undefined}
       onContextMenu={handleCanvasContextMenu}
+      onDoubleClick={handleCanvasDoubleClick}
       onPointerDown={handleCanvasPointerDown}
       onPointerMove={handleCanvasPointerMove}
       onPointerUp={handleCanvasPointerEnd}
@@ -625,6 +666,27 @@ export function MindMapCanvas({
               <GhostNode key={ghost.id} ghost={ghost} onAccept={onAcceptGhost} onDismiss={onDismissGhost} onAlternative={onAlternativeGhost} />
             ))
           : null}
+        {!connectionSourceId && !dragState ? (
+          <button
+            className="add-child-handle"
+            type="button"
+            // Anchor to the selected node's position, then offset to sit centered just below the card.
+            // Root is centered via translateX(-50%) (normal width 148, height 56); other selected
+            // nodes render as `.focus` (208×68) anchored top-left, so the centering math differs.
+            style={{
+              ...selectedNode.position,
+              transform: selectedNode.id === 'root' ? 'translate(-50%, 62px)' : 'translate(calc(104px - 50%), 74px)',
+            }}
+            // Accessible name is kept label-free on purpose: the handle is visually anchored to the
+            // selected node, and embedding the node's label would collide with label-based queries.
+            aria-label="子ノードを追加"
+            title="子ノードを追加（Enter）"
+            onClick={() => onAddChildNode(selectedNode.id, '新しい枝')}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            ＋
+          </button>
+        ) : null}
         {SHOW_CONNECT_HANDLE && !connectionSourceId && selectedNode.id !== 'root' ? (
           <button
             className="connect-handle"
@@ -667,6 +729,18 @@ export function MindMapCanvas({
           ＋
         </button>
       </div>
+      <div className="canvas-history-controls" role="group" aria-label="編集履歴">
+        <button type="button" aria-label="元に戻す (⌘/Ctrl+Z)" title="元に戻す (⌘/Ctrl+Z)" disabled={!canUndo} onClick={() => onUndo()}>
+          ↶
+        </button>
+        <button type="button" aria-label="やり直し (⌘/Ctrl+Shift+Z)" title="やり直し (⌘/Ctrl+Shift+Z)" disabled={!canRedo} onClick={() => onRedo()}>
+          ↷
+        </button>
+        <button type="button" className="help-trigger" aria-label="ショートカットを表示 (?)" title="ショートカットを表示 (?)" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>
+          ?
+        </button>
+      </div>
+      {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} /> : null}
       <CommandBar
         selectedNode={selectedNode}
         acceptedCount={acceptedCount}

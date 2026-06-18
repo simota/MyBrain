@@ -23,6 +23,37 @@ interface IdeaMapDraft {
   selectedPromptActionId: PromptActionId;
 }
 
+// A point-in-time copy of the whole editable document, used by the undo/redo stack. Selection is
+// captured too so undo restores not just the data but the focus the user was looking at; only the
+// document fields (nodes…mode) drive change detection — selection-only moves are not undoable.
+interface DocumentSnapshot {
+  nodes: IdeaNode[];
+  connections: MindMapConnection[];
+  ghosts: GhostSuggestion[];
+  nodeComments: NodeComment[];
+  theme: string;
+  mode: Mode;
+  selectedNodeId: string;
+  selectedPromptActionId: PromptActionId;
+}
+
+// Cap on retained history depth — deep enough to cover a real editing session, bounded so a long
+// session can't grow memory without limit.
+const MAX_HISTORY_DEPTH = 60;
+
+function documentChanged(a: DocumentSnapshot, b: DocumentSnapshot) {
+  // All document arrays/values are replaced by reference on every mutation (setNodes(map(...)) etc),
+  // so a reference compare is a correct and cheap "did the document change?" test.
+  return (
+    a.nodes !== b.nodes ||
+    a.connections !== b.connections ||
+    a.ghosts !== b.ghosts ||
+    a.nodeComments !== b.nodeComments ||
+    a.theme !== b.theme ||
+    a.mode !== b.mode
+  );
+}
+
 function toAcceptedNodeId(ghostId: string) {
   return ghostId.replace(/^ghost-/, 'accepted-');
 }
@@ -205,6 +236,16 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
   const inFlightAiRequest = useRef<{ nodeId: string; actionId: PromptActionId } | null>(null);
 
+  // Undo/redo stacks. `present` is the last committed snapshot; user edits push it onto `past`,
+  // undo/redo shuttle snapshots between `past`/`future`. Held in refs (not state) because the stacks
+  // are mutated imperatively; `historyVersion` is bumped to re-render so canUndo/canRedo stay fresh.
+  const history = useRef<{ past: DocumentSnapshot[]; future: DocumentSnapshot[] }>({ past: [], future: [] });
+  const presentSnapshot = useRef<DocumentSnapshot | null>(null);
+  // True only while a snapshot is being applied by undo/redo, so the recording effect skips it
+  // instead of recording the restore as a brand-new edit.
+  const isRestoring = useRef(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
+
   connectionsRef.current = connections;
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
@@ -214,6 +255,21 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
   const markdownDraft = useMemo(() => buildMarkdownDraft({ theme, nodes, selectedNode, hypothesis }), [hypothesis, nodes, selectedNode, theme]);
+
+  const currentSnapshot: DocumentSnapshot = {
+    nodes,
+    connections,
+    ghosts,
+    nodeComments,
+    theme,
+    mode,
+    selectedNodeId: selectedNode.id,
+    selectedPromptActionId,
+  };
+  const canUndo = history.current.past.length > 0;
+  const canRedo = history.current.future.length > 0;
+  // `historyVersion` is read so React treats canUndo/canRedo as depending on history mutations.
+  void historyVersion;
 
   useEffect(() => {
     if (!hasStarted) return;
@@ -240,6 +296,75 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
       // Local autosave is best-effort; UI state must remain usable if storage is unavailable.
     }
   }, [connections, ghosts, hasStarted, mode, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme]);
+
+  // Record document edits onto the undo stack. Deps are the document fields only — selection-only
+  // changes (selectedNodeId/selectedPromptActionId) must not create history entries. The first run
+  // just seeds `present`; subsequent real edits push the prior `present` onto `past` and drop the
+  // redo future. Restores set `isRestoring`, which this effect consumes without recording.
+  useEffect(() => {
+    if (isRestoring.current) {
+      isRestoring.current = false;
+      presentSnapshot.current = currentSnapshot;
+      return;
+    }
+
+    const previous = presentSnapshot.current;
+    presentSnapshot.current = currentSnapshot;
+    if (!previous || !documentChanged(previous, currentSnapshot)) return;
+
+    history.current.past.push(previous);
+    if (history.current.past.length > MAX_HISTORY_DEPTH) history.current.past.shift();
+    history.current.future = [];
+    setHistoryVersion((version) => version + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- selection fields are intentionally excluded
+  }, [nodes, connections, ghosts, nodeComments, theme, mode]);
+
+  function applySnapshot(snapshot: DocumentSnapshot) {
+    // Flag first so the batched re-render's recording effect treats this as a restore, not an edit.
+    isRestoring.current = true;
+    // A restore invalidates any in-flight AI request so a late response can't graft ghosts onto the
+    // restored document.
+    latestAiRequestId.current += 1;
+    inFlightAiRequest.current = null;
+    setAiRequestStatus('idle');
+
+    setNodes(snapshot.nodes);
+    connectionsRef.current = snapshot.connections;
+    setConnections(snapshot.connections);
+    setGhosts(snapshot.ghosts);
+    setNodeComments(snapshot.nodeComments);
+    setTheme(snapshot.theme);
+    setModeState(snapshot.mode);
+    setSelectedNodeId(snapshot.selectedNodeId);
+    setSelectedPromptActionId(snapshot.selectedPromptActionId);
+  }
+
+  function undo() {
+    if (history.current.past.length === 0 || !presentSnapshot.current) return false;
+
+    const previous = history.current.past.pop() as DocumentSnapshot;
+    history.current.future.unshift(presentSnapshot.current);
+    applySnapshot(previous);
+    setHistoryVersion((version) => version + 1);
+    return true;
+  }
+
+  function redo() {
+    if (history.current.future.length === 0 || !presentSnapshot.current) return false;
+
+    const next = history.current.future.shift() as DocumentSnapshot;
+    history.current.past.push(presentSnapshot.current);
+    applySnapshot(next);
+    setHistoryVersion((version) => version + 1);
+    return true;
+  }
+
+  function resetHistory() {
+    history.current = { past: [], future: [] };
+    presentSnapshot.current = null;
+    isRestoring.current = false;
+    setHistoryVersion((version) => version + 1);
+  }
 
   function invalidatePendingAiRequest() {
     latestAiRequestId.current += 1;
@@ -289,6 +414,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     if (!nextTheme) return false;
 
     invalidatePendingAiRequest();
+    // A fresh theme starts a new document; the previous theme's edits are no longer undoable.
+    resetHistory();
     setTheme(nextTheme);
     setNodes(buildLocalInitialNodes(nextTheme));
     connectionsRef.current = [];
@@ -616,5 +743,9 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     dismissGhost,
     requestAlternative,
     requestGhosts,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
   };
 }

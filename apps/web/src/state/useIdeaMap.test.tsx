@@ -852,4 +852,72 @@ describe('useIdeaMap', () => {
     expect(result.current.ghosts.some((item) => item.id === 'ghost-extra-34')).toBe(false);
     expect(result.current.aiRequestStatus).toBe('idle');
   });
+
+  test('starts with an empty undo/redo history', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(false);
+    expect(result.current.undo()).toBe(false);
+    expect(result.current.redo()).toBe(false);
+  });
+
+  test('undo reverts a document edit and redo re-applies it', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.editNode('sales', '営業AI支援');
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業AI支援');
+    expect(result.current.canUndo).toBe(true);
+
+    act(() => {
+      expect(result.current.undo()).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業支援');
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(true);
+
+    act(() => {
+      expect(result.current.redo()).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業AI支援');
+    expect(result.current.canRedo).toBe(false);
+  });
+
+  test('undo restores a deleted node and its descendants', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    const removedIds = result.current.nodes.filter((node) => node.parentId === 'sales').map((node) => node.id);
+    act(() => {
+      result.current.deleteNode('sales');
+    });
+    expect(result.current.nodes.some((node) => node.id === 'sales')).toBe(false);
+
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.nodes.some((node) => node.id === 'sales')).toBe(true);
+    for (const id of removedIds) {
+      expect(result.current.nodes.some((node) => node.id === id)).toBe(true);
+    }
+  });
+
+  test('a new edit after an undo clears the redo future', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.editNode('sales', '一回目');
+    });
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.canRedo).toBe(true);
+
+    act(() => {
+      result.current.editNode('reports', '別の編集');
+    });
+    expect(result.current.canRedo).toBe(false);
+    expect(result.current.nodes.find((node) => node.id === 'reports')?.label).toBe('別の編集');
+  });
 });

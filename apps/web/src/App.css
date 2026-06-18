@@ -589,6 +589,9 @@ button {
 
 .map-node:focus-visible,
 .connect-handle:focus-visible,
+.add-child-handle:focus-visible,
+.canvas-history-controls button:focus-visible,
+.shortcut-help-close:focus-visible,
 .connection-cancel:focus-visible,
 .ghost-toggle:focus-visible,
 .fullscreen-exit:focus-visible,
@@ -1242,6 +1245,186 @@ button {
   font-size: var(--text-sm);
   font-weight: var(--weight-extrabold);
   color: var(--color-text-muted);
+}
+
+/* Always-visible "add child" affordance attached to the selected node — makes the most common
+   mind-map action discoverable instead of hiding it behind Enter / the right-click menu. */
+.add-child-handle {
+  position: absolute;
+  z-index: 6;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--color-surface);
+  background: var(--color-primary);
+  border: 2px solid var(--color-surface);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-e2);
+  cursor: pointer;
+  opacity: 0.92;
+  /* Position is driven by the inline transform, so no node-enter animation here (it would animate
+     transform and fight the inline value). The transition smoothly slides the handle between nodes
+     as the selection changes. */
+  transition:
+    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 160ms ease,
+    opacity 160ms ease;
+}
+
+.add-child-handle:hover {
+  opacity: 1;
+  box-shadow: var(--shadow-e3);
+}
+
+.canvas-history-controls {
+  position: absolute;
+  z-index: 7;
+  top: var(--space-6);
+  left: calc(var(--space-8) + 132px);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 251, 255, 0.9));
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-e1);
+  backdrop-filter: blur(12px);
+}
+
+.canvas-history-controls button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease;
+}
+
+.canvas-history-controls button:hover:not(:disabled) {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--color-primary);
+}
+
+.canvas-history-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.32;
+}
+
+.canvas-history-controls .help-trigger {
+  color: var(--color-primary);
+  font-weight: var(--weight-extrabold);
+}
+
+.shortcut-help-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: rgba(15, 23, 42, 0.32);
+  backdrop-filter: blur(4px);
+  animation: node-enter 160ms ease both;
+}
+
+.shortcut-help-panel {
+  width: min(680px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: var(--space-6);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 251, 255, 0.96)),
+    var(--color-surface);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-e3);
+}
+
+.shortcut-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.shortcut-help-head h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.shortcut-help-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+
+.shortcut-help-close:hover {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--color-primary);
+}
+
+.shortcut-help-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-5);
+}
+
+.shortcut-help-group h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--color-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-extrabold);
+}
+
+.shortcut-help-group dl {
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.shortcut-help-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+
+.shortcut-help-row dd {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.shortcut-help-row kbd {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-soft);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .connect-handle {

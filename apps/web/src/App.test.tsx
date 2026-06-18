@@ -569,4 +569,50 @@ describe('App behavior', () => {
     expect(screen.queryByText('30分で確認する質問')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
   });
+
+  test('adds a child node from the selected node add-child handle', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: '子ノードを追加' }));
+
+    expect(screen.getByRole('button', { name: /新しい枝/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 1, name: '新しい枝' })).toBeInTheDocument();
+  });
+
+  test('double-clicking empty canvas creates a new node', async () => {
+    const user = await renderStartedApp();
+
+    fireEvent.dblClick(screen.getByLabelText('Mind-map Canvas'), { clientX: 320, clientY: 360 });
+
+    // The Thinking Panel heading reflects the selected node, so a level-1 "新規ノード" heading proves
+    // the node was both created and selected.
+    expect(screen.getByRole('heading', { level: 1, name: '新規ノード' })).toBeInTheDocument();
+    void user;
+  });
+
+  test('opens and closes the keyboard shortcut legend', async () => {
+    const user = await renderStartedApp();
+
+    expect(screen.queryByRole('dialog', { name: 'キーボードショートカット一覧' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /ショートカットを表示/ }));
+    const dialog = screen.getByRole('dialog', { name: 'キーボードショートカット一覧' });
+    expect(within(dialog).getByText('AI提案（ゴースト）を取得')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'ヘルプを閉じる' }));
+    expect(screen.queryByRole('dialog', { name: 'キーボードショートカット一覧' })).not.toBeInTheDocument();
+  });
+
+  test('undoes and redoes an edit via the history controls', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: '子ノードを追加' }));
+    expect(screen.getByRole('heading', { level: 1, name: '新しい枝' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /元に戻す/ }));
+    expect(screen.queryByRole('button', { name: /新しい枝/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /やり直し/ }));
+    expect(screen.getByRole('button', { name: /新しい枝/ })).toBeInTheDocument();
+  });
 });

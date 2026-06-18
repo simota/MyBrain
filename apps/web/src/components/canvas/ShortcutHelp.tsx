@@ -1,0 +1,97 @@
+import { useEffect, useRef } from 'react';
+
+interface ShortcutHelpProps {
+  onClose: () => void;
+}
+
+// Single source of truth for the canvas keyboard/pointer shortcuts. Grouped so the legend reads as
+// "what can I do" rather than a flat key dump. Mirrors the handlers in App.tsx and MindMapCanvas.
+const shortcutGroups: { title: string; items: { keys: string; label: string }[] }[] = [
+  {
+    title: 'ノード操作',
+    items: [
+      { keys: 'Enter', label: '選択ノードに子ノードを追加' },
+      { keys: 'F2 / ダブルクリック', label: 'ラベルを編集' },
+      { keys: '矢印キー', label: 'ノードを微移動（Shift+矢印で大きく）' },
+      { keys: 'ドラッグ', label: 'ノードを移動' },
+      { keys: '右クリック', label: 'メニュー（接続・子追加・削除）' },
+    ],
+  },
+  {
+    title: '移動・表示',
+    items: [
+      { keys: 'Tab', label: '次のノードへフォーカス移動' },
+      { keys: '空白をドラッグ', label: 'キャンバスをパン' },
+      { keys: '⌘/Ctrl + ホイール', label: 'ズーム（ホイールのみでパン）' },
+      { keys: '空白をダブルクリック', label: 'その場に新規ノードを作成' },
+    ],
+  },
+  {
+    title: 'AI・編集履歴',
+    items: [
+      { keys: 'Space', label: 'AI提案（ゴースト）を取得' },
+      { keys: '⌘/Ctrl + Z', label: '元に戻す' },
+      { keys: '⌘/Ctrl + Shift + Z', label: 'やり直し' },
+      { keys: '⌘/Ctrl + K', label: 'コマンドバーへ移動' },
+      { keys: '?', label: 'このヘルプを開閉' },
+    ],
+  },
+];
+
+export function ShortcutHelp({ onClose }: ShortcutHelpProps) {
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+
+  // Open with focus on the close button so Esc/Enter are reachable immediately, and trap Esc to
+  // close the overlay rather than bubbling to fullscreen/connection handlers.
+  useEffect(() => {
+    closeRef.current?.focus();
+
+    function handleEscape(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      onClose();
+    }
+
+    window.addEventListener('keydown', handleEscape, true);
+    return () => window.removeEventListener('keydown', handleEscape, true);
+  }, [onClose]);
+
+  return (
+    <div
+      className="shortcut-help-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="キーボードショートカット一覧"
+      onPointerDown={(event) => {
+        // A pointer-down on the dim backdrop (but not the panel) closes the overlay.
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="shortcut-help-panel">
+        <header className="shortcut-help-head">
+          <h2>ショートカット</h2>
+          <button ref={closeRef} type="button" className="shortcut-help-close" aria-label="ヘルプを閉じる" onClick={onClose}>
+            ✕
+          </button>
+        </header>
+        <div className="shortcut-help-groups">
+          {shortcutGroups.map((group) => (
+            <section key={group.title} className="shortcut-help-group">
+              <h3>{group.title}</h3>
+              <dl>
+                {group.items.map((item) => (
+                  <div key={item.keys} className="shortcut-help-row">
+                    <dt>
+                      <kbd>{item.keys}</kbd>
+                    </dt>
+                    <dd>{item.label}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

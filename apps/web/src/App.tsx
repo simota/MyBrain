@@ -88,6 +88,20 @@ function App() {
     async function handleShortcut(event: globalThis.KeyboardEvent) {
       if (isEditableTarget(event.target)) return;
 
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        // ⌘/Ctrl+Z undoes; adding Shift (or ⌘/Ctrl+Y) redoes.
+        event.preventDefault();
+        if (event.shiftKey) ideaMap.redo();
+        else ideaMap.undo();
+        return;
+      }
+
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        ideaMap.redo();
+        return;
+      }
+
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         document.querySelector<HTMLButtonElement>('[data-command-trigger="true"]')?.focus();
@@ -200,6 +214,10 @@ function App() {
           aiRequestStatus={ideaMap.aiRequestStatus}
           mode={ideaMap.mode}
           selectedPromptActionId={ideaMap.selectedPromptActionId}
+          canUndo={ideaMap.canUndo}
+          canRedo={ideaMap.canRedo}
+          onUndo={ideaMap.undo}
+          onRedo={ideaMap.redo}
           onSelectNode={ideaMap.setSelectedNodeId}
           onSelectPromptAction={ideaMap.setSelectedPromptActionId}
           onAcceptGhost={ideaMap.acceptGhost}

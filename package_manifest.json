@@ -32,6 +32,7 @@
     "apps/web/src/components/canvas/MindMapCanvas.viewport.test.ts",
     "apps/web/src/components/canvas/MindMapNode.tsx",
     "apps/web/src/components/canvas/MindMapNode.test.tsx",
+    "apps/web/src/components/canvas/ShortcutHelp.tsx",
     "apps/web/src/components/panel/ThinkingPanel.tsx",
     "apps/web/src/components/shell/NavDrawer.tsx",
     "apps/web/src/components/shell/SlimNav.test.tsx",
