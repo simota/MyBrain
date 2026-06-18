@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { promptActions, type PromptActionId } from '../../data/constants';
 import type { IdeaNode } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
@@ -29,13 +30,43 @@ export function CommandBar({
 }: CommandBarProps) {
   const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
   const isLoading = aiRequestStatus === 'loading';
+  // The command bar defaults to a compact launcher; the full panel opens on demand.
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  if (!isExpanded) {
+    return (
+      <div className="command-bar collapsed" aria-label="Command Bar">
+        <button
+          type="button"
+          className="command-launcher"
+          data-command-trigger="true"
+          aria-expanded={false}
+          onClick={() => setIsExpanded(true)}
+        >
+          <span className="node-icon" aria-hidden="true">✦</span>
+          AIに提案を依頼
+          <span className="command-launcher-perspective">観点：{selectedPromptAction.label}</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="command-bar" aria-label="Command Bar">
-      <div className="chips" role="group" aria-label="AIに提案させる観点">
+      <div className="command-bar-head">
         <span className="chips-label" id="chips-label">
           どの観点でAIに提案させますか
         </span>
+        <button
+          type="button"
+          className="command-collapse"
+          aria-expanded
+          onClick={() => setIsExpanded(false)}
+        >
+          最小化
+        </button>
+      </div>
+      <div className="chips" role="group" aria-label="AIに提案させる観点">
         {promptActions.map((action) => (
           <button
             className={['chip', action.id === selectedPromptActionId ? 'active' : ''].join(' ')}
