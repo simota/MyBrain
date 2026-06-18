@@ -32,8 +32,10 @@ export function makeGhost(
   return { id, label, type, position, parentId, reason, tone };
 }
 
-export function confirmGhost(ghost: GhostSuggestion, edited = false): IdeaNode {
-  return makeNode(ghost.id.replace('ghost-', 'accepted-'), edited ? `${ghost.label}（編集済み）` : ghost.label, ghost.type, ghost.position, {
+export function confirmGhost(ghost: GhostSuggestion, edited = false, editedLabel?: string): IdeaNode {
+  const trimmedEdit = editedLabel?.trim();
+  const label = trimmedEdit ? trimmedEdit : edited ? `${ghost.label}（編集済み）` : ghost.label;
+  return makeNode(ghost.id.replace('ghost-', 'accepted-'), label, ghost.type, ghost.position, {
     parentId: ghost.parentId,
     description: ghost.reason,
     state: edited ? 'edited' : 'confirmed',

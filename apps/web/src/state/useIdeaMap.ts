@@ -403,12 +403,12 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     return true;
   }
 
-  function acceptGhost(ghost: GhostSuggestion, edited = false) {
+  function acceptGhost(ghost: GhostSuggestion, edited = false, editedLabel?: string) {
     const currentGhost = visibleGhosts.find((item) => item.id === ghost.id);
 
     if (!currentGhost) return;
 
-    const acceptedNode = confirmGhost(currentGhost, edited);
+    const acceptedNode = confirmGhost(currentGhost, edited, editedLabel);
 
     setNodes((current) => (current.some((node) => node.id === acceptedNode.id) ? current : [...current, acceptedNode]));
     setGhosts((current) => current.filter((item) => item.id !== ghost.id));

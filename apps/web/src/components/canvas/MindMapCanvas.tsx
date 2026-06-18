@@ -16,7 +16,7 @@ interface MindMapCanvasProps {
   selectedPromptActionId: PromptActionId;
   onSelectNode: (nodeId: string) => void;
   onSelectPromptAction: (actionId: PromptActionId) => void;
-  onAcceptGhost: (ghost: GhostSuggestion, edited?: boolean) => void;
+  onAcceptGhost: (ghost: GhostSuggestion, edited?: boolean, editedLabel?: string) => void;
   onDismissGhost: (ghostId: string) => void;
   onAlternativeGhost: (ghost: GhostSuggestion) => void;
   onRequestGhosts: () => Promise<void>;
