@@ -7,6 +7,10 @@ import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
 import { MindMapNode } from './MindMapNode';
 
+// The 🔗 connect-handle is hidden per product decision. The connection machinery is kept intact
+// (just unreachable from the UI) so it can be revived by flipping this flag back to true.
+const SHOW_CONNECT_HANDLE = false;
+
 interface MindMapCanvasProps {
   nodes: IdeaNode[];
   connections: MindMapConnection[];
@@ -29,6 +33,7 @@ interface MindMapCanvasProps {
   onAddNode: (label: string, position: IdeaNode['position']) => boolean;
   onDeleteNode: (nodeId: string) => boolean;
   onEditNode: (nodeId: string, label: string) => boolean;
+  onEditNodeDescription: (nodeId: string, description: string) => boolean;
 }
 
 interface LinkPoint {
@@ -195,6 +200,7 @@ export function MindMapCanvas({
   onAddNode,
   onDeleteNode,
   onEditNode,
+  onEditNodeDescription,
 }: MindMapCanvasProps) {
   const canvasRef = useRef<HTMLElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -609,6 +615,7 @@ export function MindMapCanvas({
             onNudge={handleNodeNudge}
             onContextMenu={handleNodeContextMenu}
             onCommitEdit={onEditNode}
+            onCommitDescription={onEditNodeDescription}
             isConnectionSource={connectionSourceId === node.id}
             isConnectionTarget={Boolean(connectionSourceId && connectionSourceId !== node.id)}
           />
@@ -618,7 +625,7 @@ export function MindMapCanvas({
               <GhostNode key={ghost.id} ghost={ghost} onAccept={onAcceptGhost} onDismiss={onDismissGhost} onAlternative={onAlternativeGhost} />
             ))
           : null}
-        {!connectionSourceId && selectedNode.id !== 'root' ? (
+        {SHOW_CONNECT_HANDLE && !connectionSourceId && selectedNode.id !== 'root' ? (
           <button
             className="connect-handle"
             type="button"

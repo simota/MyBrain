@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
 import type { IdeaNode } from '../../domain/types';
 
 interface MindMapNodeProps {
@@ -12,8 +20,18 @@ interface MindMapNodeProps {
   onNudge: (node: IdeaNode, delta: { x: number; y: number }) => void;
   onContextMenu: (node: IdeaNode, event: MouseEvent<HTMLButtonElement>) => void;
   onCommitEdit: (nodeId: string, label: string) => void;
+  onCommitDescription: (nodeId: string, description: string) => void;
   isConnectionSource: boolean;
   isConnectionTarget: boolean;
+}
+
+// Which field is being edited. A single editing state (rather than two booleans) makes label and
+// description editing mutually exclusive by construction: when `editing` is non-null, neither
+// beginEdit path can start, so the two modes can never overlap.
+type EditField = 'label' | 'description';
+interface EditState {
+  field: EditField;
+  draft: string;
 }
 
 const nudgeByKey: Record<string, { x: number; y: number }> = {
@@ -34,21 +52,30 @@ export function MindMapNode({
   onNudge,
   onContextMenu,
   onCommitEdit,
+  onCommitDescription,
   isConnectionSource,
   isConnectionTarget,
 }: MindMapNodeProps) {
-  // Inline label editing lives entirely in local state; the confirmed map state is only touched
-  // on commit via onCommitEdit. `draft` is the in-progress text; `null` means "not editing".
-  const [draft, setDraft] = useState<string | null>(null);
-  const isEditing = draft !== null;
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  // Inline editing lives entirely in local state; the confirmed map state is only touched on commit
+  // via onCommitEdit / onCommitDescription. `editing` is the in-progress field + text; `null` means
+  // "not editing". A single state keeps label and description editing mutually exclusive.
+  const [editing, setEditing] = useState<EditState | null>(null);
+  const isEditing = editing !== null;
+  const isEditingLabel = editing?.field === 'label';
+  const isEditingDescription = editing?.field === 'description';
+  const labelInputRef = useRef<HTMLInputElement | null>(null);
+  const descriptionInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Focus and select-all when entering edit mode so the user can overwrite or refine immediately.
+  // Depend on the field (not the whole `editing` object) so this fires once per edit session — a
+  // new object identity on every keystroke would re-select and clobber the typed text.
+  const editingField = editing?.field ?? null;
   useEffect(() => {
-    if (!isEditing) return;
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, [isEditing]);
+    if (!editingField) return;
+    const field = editingField === 'label' ? labelInputRef.current : descriptionInputRef.current;
+    field?.focus();
+    field?.select();
+  }, [editingField]);
 
   const variant = node.type === 'root' ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   const classes = [
@@ -61,30 +88,47 @@ export function MindMapNode({
     isEditing ? 'editing' : '',
   ].join(' ');
 
-  function beginEdit() {
+  function beginEditLabel() {
+    // Never start a second edit on top of an in-progress one (keeps label/description exclusive).
+    if (isEditing) return;
     // Editing always selects the node first so the rest of the UI reflects the active target.
     onSelect(node.id);
-    setDraft(node.label);
+    setEditing({ field: 'label', draft: node.label });
   }
 
-  function commitEdit() {
-    if (draft === null) return;
-    const label = draft.trim();
-    setDraft(null);
-    // Mirror editSelectedNode's validation: reject empty, skip no-op edits.
+  function beginEditDescription() {
+    if (isEditing) return;
+    onSelect(node.id);
+    setEditing({ field: 'description', draft: node.description ?? '' });
+  }
+
+  function commitLabel() {
+    if (editing?.field !== 'label') return;
+    const label = editing.draft.trim();
+    setEditing(null);
+    // Mirror editNode's validation: reject empty, skip no-op edits.
     if (!label || label === node.label) return;
     onCommitEdit(node.id, label);
   }
 
+  function commitDescription() {
+    if (editing?.field !== 'description') return;
+    const description = editing.draft.trim();
+    setEditing(null);
+    // Unlike the label, an empty value is allowed — it clears the description. Skip no-op edits.
+    if (description === (node.description ?? '')) return;
+    onCommitDescription(node.id, description);
+  }
+
   function cancelEdit() {
-    setDraft(null);
+    setEditing(null);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    // F2/Enter start editing on a focused node — a keyboard path that mirrors double-click.
+    // F2/Enter start label editing on a focused node — a keyboard path that mirrors double-click.
     if ((event.key === 'F2' || event.key === 'Enter') && !isEditing) {
       event.preventDefault();
-      beginEdit();
+      beginEditLabel();
       return;
     }
 
@@ -96,22 +140,47 @@ export function MindMapNode({
     onNudge(node, { x: nudge.x * multiplier, y: nudge.y * multiplier });
   }
 
-  // Isolate input keys from the node button: Enter commits, Esc cancels, and every other key
+  // Isolate label-input keys from the node button: Enter commits, Esc cancels, and every other key
   // (incl. arrows) must not bubble up to nudge/contextMenu/global shortcuts.
-  function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  function handleLabelKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     event.stopPropagation();
     if (event.key === 'Enter') {
       event.preventDefault();
-      commitEdit();
+      commitLabel();
     } else if (event.key === 'Escape') {
       event.preventDefault();
       cancelEdit();
     }
   }
 
-  function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
-    setDraft(event.target.value);
+  // Description is a textarea: plain Enter inserts a newline (descriptions can be multi-line), so
+  // Cmd/Ctrl+Enter commits instead. Esc cancels. All keys are isolated from the node button.
+  function handleDescriptionKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    event.stopPropagation();
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      commitDescription();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelEdit();
+    }
   }
+
+  function handleLabelChange(event: ChangeEvent<HTMLInputElement>) {
+    setEditing({ field: 'label', draft: event.target.value });
+  }
+
+  function handleDescriptionChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    setEditing({ field: 'description', draft: event.target.value });
+  }
+
+  // Keep pointer interactions on an edit field local — never start a drag/select/pan.
+  const fieldPointerGuards = {
+    onClick: (event: { stopPropagation: () => void }) => event.stopPropagation(),
+    onPointerDown: (event: { stopPropagation: () => void }) => event.stopPropagation(),
+    onPointerUp: (event: { stopPropagation: () => void }) => event.stopPropagation(),
+    onDoubleClick: (event: { stopPropagation: () => void }) => event.stopPropagation(),
+  };
 
   return (
     <button
@@ -120,7 +189,7 @@ export function MindMapNode({
       type="button"
       data-node-id={node.id}
       onClick={() => (isEditing ? undefined : onSelect(node.id))}
-      onDoubleClick={() => beginEdit()}
+      onDoubleClick={() => beginEditLabel()}
       onContextMenu={(event) => onContextMenu(node, event)}
       onKeyDown={handleKeyDown}
       onPointerCancel={(event) => (isEditing ? undefined : onPointerEnd(node, event))}
@@ -133,27 +202,65 @@ export function MindMapNode({
     >
       <span className="node-title">
         {node.icon ? <span className="node-icon">{node.icon}</span> : null}
-        {isEditing ? (
+        {isEditingLabel ? (
           <input
-            ref={inputRef}
+            ref={labelInputRef}
             className="node-label-input"
             type="text"
-            value={draft}
+            value={editing.draft}
             aria-label="ノードのラベルを編集"
-            onChange={handleInputChange}
-            onKeyDown={handleInputKeyDown}
-            onBlur={commitEdit}
-            // Keep pointer interactions on the input local — never start a drag/select/pan.
-            onClick={(event) => event.stopPropagation()}
-            onPointerDown={(event) => event.stopPropagation()}
-            onPointerUp={(event) => event.stopPropagation()}
-            onDoubleClick={(event) => event.stopPropagation()}
+            onChange={handleLabelChange}
+            onKeyDown={handleLabelKeyDown}
+            onBlur={commitLabel}
+            {...fieldPointerGuards}
           />
         ) : (
           node.label
         )}
       </span>
-      {node.description ? <small>{node.description}</small> : null}
+      {isEditingDescription ? (
+        <textarea
+          ref={descriptionInputRef}
+          className="node-description-input"
+          rows={2}
+          value={editing.draft}
+          aria-label="ノードの詳細を編集"
+          placeholder="詳細を入力（Cmd/Ctrl+Enterで確定、空欄で削除）"
+          onChange={handleDescriptionChange}
+          onKeyDown={handleDescriptionKeyDown}
+          onBlur={commitDescription}
+          {...fieldPointerGuards}
+        />
+      ) : node.description ? (
+        <small
+          className="node-description"
+          // Stop pointer-down from reaching the button: otherwise handleNodePointerDown calls
+          // setPointerCapture on the button, which retargets the subsequent dblclick to the button
+          // (firing label editing) so this element's onDoubleClick never runs. The node stays
+          // draggable from its title/body; the detail text is an edit affordance instead.
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+            beginEditDescription();
+          }}
+        >
+          {node.description}
+        </small>
+      ) : (
+        // No description yet: a subtle placeholder gives an edit trigger for empty nodes.
+        <small
+          className="node-description-placeholder"
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+            beginEditDescription();
+          }}
+        >
+          ＋ 詳細を追加
+        </small>
+      )}
       {node.subitems?.map((subitem) => (
         <span className="node-subitem" key={subitem}>
           {subitem}

@@ -624,6 +624,46 @@ button {
   line-height: var(--leading-tight);
 }
 
+.node-description {
+  cursor: text;
+}
+
+/* Subtle affordance for nodes without a description: visibly distinct from a confirmed detail
+   (muted color + dashed border) so it reads as "add" rather than as real content. */
+.node-description-placeholder {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  font-style: italic;
+  line-height: var(--leading-tight);
+  cursor: text;
+  border: 1px dashed var(--color-border-soft);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  opacity: 0.7;
+}
+
+.node-description-input {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  font-family: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-sm);
+  cursor: text;
+}
+
+.node-description-input:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.28);
+  outline-offset: 2px;
+}
+
 .node-title {
   display: inline-flex;
   justify-content: center;

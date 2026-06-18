@@ -148,30 +148,14 @@ describe('App behavior', () => {
     expect(canvas.querySelector('.map-link.custom-link')).not.toBeInTheDocument();
   });
 
-  test('creates a connection by clicking the connect handle then a target node', async () => {
-    const user = await renderStartedApp();
-    const canvas = screen.getByLabelText('Mind-map Canvas');
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
-    const reportsNode = screen.getByRole('button', { name: /業界特化レポートAI/ });
-
-    await user.click(salesNode);
-    await user.click(screen.getByRole('button', { name: '選択中のノードから接続を作成' }));
-
-    expect(screen.getByRole('status')).toHaveTextContent('接続元: 営業支援');
-
-    await user.click(reportsNode);
-
-    expect(canvas.querySelector('.map-link.custom-link')).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  });
-
   test('cancels an in-progress connection with the cancel button', async () => {
     const user = await renderStartedApp();
     const canvas = screen.getByLabelText('Mind-map Canvas');
     const salesNode = screen.getByRole('button', { name: /営業支援/ });
 
-    await user.click(salesNode);
-    await user.click(screen.getByRole('button', { name: '選択中のノードから接続を作成' }));
+    // Connections are started from the node context menu (the 🔗 canvas handle is hidden).
+    fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
+    await user.click(screen.getByRole('menuitem', { name: 'ここから接続開始' }));
     await user.click(screen.getByRole('button', { name: 'キャンセル (Esc)' }));
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
