@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { GhostSuggestion, HypothesisSnapshot, IdeaNode, NodeComment } from '../../domain/types';
+import type { GhostSuggestion, HypothesisSnapshot, IdeaNode, Mode, NodeComment } from '../../domain/types';
 
 interface ThinkingPanelProps {
   hypothesis: HypothesisSnapshot;
   selectedNode: IdeaNode;
+  mode: Mode;
   childNodes: IdeaNode[];
   visibleGhosts: GhostSuggestion[];
   selectedNodeComments: NodeComment[];
@@ -18,6 +19,7 @@ interface ThinkingPanelProps {
 export function ThinkingPanel({
   hypothesis,
   selectedNode,
+  mode,
   childNodes,
   visibleGhosts,
   selectedNodeComments,
@@ -39,6 +41,17 @@ export function ThinkingPanel({
   const [validationLogText, setValidationLogText] = useState('');
   const [validationLogs, setValidationLogs] = useState<string[]>([]);
   const validationPlanId = 'validation-plan';
+  // Mode shapes which surface is brought to the front. The detailed tools stay available inside the
+  // <details> for every mode; modes only promote the matching surface above it.
+  const modeCopy: Record<Mode, string> = {
+    発散: 'AI候補を広げ、まだ確定していない選択肢を並べる段階です。',
+    深掘り: '選択した案を分解し、仮説と子ノードを掘り下げる段階です。',
+    評価: '案を比較し、市場性・支払い意欲・検証容易性で優先順位を付ける段階です。',
+    検証: '仮説を行動に変え、最初の検証アクションへ落とし込む段階です。',
+  };
+  const isDivergeMode = mode === '発散';
+  const isEvaluateMode = mode === '評価';
+  const isValidateMode = mode === '検証';
   const confidenceLabel = hypothesis.confidence === 'high' ? '高' : hypothesis.confidence === 'medium' ? '中' : '低';
   const evaluationItems = [
     { label: '市場性', value: confidenceLabel, reason: `${hypothesis.who}の課題頻度を確認する必要があります。` },
@@ -97,9 +110,14 @@ export function ThinkingPanel({
   }
 
   return (
-    <aside className="thinking-panel" aria-label="Thinking Panel">
+    <aside className="thinking-panel" data-mode={mode} aria-label="Thinking Panel">
       <h1>{selectedNode.label}</h1>
       <span className="status-pill">{selectedNode.state === 'confirmed' ? '採用済み・仮説' : '仮説・未検証'}</span>
+
+      <div className="mode-banner" role="note" aria-label="現在のモード">
+        <strong className="mode-banner-name">{mode}モード</strong>
+        <span>{modeCopy[mode]}</span>
+      </div>
 
       <section className="panel-section">
         <h2>仮説</h2>
@@ -108,6 +126,73 @@ export function ThinkingPanel({
           質問対応工数と新人教育コストを削減できるのではないか。最初の検証として、{hypothesis.validation}。
         </p>
       </section>
+
+      {isDivergeMode ? (
+        <section className="panel-section mode-front diverge-candidates" aria-label="発散モードの候補">
+          <h2>広げる候補</h2>
+          <p className="panel-note">
+            {visibleGhosts.length > 0
+              ? `${visibleGhosts.length}件のAI候補が出ています。採用するまで正式ノードには入りません。`
+              : 'まだ候補がありません。下のコマンドバーから候補生成を依頼してください。'}
+          </p>
+          {visibleGhosts.length > 0 ? (
+            <ul className="diverge-candidate-list">
+              {visibleGhosts.map((ghost) => (
+                <li key={ghost.id}>
+                  <strong>{ghost.label}</strong>
+                  <span>{ghost.reason}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+
+      {isEvaluateMode ? (
+        <section className="panel-section mode-front evaluate-front" aria-label="評価モードの評価指標">
+          <h2>評価・確信度</h2>
+          <div className="evaluation-list">
+            {evaluationItems.map((item) => (
+              <div className="evaluation-item" key={item.label}>
+                <strong>{item.label}</strong>
+                <span>{item.value}</span>
+                <p>{item.reason}</p>
+              </div>
+            ))}
+          </div>
+          <div className="axis-map" aria-label="評価モード 市場性 × 検証容易性">
+            <span className="axis-label axis-market">市場性</span>
+            <span className="axis-label axis-validation">検証容易性</span>
+            <span className="axis-dot selected">{selectedNode.label}</span>
+            <span className="axis-dot secondary">検証候補</span>
+          </div>
+        </section>
+      ) : null}
+
+      {isValidateMode ? (
+        <section className="panel-section mode-front validate-front" aria-label="検証モードの検証ログ">
+          <h2>検証ログ</h2>
+          <form className="node-op-form" onSubmit={handleValidationLogSubmit}>
+            <label htmlFor="validate-mode-log-text">学びメモ</label>
+            <input
+              id="validate-mode-log-text"
+              value={validationLogText}
+              onChange={(event) => setValidationLogText(event.target.value)}
+            />
+            <button type="submit" disabled={validationLogText.trim().length === 0}>
+              学びを追加
+            </button>
+          </form>
+          <p className="panel-note">ローカルの仮説メモです。参加者記録や引用ではありません。</p>
+          {validationLogs.length > 0 ? (
+            <ul className="local-suggestion-list">
+              {validationLogs.map((log) => (
+                <li key={log}>{log}</li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="panel-section">
         <h2>AIからの問い</h2>
@@ -118,7 +203,7 @@ export function ThinkingPanel({
         ))}
       </section>
 
-      <section className="panel-section">
+      <section className={['panel-section', isValidateMode ? 'mode-emphasis' : ''].join(' ').trim()}>
         <h2>次の一手</h2>
         <button
           className="next-action"

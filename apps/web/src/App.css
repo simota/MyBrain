@@ -68,6 +68,7 @@ button {
   color: #334155;
   background: transparent;
   border: 0;
+  cursor: pointer;
 }
 
 .mode-tab.active {
@@ -1552,4 +1553,70 @@ button {
 
 [data-theme="dark"] .mode-tab {
   color: var(--color-text-secondary);
+}
+
+/* Thinking mode surfaces — mode banner + per-mode promoted sections. */
+.mode-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-primary-tint);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.mode-banner-name {
+  color: var(--color-primary);
+  font-weight: var(--weight-bold);
+}
+
+.panel-section.mode-front {
+  padding: var(--space-3);
+  background: var(--color-primary-tint);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-md);
+}
+
+.panel-section.mode-emphasis {
+  border-left: 3px solid var(--color-primary);
+  padding-left: var(--space-3);
+}
+
+.diverge-candidate-list,
+.validate-front .local-suggestion-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.diverge-candidate-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.diverge-candidate-list li strong {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.diverge-candidate-list li span {
+  color: var(--color-text-secondary);
+}
+
+.command-bar.collapsed.diverge .command-launcher {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-tint);
 }

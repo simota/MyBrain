@@ -140,6 +140,8 @@ function App() {
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
           theme={theme}
           onChangeTheme={setTheme}
+          mode={ideaMap.mode}
+          onSelectMode={ideaMap.setMode}
         />
       )}
 
@@ -154,6 +156,7 @@ function App() {
           visibleGhosts={ideaMap.visibleGhosts}
           acceptedCount={ideaMap.acceptedCount}
           aiRequestStatus={ideaMap.aiRequestStatus}
+          mode={ideaMap.mode}
           selectedPromptActionId={ideaMap.selectedPromptActionId}
           onSelectNode={ideaMap.setSelectedNodeId}
           onSelectPromptAction={ideaMap.setSelectedPromptActionId}
@@ -177,6 +180,7 @@ function App() {
             <ThinkingPanel
               hypothesis={ideaMap.hypothesis}
               selectedNode={ideaMap.selectedNode}
+              mode={ideaMap.mode}
               childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
               visibleGhosts={ideaMap.visibleGhosts}
               selectedNodeComments={ideaMap.selectedNodeComments}

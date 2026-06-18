@@ -460,6 +460,48 @@ describe('App behavior', () => {
     expect(screen.getByText(/これはローカルの検証メモで、参加者記録ではありません。/)).toBeInTheDocument();
   });
 
+  test('defaults to the 深掘り mode tab on the started map', async () => {
+    await renderStartedApp();
+
+    expect(screen.getByRole('button', { name: '深掘り' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('現在のモード')).toHaveTextContent('深掘りモード');
+    // Mode-promoted surfaces are not shown in 深掘り (they stay inside the detail tools).
+    expect(screen.queryByLabelText('評価モードの評価指標')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('検証モードの検証ログ')).not.toBeInTheDocument();
+  });
+
+  test('評価 mode promotes evaluation metrics to the front of the Thinking Panel', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: '評価' }));
+
+    expect(screen.getByRole('button', { name: '評価' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('現在のモード')).toHaveTextContent('評価モード');
+    expect(screen.getByLabelText('評価モードの評価指標')).toBeInTheDocument();
+    expect(screen.getByLabelText('評価モード 市場性 × 検証容易性')).toBeInTheDocument();
+  });
+
+  test('検証 mode promotes the validation log to the front of the Thinking Panel', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: '検証' }));
+
+    expect(screen.getByRole('button', { name: '検証' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('検証モードの検証ログ')).toBeInTheDocument();
+  });
+
+  test('発散 mode promotes the candidate surface and never exceeds the ghost cap', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+    await user.click(screen.getByRole('button', { name: '発散' }));
+
+    const candidates = screen.getByLabelText('発散モードの候補');
+    expect(candidates).toBeInTheDocument();
+    // The promoted candidate list mirrors visibleGhosts, which the hook clamps to MAX_VISIBLE_GHOSTS (6).
+    expect(within(candidates).queryAllByRole('listitem').length).toBeLessThanOrEqual(6);
+  });
+
   test('closes the local validation plan when selecting another node', async () => {
     const user = await renderStartedApp();
 

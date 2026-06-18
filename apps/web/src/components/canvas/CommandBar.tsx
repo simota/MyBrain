@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { promptActions, type PromptActionId } from '../../data/constants';
-import type { IdeaNode } from '../../domain/types';
+import type { IdeaNode, Mode } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
 
 interface CommandBarProps {
   selectedNode: IdeaNode;
   acceptedCount: number;
   aiRequestStatus: AiRequestStatus;
+  mode: Mode;
   selectedPromptActionId: PromptActionId;
   onSelectPromptAction: (actionId: PromptActionId) => void;
   onRequestGhosts: () => Promise<void>;
@@ -24,18 +25,21 @@ export function CommandBar({
   selectedNode,
   acceptedCount,
   aiRequestStatus,
+  mode,
   selectedPromptActionId,
   onSelectPromptAction,
   onRequestGhosts,
 }: CommandBarProps) {
   const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
   const isLoading = aiRequestStatus === 'loading';
+  // In 発散 (diverge) mode the command bar nudges the user to generate more candidates.
+  const isDivergeMode = mode === '発散';
   // The command bar defaults to a compact launcher; the full panel opens on demand.
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!isExpanded) {
     return (
-      <div className="command-bar collapsed" aria-label="Command Bar">
+      <div className={['command-bar collapsed', isDivergeMode ? 'diverge' : ''].join(' ').trim()} aria-label="Command Bar">
         <button
           type="button"
           className="command-launcher"
@@ -44,7 +48,7 @@ export function CommandBar({
           onClick={() => setIsExpanded(true)}
         >
           <span className="node-icon" aria-hidden="true">✦</span>
-          AIに提案を依頼
+          {isDivergeMode ? '発散モード：候補をもっと広げる' : 'AIに提案を依頼'}
           <span className="command-launcher-perspective">観点：{selectedPromptAction.label}</span>
         </button>
       </div>
@@ -55,7 +59,7 @@ export function CommandBar({
     <div className="command-bar" aria-label="Command Bar">
       <div className="command-bar-head">
         <span className="chips-label" id="chips-label">
-          どの観点でAIに提案させますか
+          {isDivergeMode ? '発散モード：観点を変えて候補を広げましょう' : 'どの観点でAIに提案させますか'}
         </span>
         <button
           type="button"

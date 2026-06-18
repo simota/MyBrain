@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import tokens from '../../../design_tokens.json';
 import type { PromptActionId } from '../../data/constants';
-import type { GhostSuggestion, IdeaNode, MindMapConnection } from '../../domain/types';
+import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
 import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
@@ -14,6 +14,7 @@ interface MindMapCanvasProps {
   visibleGhosts: GhostSuggestion[];
   acceptedCount: number;
   aiRequestStatus: AiRequestStatus;
+  mode: Mode;
   selectedPromptActionId: PromptActionId;
   onSelectNode: (nodeId: string) => void;
   onSelectPromptAction: (actionId: PromptActionId) => void;
@@ -178,6 +179,7 @@ export function MindMapCanvas({
   visibleGhosts,
   acceptedCount,
   aiRequestStatus,
+  mode,
   selectedPromptActionId,
   onSelectNode,
   onSelectPromptAction,
@@ -659,6 +661,7 @@ export function MindMapCanvas({
         selectedNode={selectedNode}
         acceptedCount={acceptedCount}
         aiRequestStatus={aiRequestStatus}
+        mode={mode}
         selectedPromptActionId={selectedPromptActionId}
         onSelectPromptAction={onSelectPromptAction}
         onRequestGhosts={onRequestGhosts}
