@@ -34,6 +34,7 @@
     "apps/web/src/components/panel/ThinkingPanel.tsx",
     "apps/web/src/components/shell/SlimNav.tsx",
     "apps/web/src/components/shell/TopBar.tsx",
+    "apps/web/src/components/shell/TopBar.test.tsx",
     "apps/web/src/data/constants.ts",
     "apps/web/src/data/seed.ts",
     "apps/web/src/domain/hypothesis.ts",

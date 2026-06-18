@@ -1,4 +1,5 @@
 import { modes } from '../../data/constants';
+import type { Mode } from '../../domain/types';
 import { THEMES, type ThemeId } from '../../theme/themes';
 
 interface TopBarProps {
@@ -6,17 +7,25 @@ interface TopBarProps {
   onToggleFullscreen?: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
+  mode: Mode;
+  onSelectMode: (mode: Mode) => void;
 }
 
-export function TopBar({ projectTitle = 'AI BtoB SaaS案', onToggleFullscreen, theme, onChangeTheme }: TopBarProps) {
+export function TopBar({ projectTitle = 'AI BtoB SaaS案', onToggleFullscreen, theme, onChangeTheme, mode, onSelectMode }: TopBarProps) {
   return (
     <header className="top-bar" aria-label="Top Bar">
       <div className="brand">IdeaMap Studio</div>
       <div className="project-title">{projectTitle}</div>
       <nav className="mode-tabs" aria-label="モード">
-        {modes.map((mode) => (
-          <button key={mode} className={mode === '深掘り' ? 'mode-tab active' : 'mode-tab'}>
-            {mode}
+        {modes.map((item) => (
+          <button
+            key={item}
+            type="button"
+            className={item === mode ? 'mode-tab active' : 'mode-tab'}
+            aria-pressed={item === mode}
+            onClick={() => onSelectMode(item)}
+          >
+            {item}
           </button>
         ))}
       </nav>
