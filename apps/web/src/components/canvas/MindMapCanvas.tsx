@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import tokens from '../../../design_tokens.json';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { PromptActionId } from '../../data/constants';
 import { computeNodeDepths } from '../../domain/depth';
 import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode } from '../../domain/types';
@@ -7,12 +6,28 @@ import type { AiRequestStatus } from '../../state/useIdeaMap';
 import { depthLinkStroke } from '../../theme/depthStyle';
 import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
+import {
+  canvasPointToPercent,
+  centerOffset,
+  linkPath,
+  pointToPosition,
+  positionToCanvasPoint,
+  ZOOM_BUTTON_STEP,
+  type CanvasPoint,
+  type Viewport,
+} from './MindMapCanvas.geometry';
 import { MindMapNode } from './MindMapNode';
 import { ShortcutHelp } from './ShortcutHelp';
+import { useCanvasCenters } from './useCanvasCenters';
+import { useCanvasViewport } from './useCanvasViewport';
 
 // The 🔗 connect-handle is hidden per product decision. The connection machinery is kept intact
 // (just unreachable from the UI) so it can be revived by flipping this flag back to true.
 const SHOW_CONNECT_HANDLE = false;
+
+// Re-export viewport types/functions so existing test imports keep working.
+export type { Viewport };
+export { canvasPointToPercent, zoomToward } from './MindMapCanvas.geometry';
 
 interface MindMapCanvasProps {
   nodes: IdeaNode[];
@@ -43,16 +58,6 @@ interface MindMapCanvasProps {
   onEditNodeDescription: (nodeId: string, description: string) => boolean;
 }
 
-interface LinkPoint {
-  x: number;
-  y: number;
-}
-
-interface CanvasPoint {
-  x: number;
-  y: number;
-}
-
 interface DragState {
   nodeId: string;
   originNode: CanvasPoint;
@@ -64,125 +69,6 @@ interface ContextMenuState {
   nodeId: string | null;
   x: number;
   y: number;
-}
-
-interface CanvasSize {
-  width: number;
-  height: number;
-}
-
-interface CenterOffset {
-  x: number;
-  y: number;
-}
-
-// Draggable world, expressed in logical canvas % (the 0–100 band is one screenful at zoom 1). The
-// range extends well beyond a single screen in every direction so nodes can be spread across the
-// near-infinite plane and reached by panning, while staying finite so they remain recoverable.
-const CANVAS_BOUNDS = {
-  minX: -400,
-  maxX: 500,
-  minY: -300,
-  maxY: 400,
-};
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
-
-function snap(value: number) {
-  return Math.round(value);
-}
-
-// Viewport (pan/zoom) is ephemeral UI state, not part of the persisted map model.
-// Zoom-out floor is intentionally low so the map reads as a vast, near-infinite plane.
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 2.5;
-// Multiplicative step for the +/- zoom buttons.
-const ZOOM_BUTTON_STEP = 1.2;
-
-export interface Viewport {
-  // Pan offset in canvas pixels; zoom is the scale factor (1 = 100%).
-  panX: number;
-  panY: number;
-  zoom: number;
-}
-
-const IDENTITY_VIEWPORT: Viewport = { panX: 0, panY: 0, zoom: 1 };
-
-// Invert the active pan/zoom transform: map a canvas-local pixel point (relative to the canvas
-// top-left) back into the logical canvas % space (0–100) that node positions live in. The viewport
-// transform is `translate(panX, panY) scale(zoom)` with a top-left origin, so the inverse is
-// subtract-pan-then-divide-by-zoom.
-export function canvasPointToPercent(localX: number, localY: number, size: CanvasSize, viewport: Viewport): CanvasPoint {
-  return {
-    x: ((localX - viewport.panX) / viewport.zoom / size.width) * 100,
-    y: ((localY - viewport.panY) / viewport.zoom / size.height) * 100,
-  };
-}
-
-// Zoom by `factor` (clamped to [MIN_ZOOM, MAX_ZOOM]) while keeping the canvas-local point
-// (localX, localY) visually fixed — the standard "zoom toward the cursor" behaviour. Pan is
-// adjusted by the effective zoom ratio so the point under the cursor does not drift.
-export function zoomToward(viewport: Viewport, factor: number, localX: number, localY: number): Viewport {
-  const zoom = clamp(viewport.zoom * factor, MIN_ZOOM, MAX_ZOOM);
-  const ratio = zoom / viewport.zoom;
-  return {
-    zoom,
-    panX: localX - (localX - viewport.panX) * ratio,
-    panY: localY - (localY - viewport.panY) * ratio,
-  };
-}
-
-// Pixel dimensions of each rendered node variant, pulled from the design tokens. A node renders
-// `focus` when selected, `child` when it has subitems, otherwise `standard`. Heights follow the
-// CSS: only `.focus` overrides the height, everything else keeps the standard height. Used by the
-// drag/nudge coordinate math only — link rendering uses measured DOM rects instead.
-function nodeDimensionsPx(node: IdeaNode, isSelected: boolean) {
-  if (isSelected) return { width: tokens.node.focused.width, height: tokens.node.focused.height };
-  if (node.subitems) return { width: tokens.node.child.width, height: tokens.node.normal.height };
-  return { width: tokens.node.normal.width, height: tokens.node.normal.height };
-}
-
-// Half the node size as a fraction of the MEASURED canvas — the offset from a right/bottom anchor
-// back to the node's top-left corner that the drag math operates in.
-function centerOffset(node: IdeaNode, isSelected: boolean, canvas: CanvasSize): CenterOffset {
-  const { width, height } = nodeDimensionsPx(node, isSelected);
-  return {
-    x: (width / 2 / canvas.width) * 100,
-    y: (height / 2 / canvas.height) * 100,
-  };
-}
-
-function positionToCanvasPoint(position: IdeaNode['position'], offset: CenterOffset) {
-  // right/bottom anchors measure to the far edge, so subtract the full node size (2× the
-  // half-size center offset) to recover the top-left corner the drag math operates on.
-  const x =
-    typeof position.left === 'string'
-      ? Number.parseFloat(position.left)
-      : typeof position.right === 'string'
-        ? 100 - Number.parseFloat(position.right) - offset.x * 2
-        : 50;
-  const y =
-    typeof position.top === 'string'
-      ? Number.parseFloat(position.top)
-      : typeof position.bottom === 'string'
-        ? 100 - Number.parseFloat(position.bottom) - offset.y * 2
-        : 50;
-
-  return { x, y };
-}
-
-function pointToPosition(point: CanvasPoint): IdeaNode['position'] {
-  return {
-    left: `${snap(clamp(point.x, CANVAS_BOUNDS.minX, CANVAS_BOUNDS.maxX))}%`,
-    top: `${snap(clamp(point.y, CANVAS_BOUNDS.minY, CANVAS_BOUNDS.maxY))}%`,
-  };
-}
-
-function linkPath(from: LinkPoint, to: LinkPoint) {
-  const midX = (from.x + to.x) / 2;
-  return `M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`;
 }
 
 export function MindMapCanvas({
@@ -221,68 +107,24 @@ export function MindMapCanvas({
   const [ghostsExpanded, setGhostsExpanded] = useState(false);
   // Keyboard/pointer shortcut legend overlay; opened via the "?" key or the help button.
   const [helpOpen, setHelpOpen] = useState(false);
-  // Real measured canvas pixel size; null until first layout. Drag math still needs this to
-  // translate node-size offsets, and the connect-handle relies on it for the same reason.
-  const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
-  // Measured visual CENTER of each rendered node/ghost, in SVG viewBox units (0–100). Links are
-  // drawn between these real centers — not derived from `node.position` — because CSS transforms
-  // on `.map-node` (root `translateX(-50%)`, root/focus `scale()`, hover `translateY`) move the
-  // card away from its `position`, so only the rendered rect tells us where the card actually is.
-  // The geometric center is transform-invariant under `scale`/`translateX(-50%)` (origin: center),
-  // so a single layout measurement stays correct through enter/scale/hover animations.
-  const [centers, setCenters] = useState<Map<string, LinkPoint>>(() => new Map());
-  // Pan/zoom of the whole map. Ephemeral UI state — never persisted (see CHARTER scope guardrails).
-  const [viewport, setViewport] = useState<Viewport>(IDENTITY_VIEWPORT);
-  const [isPanning, setIsPanning] = useState(false);
-  const panStateRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    originPanX: number;
-    originPanY: number;
-  } | null>(null);
+
+  const { viewport, isPanning, handleZoomButton, fitView, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
+    useCanvasViewport({ canvasRef, nodes, selectedNodeId: selectedNode.id });
+
+  const { canvasSize, centers } = useCanvasCenters({
+    canvasRef,
+    nodes,
+    visibleGhosts,
+    ghostsExpanded,
+    selectedNodeId: selectedNode.id,
+    dragState,
+    viewport,
+  });
 
   const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
   // Tree depth per node, driving the per-level node colour and the hierarchy link colour.
   const nodeDepths = useMemo(() => computeNodeDepths(nodes), [nodes]);
   const depthOf = (nodeId: string) => nodeDepths.get(nodeId) ?? 0;
-
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
-
-    const measure = () => {
-      const rect = canvas.getBoundingClientRect();
-      // Fall back to a sane size when the canvas hasn't been laid out (e.g. jsdom reports 0×0).
-      const width = rect.width > 0 ? rect.width : 1024;
-      const height = rect.height > 0 ? rect.height : 768;
-      setCanvasSize({ width, height });
-
-      // Convert each measured card center into the SVG viewBox space (preserveAspectRatio="none",
-      // so x and y map independently to the canvas width/height).
-      const toViewBox = (clientX: number, clientY: number): LinkPoint => ({
-        x: ((clientX - rect.left) / width) * 100,
-        y: ((clientY - rect.top) / height) * 100,
-      });
-      const next = new Map<string, LinkPoint>();
-      canvas.querySelectorAll<HTMLElement>('[data-node-id], [data-ghost-id]').forEach((element) => {
-        const key = element.dataset.nodeId ?? element.dataset.ghostId;
-        if (!key) return;
-        const box = element.getBoundingClientRect();
-        next.set(key, toViewBox(box.left + box.width / 2, box.top + box.height / 2));
-      });
-      setCenters(next);
-    };
-    measure();
-
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(canvas);
-    return () => observer.disconnect();
-    // Re-measure whenever the rendered cards can move: node/ghost sets, selection (changes the
-    // focused card size), ghost expansion, live drag (the dragged card re-renders each move), and
-    // pan/zoom (the viewport transform moves every card on screen).
-  }, [nodes, visibleGhosts, ghostsExpanded, selectedNode.id, dragState, viewport]);
 
   // Drag/nudge math operates in the `position` (top-left %) model, not on rendered rects, so it
   // still needs the node-size offset to recover the corner from a right/bottom anchor.
@@ -363,28 +205,6 @@ export function MindMapCanvas({
 
     window.addEventListener('keydown', handleHelpKey);
     return () => window.removeEventListener('keydown', handleHelpKey);
-  }, []);
-
-  // Wheel input: a plain scroll/swipe pans the map, while ctrl/⌘ + wheel (which is also what the
-  // browser reports for a trackpad pinch) zooms toward the pointer. Registered as a native,
-  // non-passive listener so preventDefault can stop the page from scrolling.
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
-
-    const handleWheel = (event: globalThis.WheelEvent) => {
-      event.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      if (event.ctrlKey || event.metaKey) {
-        const factor = Math.exp(-event.deltaY * 0.0015);
-        setViewport((current) => zoomToward(current, factor, event.clientX - rect.left, event.clientY - rect.top));
-      } else {
-        setViewport((current) => ({ ...current, panX: current.panX - event.deltaX, panY: current.panY - event.deltaY }));
-      }
-    };
-
-    canvas.addEventListener('wheel', handleWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', handleWheel);
   }, []);
 
   function getPointerPoint(clientX: number, clientY: number): CanvasPoint | null {
@@ -488,91 +308,14 @@ export function MindMapCanvas({
 
   function handleCanvasPointerDown(event: PointerEvent<HTMLElement>) {
     if (event.button !== 0) return;
-    // Only empty canvas starts a pan — let nodes, ghosts, and overlay controls keep their own
-    // pointer behaviour (the pointerdown bubbles here from them too).
+    // Only empty canvas clears the context menu and starts pan; node/ghost/overlay targets keep
+    // their own pointer behaviour.
     const target = event.target as HTMLElement;
     if (target.closest('[data-node-id], [data-ghost-id], button, .command-bar, .node-context-menu, .connection-hint')) {
       return;
     }
-
     setContextMenu(null);
-    panStateRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      originPanX: viewport.panX,
-      originPanY: viewport.panY,
-    };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    setIsPanning(true);
-  }
-
-  function handleCanvasPointerMove(event: PointerEvent<HTMLElement>) {
-    const pan = panStateRef.current;
-    if (!pan || pan.pointerId !== event.pointerId) return;
-
-    setViewport((current) => ({
-      ...current,
-      panX: pan.originPanX + (event.clientX - pan.startX),
-      panY: pan.originPanY + (event.clientY - pan.startY),
-    }));
-  }
-
-  function handleCanvasPointerEnd(event: PointerEvent<HTMLElement>) {
-    const pan = panStateRef.current;
-    if (!pan || pan.pointerId !== event.pointerId) return;
-
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    panStateRef.current = null;
-    setIsPanning(false);
-  }
-
-  // +/- buttons zoom toward the canvas center.
-  function handleZoomButton(factor: number) {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    setViewport((current) => zoomToward(current, factor, rect.width / 2, rect.height / 2));
-  }
-
-  // Frame every node within the viewport — the "go back to my content" action for a canvas where
-  // nodes can be spread far across the plane. Falls back to the identity viewport when there is
-  // nothing measured to fit.
-  function fitView() {
-    const canvas = canvasRef.current;
-    const rect = canvas?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0 || nodes.length === 0) {
-      setViewport(IDENTITY_VIEWPORT);
-      return;
-    }
-
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const node of nodes) {
-      const { x, y } = positionToCanvasPoint(node.position, offsetFor(node));
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
-    }
-
-    // Padding (in logical %) leaves breathing room around the content and absorbs node card size.
-    const padding = 16;
-    const spanX = Math.max(maxX - minX, 1) + padding * 2;
-    const spanY = Math.max(maxY - minY, 1) + padding * 2;
-    const zoom = clamp(Math.min(100 / spanX, 100 / spanY), MIN_ZOOM, MAX_ZOOM);
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-
-    setViewport({
-      zoom,
-      panX: rect.width / 2 - (centerX / 100) * rect.width * zoom,
-      panY: rect.height / 2 - (centerY / 100) * rect.height * zoom,
-    });
+    handleViewportPointerDown(event);
   }
 
   function addNodeAtContextMenu() {
