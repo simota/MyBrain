@@ -3,23 +3,9 @@ import tokens from '../../design_tokens.json';
 
 export type CssVars = CSSProperties & Record<`--${string}`, string>;
 
+// Theme-independent design tokens (radius / spacing / shadow / typography / node sizes). Colour
+// variables are theme-dependent and projected separately per selected theme — see theme/themes.ts.
 export const cssVars: CssVars = {
-  '--color-bg': tokens.colors.background,
-  '--color-surface': tokens.colors.surface,
-  '--color-text': tokens.colors.textPrimary,
-  '--color-text-secondary': tokens.colors.textSecondary,
-  '--color-text-muted': tokens.colors.textMuted,
-  '--color-border': tokens.colors.border,
-  '--color-border-soft': tokens.colors.borderSoft,
-  '--color-primary': tokens.colors.primary,
-  '--color-primary-soft': tokens.colors.primarySoft,
-  '--color-primary-tint': tokens.colors.primaryTint,
-  '--color-primary-border': tokens.colors.primaryBorder,
-  '--color-success': tokens.colors.success,
-  '--color-warning': tokens.colors.warning,
-  '--color-danger': tokens.colors.danger,
-  '--color-purple': tokens.colors.purple,
-  '--color-ghost': tokens.colors.ghostNode,
   '--radius-sm': `${tokens.radius.sm}px`,
   '--radius-md': `${tokens.radius.md}px`,
   '--radius-lg': `${tokens.radius.lg}px`,

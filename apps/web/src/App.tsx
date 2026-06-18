@@ -5,6 +5,8 @@ import { SlimNav } from './components/shell/SlimNav';
 import { TopBar } from './components/shell/TopBar';
 import { useIdeaMap } from './state/useIdeaMap';
 import { cssVars } from './theme/cssVars';
+import { colorVarsForTheme } from './theme/themes';
+import { useTheme } from './theme/useTheme';
 
 const themeTemplates = [
   { label: 'BtoB SaaS', theme: 'バックオフィス向けのAI BtoB SaaS' },
@@ -18,6 +20,7 @@ function isEditableTarget(target: EventTarget | null) {
 
 function App() {
   const ideaMap = useIdeaMap();
+  const { theme, setTheme } = useTheme();
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -126,11 +129,17 @@ function App() {
   }, [ideaMap.aiRequestStatus, ideaMap.visibleGhosts.length]);
 
   return (
-    <div className={['studio-shell', isFullscreen ? 'fullscreen' : ''].join(' ').trim()} style={cssVars}>
+    <div
+      className={['studio-shell', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}
+      data-theme={theme}
+      style={{ ...cssVars, ...colorVarsForTheme(theme) }}
+    >
       {isFullscreen ? null : (
         <TopBar
           projectTitle={ideaMap.hasStarted ? `${ideaMap.theme}案` : '新しい事業テーマ'}
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
+          theme={theme}
+          onChangeTheme={setTheme}
         />
       )}
 
