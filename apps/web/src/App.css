@@ -389,6 +389,8 @@ button {
 }
 
 .map-node:focus-visible,
+.connect-handle:focus-visible,
+.connection-cancel:focus-visible,
 .chip:focus-visible,
 .ghost-actions button:focus-visible,
 .node-context-menu button:focus-visible,
@@ -818,7 +820,10 @@ button {
   z-index: 6;
   top: 24px;
   left: 50%;
-  max-width: 520px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 560px;
   padding: 10px 14px;
   color: #4c1d95;
   font-size: 13px;
@@ -828,6 +833,39 @@ button {
   border-radius: 999px;
   box-shadow: 0 16px 34px rgba(76, 29, 149, 0.14);
   transform: translateX(-50%);
+}
+
+.connection-cancel {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  color: #4c1d95;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(196, 181, 253, 0.9);
+  border-radius: 999px;
+}
+
+.connect-handle {
+  position: absolute;
+  z-index: 6;
+  transform: translate(158px, -22px);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  color: var(--color-surface);
+  background: var(--color-primary);
+  border: 2px solid var(--color-surface);
+  border-radius: 999px;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.34);
+  animation: node-enter 320ms ease both;
+}
+
+.connect-handle:hover {
+  transform: translate(158px, -22px) scale(1.08);
+  box-shadow: 0 12px 26px rgba(37, 99, 235, 0.42);
 }
 
 .node-context-menu {

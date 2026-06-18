@@ -59,6 +59,9 @@ function App() {
       }
 
       if (event.key === 'Enter') {
+        // While a connection is in progress, let the focused target node's own Enter complete
+        // the connection instead of adding a child node.
+        if (document.querySelector('.canvas[data-connecting="true"]')) return;
         event.preventDefault();
         ideaMap.addChildNode('新規ノード');
         return;

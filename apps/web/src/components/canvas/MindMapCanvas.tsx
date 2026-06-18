@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { PromptActionId } from '../../data/constants';
 import type { GhostSuggestion, IdeaNode, MindMapConnection } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
@@ -175,6 +175,18 @@ export function MindMapCanvas({
     ? connections.filter((connection) => connection.sourceNodeId === contextNode.id || connection.targetNodeId === contextNode.id)
     : [];
 
+  // Esc cancels an in-progress connection from anywhere.
+  useEffect(() => {
+    if (!connectionSourceId) return undefined;
+
+    function handleEscape(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') setConnectionSourceId(null);
+    }
+
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [connectionSourceId]);
+
   function getPointerPoint(clientX: number, clientY: number): CanvasPoint | null {
     const canvas = canvasRef.current;
     if (!canvas) return null;
@@ -188,8 +200,21 @@ export function MindMapCanvas({
     };
   }
 
+  function handleNodeSelect(nodeId: string) {
+    // While a connection is in progress, a click/tap/Enter on any other node completes it —
+    // this is the intuitive direct path; the right-click menu remains as a fallback.
+    if (connectionSourceId && connectionSourceId !== nodeId) {
+      completeConnection(nodeId);
+      return;
+    }
+    onSelectNode(nodeId);
+  }
+
   function handleNodePointerDown(node: IdeaNode, event: PointerEvent<HTMLButtonElement>) {
     if (event.button !== 0) return;
+    // In connection mode, do not start a drag/select on pointer-down — let the click land as
+    // a connection completion (handled by handleNodeSelect).
+    if (connectionSourceId) return;
 
     const pointer = getPointerPoint(event.clientX, event.clientY);
     if (!pointer) return;
@@ -253,6 +278,10 @@ export function MindMapCanvas({
     setContextMenu(null);
   }
 
+  function cancelConnection() {
+    setConnectionSourceId(null);
+  }
+
   function addBranch(nodeId: string) {
     onAddChildNode(nodeId, '新しい枝');
     setContextMenu(null);
@@ -295,7 +324,7 @@ export function MindMapCanvas({
           node={node}
           isRelated={node.id === selectedNode.id || node.parentId === selectedNode.id || selectedNode.parentId === node.id}
           isSelected={node.id === selectedNode.id}
-          onSelect={onSelectNode}
+          onSelect={handleNodeSelect}
           onPointerDown={handleNodePointerDown}
           onPointerMove={handleNodePointerMove}
           onPointerEnd={handleNodePointerEnd}
@@ -308,6 +337,19 @@ export function MindMapCanvas({
       {visibleGhosts.map((ghost) => (
         <GhostNode key={ghost.id} ghost={ghost} onAccept={onAcceptGhost} onDismiss={onDismissGhost} onAlternative={onAlternativeGhost} />
       ))}
+      {!connectionSourceId && selectedNode.id !== 'root' ? (
+        <button
+          className="connect-handle"
+          type="button"
+          style={selectedNode.position}
+          aria-label="選択中のノードから接続を作成"
+          title="ここから接続を作成（接続先ノードをクリック）"
+          onClick={() => startConnection(selectedNode.id)}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          🔗
+        </button>
+      ) : null}
       <CommandBar
         selectedNode={selectedNode}
         acceptedCount={acceptedCount}
@@ -318,7 +360,12 @@ export function MindMapCanvas({
       />
       {connectionSourceId ? (
         <div className="connection-hint" role="status">
-          接続元: {nodeLookup.get(connectionSourceId)?.label ?? '選択中'}。接続先ノードを右クリックして「このノードへ接続」を選択。
+          <span>
+            接続元: {nodeLookup.get(connectionSourceId)?.label ?? '選択中'}。接続先のノードをクリックしてください。
+          </span>
+          <button type="button" className="connection-cancel" onClick={cancelConnection}>
+            キャンセル (Esc)
+          </button>
         </div>
       ) : null}
       {contextMenu && contextNode ? (
