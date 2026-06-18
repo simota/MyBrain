@@ -3,7 +3,25 @@ import type { Mode } from '../domain/types';
 export const MAX_VISIBLE_GHOSTS = 6;
 
 export const modes: Mode[] = ['発散', '深掘り', '評価', '検証'];
-export const navItems = ['＋', 'マップ', 'アイデア', 'メモ', '検索'];
+
+// Left rail items. `id` is a stable key for wiring/active state; `label` is the visible glyph/text.
+// `add` and `idea` are momentary actions (they act and keep the map view active); `map`/`search`/
+// `memo`/`settings` toggle the canvas view or a side drawer.
+export type NavItemId = 'add' | 'map' | 'idea' | 'memo' | 'search';
+
+export interface NavItem {
+  id: NavItemId;
+  label: string;
+  hint: string;
+}
+
+export const navItems: NavItem[] = [
+  { id: 'add', label: '＋', hint: '新規ノードを追加' },
+  { id: 'map', label: 'マップ', hint: 'キャンバス表示' },
+  { id: 'idea', label: 'アイデア', hint: '次のアイデアへ移動' },
+  { id: 'memo', label: 'メモ', hint: '選択ノードのメモ' },
+  { id: 'search', label: '検索', hint: 'ノードを検索' },
+];
 
 export type PromptActionId =
   | 'customer_profile'
