@@ -1,0 +1,183 @@
+/**
+ * Custom hook that owns all viewport (pan/zoom) state for the canvas.
+ *
+ * Returns the current Viewport, isPanning flag, panStateRef, and all
+ * pointer/wheel handlers for pan and zoom. The canvasRef must be provided
+ * by the caller (MindMapCanvas) so this hook does not own the DOM ref.
+ */
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { type IdeaNode } from '../../domain/types';
+import {
+  IDENTITY_VIEWPORT,
+  MIN_ZOOM,
+  MAX_ZOOM,
+  ZOOM_BUTTON_STEP,
+  clamp,
+  canvasPointToPercent,
+  centerOffset,
+  positionToCanvasPoint,
+  zoomToward,
+  type Viewport,
+} from './MindMapCanvas.geometry';
+
+export type { Viewport };
+export { ZOOM_BUTTON_STEP };
+
+interface UseCanvasViewportOptions {
+  canvasRef: RefObject<HTMLElement | null>;
+  nodes: IdeaNode[];
+  selectedNodeId: string;
+}
+
+interface UseCanvasViewportResult {
+  viewport: Viewport;
+  isPanning: boolean;
+  panStateRef: RefObject<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originPanX: number;
+    originPanY: number;
+  } | null>;
+  handleZoomButton: (factor: number) => void;
+  fitView: () => void;
+  handleCanvasPointerDown: (event: PointerEvent<HTMLElement>) => void;
+  handleCanvasPointerMove: (event: PointerEvent<HTMLElement>) => void;
+  handleCanvasPointerEnd: (event: PointerEvent<HTMLElement>) => void;
+}
+
+export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanvasViewportOptions): UseCanvasViewportResult {
+  const [viewport, setViewport] = useState<Viewport>(IDENTITY_VIEWPORT);
+  const [isPanning, setIsPanning] = useState(false);
+  const panStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originPanX: number;
+    originPanY: number;
+  } | null>(null);
+
+  // Wheel input: a plain scroll/swipe pans the map, while ctrl/⌘ + wheel (which is also what the
+  // browser reports for a trackpad pinch) zooms toward the pointer. Registered as a native,
+  // non-passive listener so preventDefault can stop the page from scrolling.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+
+    const handleWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      if (event.ctrlKey || event.metaKey) {
+        const factor = Math.exp(-event.deltaY * 0.0015);
+        setViewport((current) => zoomToward(current, factor, event.clientX - rect.left, event.clientY - rect.top));
+      } else {
+        setViewport((current) => ({ ...current, panX: current.panX - event.deltaX, panY: current.panY - event.deltaY }));
+      }
+    };
+
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', handleWheel);
+  }, [canvasRef]);
+
+  // +/- buttons zoom toward the canvas center.
+  function handleZoomButton(factor: number) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    setViewport((current) => zoomToward(current, factor, rect.width / 2, rect.height / 2));
+  }
+
+  // Frame every node within the viewport — the "go back to my content" action for a canvas where
+  // nodes can be spread far across the plane. Falls back to the identity viewport when there is
+  // nothing measured to fit.
+  function fitView() {
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0 || nodes.length === 0) {
+      setViewport(IDENTITY_VIEWPORT);
+      return;
+    }
+
+    const fallbackCanvas = { width: rect.width > 0 ? rect.width : 1024, height: rect.height > 0 ? rect.height : 768 };
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const node of nodes) {
+      const offset = centerOffset(node, node.id === selectedNodeId, fallbackCanvas);
+      const { x, y } = positionToCanvasPoint(node.position, offset);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+
+    // Padding (in logical %) leaves breathing room around the content and absorbs node card size.
+    const padding = 16;
+    const spanX = Math.max(maxX - minX, 1) + padding * 2;
+    const spanY = Math.max(maxY - minY, 1) + padding * 2;
+    const zoom = clamp(Math.min(100 / spanX, 100 / spanY), MIN_ZOOM, MAX_ZOOM);
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    setViewport({
+      zoom,
+      panX: rect.width / 2 - (centerX / 100) * rect.width * zoom,
+      panY: rect.height / 2 - (centerY / 100) * rect.height * zoom,
+    });
+  }
+
+  function handleCanvasPointerDown(event: PointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    // Only empty canvas starts a pan — let nodes, ghosts, and overlay controls keep their own
+    // pointer behaviour (the pointerdown bubbles here from them too).
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-node-id], [data-ghost-id], button, .command-bar, .node-context-menu, .connection-hint')) {
+      return;
+    }
+
+    panStateRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originPanX: viewport.panX,
+      originPanY: viewport.panY,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setIsPanning(true);
+  }
+
+  function handleCanvasPointerMove(event: PointerEvent<HTMLElement>) {
+    const pan = panStateRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+
+    setViewport((current) => ({
+      ...current,
+      panX: pan.originPanX + (event.clientX - pan.startX),
+      panY: pan.originPanY + (event.clientY - pan.startY),
+    }));
+  }
+
+  function handleCanvasPointerEnd(event: PointerEvent<HTMLElement>) {
+    const pan = panStateRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    panStateRef.current = null;
+    setIsPanning(false);
+  }
+
+  return {
+    viewport,
+    isPanning,
+    panStateRef,
+    handleZoomButton,
+    fitView,
+    handleCanvasPointerDown,
+    handleCanvasPointerMove,
+    handleCanvasPointerEnd,
+  };
+}
