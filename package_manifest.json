@@ -32,6 +32,8 @@
     "apps/web/src/components/canvas/MindMapCanvas.viewport.test.ts",
     "apps/web/src/components/canvas/MindMapNode.tsx",
     "apps/web/src/components/panel/ThinkingPanel.tsx",
+    "apps/web/src/components/shell/NavDrawer.tsx",
+    "apps/web/src/components/shell/SlimNav.test.tsx",
     "apps/web/src/components/shell/SlimNav.tsx",
     "apps/web/src/components/shell/TopBar.tsx",
     "apps/web/src/components/shell/TopBar.test.tsx",
