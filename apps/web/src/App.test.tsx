@@ -502,6 +502,74 @@ describe('App behavior', () => {
     expect(within(candidates).queryAllByRole('listitem').length).toBeLessThanOrEqual(6);
   });
 
+  test('left rail + button adds a new node to the canvas', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: '新規ノードを追加' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: '新規ノード' })).toBeInTheDocument();
+    const addedNode = screen
+      .getAllByRole('button', { name: /新規ノード/ })
+      .find((button) => button.getAttribute('aria-pressed') === 'true');
+    expect(addedNode).toBeInTheDocument();
+  });
+
+  test('left rail search drawer filters nodes by label and focuses the picked one', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: 'ノードを検索' }));
+    const drawer = screen.getByLabelText('ノードを検索ドロワー');
+    expect(within(drawer).getByLabelText('検索結果')).toBeInTheDocument();
+
+    await user.type(within(drawer).getByLabelText('ノード検索キーワード'), '営業');
+    const results = within(within(drawer).getByLabelText('検索結果')).getAllByRole('button');
+    expect(results.some((button) => /営業支援/.test(button.textContent ?? ''))).toBe(true);
+    expect(results.some((button) => /社内FAQ AI/.test(button.textContent ?? ''))).toBe(false);
+
+    await user.click(within(drawer).getByRole('button', { name: /営業支援/ }));
+
+    // Picking a result selects the node and closes the drawer.
+    expect(screen.queryByLabelText('ノードを検索ドロワー')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
+  });
+
+  test('left rail memo drawer adds a memo to the selected node', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: /営業支援/ }));
+    await user.click(screen.getByRole('button', { name: '選択ノードのメモ' }));
+    const drawer = screen.getByLabelText('メモドロワー');
+    expect(within(drawer).getByText('対象ノード: 営業支援')).toBeInTheDocument();
+
+    await user.type(within(drawer).getByLabelText('メモを追加'), 'ヒアリング前にKPIを確認');
+    await user.click(within(drawer).getByRole('button', { name: 'メモを追加' }));
+
+    expect(within(drawer).getByText('ヒアリング前にKPIを確認')).toBeInTheDocument();
+  });
+
+  test('left rail settings drawer shows an explicit placeholder, not a dead button', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: '設定' }));
+    const drawer = screen.getByLabelText('設定ドロワー');
+
+    expect(within(drawer).getByText('設定画面は今後対応予定です。')).toBeInTheDocument();
+
+    // Clicking 設定 again (now active) closes the drawer.
+    await user.click(screen.getByRole('button', { name: '設定' }));
+    expect(screen.queryByLabelText('設定ドロワー')).not.toBeInTheDocument();
+  });
+
+  test('left rail map button closes an open drawer', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: 'ノードを検索' }));
+    expect(screen.getByLabelText('ノードを検索ドロワー')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'キャンバス表示' }));
+    expect(screen.queryByLabelText('ノードを検索ドロワー')).not.toBeInTheDocument();
+  });
+
   test('closes the local validation plan when selecting another node', async () => {
     const user = await renderStartedApp();
 
