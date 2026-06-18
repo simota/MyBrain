@@ -101,185 +101,12 @@ export function ThinkingPanel({
       <h1>{selectedNode.label}</h1>
       <span className="status-pill">{selectedNode.state === 'confirmed' ? '採用済み・仮説' : '仮説・未検証'}</span>
 
-      <section className="panel-section node-ops" aria-label="ノード操作">
-        <h2>ノード操作</h2>
-        <form className="node-op-form" onSubmit={handleEditNode}>
-          <label htmlFor="edit-node-label">表示名</label>
-          <input id="edit-node-label" value={editNodeLabel} onChange={(event) => setEditNodeLabel(event.target.value)} />
-          <button type="submit" disabled={editNodeLabel.trim().length === 0}>
-            名前を更新
-          </button>
-        </form>
-        <form className="node-op-form" onSubmit={handleAddNode}>
-          <label htmlFor="new-node-label">新しい子ノード</label>
-          <input id="new-node-label" value={newNodeLabel} onChange={(event) => setNewNodeLabel(event.target.value)} />
-          <button type="submit" disabled={newNodeLabel.trim().length === 0}>
-            追加
-          </button>
-        </form>
-        <button className="delete-node-action" type="button" onClick={onDeleteNode} disabled={selectedNode.id === 'root'}>
-          削除
-        </button>
-      </section>
-
       <section className="panel-section">
         <h2>仮説</h2>
         <p>
           {hypothesis.who}では、{hypothesis.problem}。{hypothesis.solution}ことで、
           質問対応工数と新人教育コストを削減できるのではないか。最初の検証として、{hypothesis.validation}。
         </p>
-      </section>
-
-      <section className="panel-section">
-        <h2>評価・確信度</h2>
-        <div className="evaluation-list">
-          {evaluationItems.map((item) => (
-            <div className="evaluation-item" key={item.label}>
-              <strong>{item.label}</strong>
-              <span>{item.value}</span>
-              <p>{item.reason}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="panel-section">
-        <h2>2軸評価マップ</h2>
-        <div className="axis-map" aria-label="市場性 × 検証容易性">
-          <span className="axis-label axis-market">市場性</span>
-          <span className="axis-label axis-validation">検証容易性</span>
-          <span className="axis-dot selected">{selectedNode.label}</span>
-          <span className="axis-dot secondary">検証候補</span>
-        </div>
-      </section>
-
-      <section className="panel-section">
-        <h2>整理AI</h2>
-        <button className="panel-toggle" type="button" aria-expanded={isOrganizingOpen} onClick={() => setIsOrganizingOpen((current) => !current)}>
-          整理案を見る
-        </button>
-        {isOrganizingOpen ? (
-          <ul className="local-suggestion-list">
-            {organizingSuggestions.map((suggestion) => (
-              <li key={suggestion}>{suggestion}</li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      <section className="panel-section">
-        <h2>サブマップ</h2>
-        <button className="panel-toggle" type="button" aria-expanded={isSubmapOpen} onClick={() => setIsSubmapOpen((current) => !current)}>
-          サブマップを開く
-        </button>
-        {isSubmapOpen ? (
-          <div className="submap-preview">
-            <h3>{selectedNode.label} 詳細サブマップ</h3>
-            <ul>
-              {(childNodes.length > 0 ? childNodes : [selectedNode]).map((node) => (
-                <li key={node.id}>{node.label}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="panel-section">
-        <h2>検証ログ</h2>
-        <form className="node-op-form" onSubmit={handleValidationLogSubmit}>
-          <label htmlFor="validation-log-text">学びメモ</label>
-          <input id="validation-log-text" value={validationLogText} onChange={(event) => setValidationLogText(event.target.value)} />
-          <button type="submit" disabled={validationLogText.trim().length === 0}>
-            学びを追加
-          </button>
-        </form>
-        <p className="panel-note">ローカルの仮説メモです。参加者記録や引用ではありません。</p>
-        {validationLogs.length > 0 ? (
-          <ul className="local-suggestion-list">
-            {validationLogs.map((log) => (
-              <li key={log}>{log}</li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      <section className="panel-section">
-        <h2>チームコメント</h2>
-        <form className="node-op-form" onSubmit={handleCommentSubmit}>
-          <label htmlFor="node-comment-text">ノードコメント</label>
-          <input id="node-comment-text" value={commentText} onChange={(event) => setCommentText(event.target.value)} />
-          <button type="submit" disabled={commentText.trim().length === 0}>
-            コメントを追加
-          </button>
-        </form>
-        <p className="panel-note">ローカルのチームコメントモックです。同期、権限、実ユーザー情報は含みません。</p>
-        {selectedNodeComments.length > 0 ? (
-          <ul className="comment-list">
-            {selectedNodeComments.map((comment) => (
-              <li key={comment.id}>
-                <strong>{comment.commenterLabel}</strong>
-                <span>{comment.createdAtLabel}</span>
-                <p>{comment.body}</p>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      <section className="panel-section">
-        <h2>保存復元契約</h2>
-        <div className="integration-contract" aria-label="ブラウザ内保存復元">
-          <strong>ブラウザ内に自動保存中</strong>
-          <span>対象: {selectedNode.label} を含む現在のマップ</span>
-          <span>状態: リロード後にこの端末で復元されます</span>
-        </div>
-        <p className="panel-note">保存先はこのブラウザのローカルストレージです。同期、アカウント連携、外部保存は行いません。</p>
-      </section>
-
-      <section className="panel-section">
-        <h2>Notion連携</h2>
-        <div className="integration-contract" aria-label="Notion連携ローカル契約">
-          <strong>Markdown外部保存はPost-MVPまで未接続</strong>
-          <span>対象: {selectedNode.label} の仮説ドラフト</span>
-          <span>認証: 未設定 / API送信なし</span>
-          <button type="button" disabled>
-            Notionへ保存
-          </button>
-        </div>
-        <p className="panel-note">これはローカルの連携契約表示です。Notion認証情報、ワークスペースID、外部保存は扱いません。</p>
-      </section>
-
-      <section className="panel-section">
-        <h2>Markdown出力</h2>
-        <button className="panel-toggle" type="button" aria-expanded={isMarkdownOpen} onClick={() => setIsMarkdownOpen((current) => !current)}>
-          Markdownを生成
-        </button>
-        {isMarkdownOpen ? (
-          <div className="markdown-draft" aria-label="Markdown出力プレビュー">
-            <pre>{markdownDraft}</pre>
-            <button type="button" onClick={handleCopyMarkdown}>
-              Markdownをコピー
-            </button>
-            <p className="panel-note">
-              {markdownCopyStatus === 'copied'
-                ? 'Markdownをクリップボードにコピーしました。'
-                : markdownCopyStatus === 'failed'
-                  ? 'クリップボードへコピーできませんでした。プレビュー本文を選択してコピーしてください。'
-                  : '外部保存、実参加者証跡、Notion連携は含みません。'}
-            </p>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="panel-section">
-        <h2>次に考えること</h2>
-        <div className="panel-chips">
-          {['顧客の切実度', '代替手段', '支払い意欲', '導入障壁'].map((chip) => (
-            <button className="chip" key={chip}>
-              {chip}
-            </button>
-          ))}
-        </div>
       </section>
 
       <section className="panel-section">
@@ -327,10 +154,187 @@ export function ThinkingPanel({
         ) : null}
       </section>
 
-      <section className="panel-section">
-        <h2>表示中のゴースト</h2>
-        <p className="panel-note">{visibleGhosts.length}件。採用するまで正式ノードには入りません。</p>
+      <section className="panel-section node-ops" aria-label="ノード操作">
+        <h2>ノード操作</h2>
+        <form className="node-op-form" onSubmit={handleEditNode}>
+          <label htmlFor="edit-node-label">表示名</label>
+          <input id="edit-node-label" value={editNodeLabel} onChange={(event) => setEditNodeLabel(event.target.value)} />
+          <button type="submit" disabled={editNodeLabel.trim().length === 0}>
+            名前を更新
+          </button>
+        </form>
+        <form className="node-op-form" onSubmit={handleAddNode}>
+          <label htmlFor="new-node-label">新しい子ノード</label>
+          <input id="new-node-label" value={newNodeLabel} onChange={(event) => setNewNodeLabel(event.target.value)} />
+          <button type="submit" disabled={newNodeLabel.trim().length === 0}>
+            追加
+          </button>
+        </form>
+        <button className="delete-node-action" type="button" onClick={onDeleteNode} disabled={selectedNode.id === 'root'}>
+          削除
+        </button>
       </section>
+
+      <details className="panel-secondary">
+        <summary>詳細ツール（評価・整理・ログ・出力）</summary>
+
+        <section className="panel-section">
+          <h2>評価・確信度</h2>
+          <div className="evaluation-list">
+            {evaluationItems.map((item) => (
+              <div className="evaluation-item" key={item.label}>
+                <strong>{item.label}</strong>
+                <span>{item.value}</span>
+                <p>{item.reason}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel-section">
+          <h2>2軸評価マップ</h2>
+          <div className="axis-map" aria-label="市場性 × 検証容易性">
+            <span className="axis-label axis-market">市場性</span>
+            <span className="axis-label axis-validation">検証容易性</span>
+            <span className="axis-dot selected">{selectedNode.label}</span>
+            <span className="axis-dot secondary">検証候補</span>
+          </div>
+        </section>
+
+        <section className="panel-section">
+          <h2>整理AI</h2>
+          <button className="panel-toggle" type="button" aria-expanded={isOrganizingOpen} onClick={() => setIsOrganizingOpen((current) => !current)}>
+            整理案を見る
+          </button>
+          {isOrganizingOpen ? (
+            <ul className="local-suggestion-list">
+              {organizingSuggestions.map((suggestion) => (
+                <li key={suggestion}>{suggestion}</li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
+        <section className="panel-section">
+          <h2>サブマップ</h2>
+          <button className="panel-toggle" type="button" aria-expanded={isSubmapOpen} onClick={() => setIsSubmapOpen((current) => !current)}>
+            サブマップを開く
+          </button>
+          {isSubmapOpen ? (
+            <div className="submap-preview">
+              <h3>{selectedNode.label} 詳細サブマップ</h3>
+              <ul>
+                {(childNodes.length > 0 ? childNodes : [selectedNode]).map((node) => (
+                  <li key={node.id}>{node.label}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="panel-section">
+          <h2>検証ログ</h2>
+          <form className="node-op-form" onSubmit={handleValidationLogSubmit}>
+            <label htmlFor="validation-log-text">学びメモ</label>
+            <input id="validation-log-text" value={validationLogText} onChange={(event) => setValidationLogText(event.target.value)} />
+            <button type="submit" disabled={validationLogText.trim().length === 0}>
+              学びを追加
+            </button>
+          </form>
+          <p className="panel-note">ローカルの仮説メモです。参加者記録や引用ではありません。</p>
+          {validationLogs.length > 0 ? (
+            <ul className="local-suggestion-list">
+              {validationLogs.map((log) => (
+                <li key={log}>{log}</li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
+        <section className="panel-section">
+          <h2>チームコメント</h2>
+          <form className="node-op-form" onSubmit={handleCommentSubmit}>
+            <label htmlFor="node-comment-text">ノードコメント</label>
+            <input id="node-comment-text" value={commentText} onChange={(event) => setCommentText(event.target.value)} />
+            <button type="submit" disabled={commentText.trim().length === 0}>
+              コメントを追加
+            </button>
+          </form>
+          <p className="panel-note">ローカルのチームコメントモックです。同期、権限、実ユーザー情報は含みません。</p>
+          {selectedNodeComments.length > 0 ? (
+            <ul className="comment-list">
+              {selectedNodeComments.map((comment) => (
+                <li key={comment.id}>
+                  <strong>{comment.commenterLabel}</strong>
+                  <span>{comment.createdAtLabel}</span>
+                  <p>{comment.body}</p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
+        <section className="panel-section">
+          <h2>次に考えること</h2>
+          <div className="panel-chips">
+            {['顧客の切実度', '代替手段', '支払い意欲', '導入障壁'].map((chip) => (
+              <button className="chip" key={chip}>
+                {chip}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel-section">
+          <h2>保存復元契約</h2>
+          <div className="integration-contract" aria-label="ブラウザ内保存復元">
+            <strong>ブラウザ内に自動保存中</strong>
+            <span>対象: {selectedNode.label} を含む現在のマップ</span>
+            <span>状態: リロード後にこの端末で復元されます</span>
+          </div>
+          <p className="panel-note">保存先はこのブラウザのローカルストレージです。同期、アカウント連携、外部保存は行いません。</p>
+        </section>
+
+        <section className="panel-section">
+          <h2>Notion連携</h2>
+          <div className="integration-contract" aria-label="Notion連携ローカル契約">
+            <strong>Markdown外部保存はPost-MVPまで未接続</strong>
+            <span>対象: {selectedNode.label} の仮説ドラフト</span>
+            <span>認証: 未設定 / API送信なし</span>
+            <button type="button" disabled>
+              Notionへ保存
+            </button>
+          </div>
+          <p className="panel-note">これはローカルの連携契約表示です。Notion認証情報、ワークスペースID、外部保存は扱いません。</p>
+        </section>
+
+        <section className="panel-section">
+          <h2>Markdown出力</h2>
+          <button className="panel-toggle" type="button" aria-expanded={isMarkdownOpen} onClick={() => setIsMarkdownOpen((current) => !current)}>
+            Markdownを生成
+          </button>
+          {isMarkdownOpen ? (
+            <div className="markdown-draft" aria-label="Markdown出力プレビュー">
+              <pre>{markdownDraft}</pre>
+              <button type="button" onClick={handleCopyMarkdown}>
+                Markdownをコピー
+              </button>
+              <p className="panel-note">
+                {markdownCopyStatus === 'copied'
+                  ? 'Markdownをクリップボードにコピーしました。'
+                  : markdownCopyStatus === 'failed'
+                    ? 'クリップボードへコピーできませんでした。プレビュー本文を選択してコピーしてください。'
+                    : '外部保存、実参加者証跡、Notion連携は含みません。'}
+              </p>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="panel-section">
+          <h2>表示中のゴースト</h2>
+          <p className="panel-note">{visibleGhosts.length}件。採用するまで正式ノードには入りません。</p>
+        </section>
+      </details>
     </aside>
   );
 }
