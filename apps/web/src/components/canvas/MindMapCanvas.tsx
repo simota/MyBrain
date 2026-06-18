@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import tokens from '../../../design_tokens.json';
 import type { PromptActionId } from '../../data/constants';
 import type { GhostSuggestion, IdeaNode, MindMapConnection } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
@@ -64,9 +65,17 @@ function snap(value: number) {
   return Math.round(value);
 }
 
+// A node's `position` places its top-left corner; link/drag math needs the card center, so the
+// anchor offset is half the node size expressed as a fraction of the canvas. These reference
+// dimensions are the design canvas the layout is tuned for. Deriving the offsets from the node
+// tokens (instead of hardcoding) keeps the link anchors centered whenever the cards are resized.
+const CANVAS_REFERENCE = { width: 1035, height: 654 };
+const NODE_X_OFFSET = (tokens.node.normal.width / 2 / CANVAS_REFERENCE.width) * 100;
+const NODE_Y_OFFSET = (tokens.node.normal.height / 2 / CANVAS_REFERENCE.height) * 100;
+
 function positionToPoint(position: IdeaNode['position'] | GhostSuggestion['position'], isCentered = false): LinkPoint {
-  const xOffset = isCentered ? 0 : 8.5;
-  const yOffset = 5.5;
+  const xOffset = isCentered ? 0 : NODE_X_OFFSET;
+  const yOffset = NODE_Y_OFFSET;
 
   const x =
     typeof position.left === 'string'
@@ -86,17 +95,19 @@ function positionToPoint(position: IdeaNode['position'] | GhostSuggestion['posit
 }
 
 function positionToCanvasPoint(position: IdeaNode['position']) {
+  // right/bottom anchors measure to the far edge, so subtract the full node size (2× the
+  // half-size center offset) to recover the top-left corner the drag math operates on.
   const x =
     typeof position.left === 'string'
       ? Number.parseFloat(position.left)
       : typeof position.right === 'string'
-        ? 100 - Number.parseFloat(position.right) - 17
+        ? 100 - Number.parseFloat(position.right) - NODE_X_OFFSET * 2
         : 50;
   const y =
     typeof position.top === 'string'
       ? Number.parseFloat(position.top)
       : typeof position.bottom === 'string'
-        ? 100 - Number.parseFloat(position.bottom) - 11
+        ? 100 - Number.parseFloat(position.bottom) - NODE_Y_OFFSET * 2
         : 50;
 
   return { x, y };
