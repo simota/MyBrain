@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_VISIBLE_GHOSTS, promptActions, type PromptActionId } from '../data/constants';
+import { MAX_VISIBLE_GHOSTS, modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
 import { initialGhosts, initialNodes } from '../data/seed';
 import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
-import type { GhostSuggestion, IdeaNode, MindMapConnection, NodeComment, NodePosition } from '../domain/types';
+import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment, NodePosition } from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
 
 export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
@@ -14,6 +14,7 @@ interface IdeaMapDraft {
   version: 1;
   hasStarted: boolean;
   theme: string;
+  mode: Mode;
   nodes: IdeaNode[];
   connections: MindMapConnection[];
   ghosts: GhostSuggestion[];
@@ -41,6 +42,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPromptActionId(value: unknown): value is PromptActionId {
   return typeof value === 'string' && promptActions.some((action) => action.id === value);
+}
+
+function isMode(value: unknown): value is Mode {
+  return typeof value === 'string' && (modes as string[]).includes(value);
 }
 
 function getLocalStorage() {
@@ -72,6 +77,8 @@ function readLocalDraft(): IdeaMapDraft | null {
       version: 1,
       hasStarted: parsed.hasStarted === true,
       theme: parsed.theme,
+      // Older drafts predate the mode field; fall back to the default thinking mode.
+      mode: isMode(parsed.mode) ? parsed.mode : '深掘り',
       nodes: parsed.nodes as IdeaNode[],
       connections: Array.isArray(parsed.connections) ? (parsed.connections as MindMapConnection[]) : [],
       ghosts: parsed.ghosts as GhostSuggestion[],
@@ -180,6 +187,9 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   const restoredDraft = useMemo(() => readLocalDraft(), []);
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
   const [theme, setTheme] = useState(restoredDraft?.theme ?? 'AI BtoB SaaS');
+  // Default to '深掘り' — it preserves the previously hardcoded active TopBar tab and keeps the
+  // selected-node-centric Thinking Panel as the initial thinking surface.
+  const [mode, setModeState] = useState<Mode>(restoredDraft?.mode ?? '深掘り');
   const [nodes, setNodes] = useState<IdeaNode[]>(restoredDraft?.nodes ?? initialNodes);
   const [connections, setConnections] = useState<MindMapConnection[]>(restoredDraft?.connections ?? []);
   const connectionsRef = useRef(restoredDraft?.connections ?? []);
@@ -215,6 +225,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
       version: 1,
       hasStarted,
       theme,
+      mode,
       nodes,
       connections,
       ghosts,
@@ -228,7 +239,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     } catch (_error: unknown) {
       // Local autosave is best-effort; UI state must remain usable if storage is unavailable.
     }
-  }, [connections, ghosts, hasStarted, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme]);
+  }, [connections, ghosts, hasStarted, mode, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme]);
 
   function invalidatePendingAiRequest() {
     latestAiRequestId.current += 1;
@@ -249,6 +260,19 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
 
     invalidatePendingAiRequest();
     setSelectedPromptActionId(actionId);
+  }
+
+  function setMode(nextMode: Mode) {
+    if (nextMode === mode) return;
+
+    setModeState(nextMode);
+    // Pre-select the mode's default perspective so the next AI request matches the mode intent.
+    // This is a soft default, not a lock: the user can override it via the command bar chips.
+    const defaultActionId = modeToDefaultAction[nextMode];
+    if (defaultActionId !== selectedPromptActionId) {
+      invalidatePendingAiRequest();
+      setSelectedPromptActionId(defaultActionId);
+    }
   }
 
   function selectNextNode() {
@@ -531,6 +555,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     connections,
     ghosts,
     theme,
+    mode,
     hasStarted,
     selectedNode,
     selectedNodeId,
@@ -544,6 +569,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     selectedPromptActionId,
     setSelectedNodeId: selectNode,
     selectNextNode,
+    setMode,
     setSelectedPromptActionId: selectPromptAction,
     startTheme,
     addChildNode,
