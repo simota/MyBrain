@@ -32,6 +32,7 @@ function renderNode(overrides: Partial<IdeaNode> = {}) {
   render(
     <MindMapNode
       node={node}
+      depth={1}
       isRelated
       isSelected
       isConnectionSource={false}

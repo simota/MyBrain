@@ -8,9 +8,11 @@ import {
   type PointerEvent,
 } from 'react';
 import type { IdeaNode } from '../../domain/types';
+import { depthNodeVars } from '../../theme/depthStyle';
 
 interface MindMapNodeProps {
   node: IdeaNode;
+  depth: number;
   isRelated: boolean;
   isSelected: boolean;
   onSelect: (nodeId: string) => void;
@@ -43,6 +45,7 @@ const nudgeByKey: Record<string, { x: number; y: number }> = {
 
 export function MindMapNode({
   node,
+  depth,
   isRelated,
   isSelected,
   onSelect,
@@ -78,10 +81,11 @@ export function MindMapNode({
   }, [editingField]);
 
   const variant = node.type === 'root' ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
+  // Colour is driven by tree depth (not the semantic `tone`): each level gets a distinct accent,
+  // applied via the inline --node-* custom properties below.
   const classes = [
     'map-node',
     variant,
-    node.tone ?? 'default',
     isRelated ? 'related' : 'dimmed',
     isConnectionSource ? 'connection-source' : '',
     isConnectionTarget ? 'connection-target' : '',
@@ -185,9 +189,10 @@ export function MindMapNode({
   return (
     <button
       className={classes}
-      style={node.position}
+      style={{ ...node.position, ...depthNodeVars(depth) }}
       type="button"
       data-node-id={node.id}
+      data-depth={depth}
       onClick={() => (isEditing ? undefined : onSelect(node.id))}
       onDoubleClick={() => beginEditLabel()}
       onContextMenu={(event) => onContextMenu(node, event)}

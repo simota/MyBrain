@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import tokens from '../../../design_tokens.json';
 import type { PromptActionId } from '../../data/constants';
+import { computeNodeDepths } from '../../domain/depth';
 import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
+import { depthLinkStroke } from '../../theme/depthStyle';
 import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
 import { MindMapNode } from './MindMapNode';
@@ -241,6 +243,9 @@ export function MindMapCanvas({
   } | null>(null);
 
   const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
+  // Tree depth per node, driving the per-level node colour and the hierarchy link colour.
+  const nodeDepths = useMemo(() => computeNodeDepths(nodes), [nodes]);
+  const depthOf = (nodeId: string) => nodeDepths.get(nodeId) ?? 0;
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -287,7 +292,7 @@ export function MindMapCanvas({
   const linkBetween = (
     fromKey: string,
     toKey: string,
-    meta: { id: string; isActive: boolean; isGhost: boolean; isCustom: boolean },
+    meta: { id: string; isActive: boolean; isGhost: boolean; isCustom: boolean; accent?: string },
   ) => {
     const from = centers.get(fromKey);
     const to = centers.get(toKey);
@@ -301,7 +306,13 @@ export function MindMapCanvas({
     if (!parent) return [];
 
     const isActive = node.id === selectedNode.id || parent.id === selectedNode.id;
-    return linkBetween(parent.id, node.id, { id: `${parent.id}-${node.id}`, isActive, isGhost: false, isCustom: false });
+    return linkBetween(parent.id, node.id, {
+      id: `${parent.id}-${node.id}`,
+      isActive,
+      isGhost: false,
+      isCustom: false,
+      accent: depthLinkStroke(depthOf(node.id)),
+    });
   });
   const ghostLinks = visibleGhosts.flatMap((ghost) => {
     const parent = nodeLookup.get(ghost.parentId);
@@ -636,6 +647,7 @@ export function MindMapCanvas({
             d={link.d}
             key={link.id}
             pathLength={1}
+            style={link.accent ? { stroke: link.accent } : undefined}
           />
         ))}
       </svg>
@@ -647,6 +659,7 @@ export function MindMapCanvas({
           <MindMapNode
             key={node.id}
             node={node}
+            depth={depthOf(node.id)}
             isRelated={node.id === selectedNode.id || node.parentId === selectedNode.id || selectedNode.parentId === node.id}
             isSelected={node.id === selectedNode.id}
             onSelect={handleNodeSelect}
