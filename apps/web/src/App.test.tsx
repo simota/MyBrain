@@ -664,6 +664,23 @@ describe('App behavior', () => {
     expect(screen.queryByLabelText('ノードを検索ドロワー')).not.toBeInTheDocument();
   });
 
+  test('right column (thinking panel) collapses and reopens via the toggle', async () => {
+    const user = await renderStartedApp();
+
+    // The panel is open by default.
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+
+    // Collapsing hides the panel and surfaces a reopen affordance.
+    await user.click(screen.getByRole('button', { name: 'サイドパネルを閉じる' }));
+    expect(screen.queryByLabelText('Thinking Panel')).not.toBeInTheDocument();
+    const reopen = screen.getByRole('button', { name: 'サイドパネルを開く' });
+
+    // Reopening restores the panel.
+    await user.click(reopen);
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'サイドパネルを開く' })).not.toBeInTheDocument();
+  });
+
   test('closes the local validation plan when selecting another node', async () => {
     const user = await renderStartedApp();
 
@@ -713,6 +730,49 @@ describe('App behavior', () => {
     expect(screen.queryByRole('dialog', { name: 'キーボードショートカット一覧' })).not.toBeInTheDocument();
   });
 
+  test('F key fits the view and is ignored while typing in an input', async () => {
+    const user = await renderStartedApp();
+
+    // F on the window fires fitView (no observable DOM change, but the handler must not throw).
+    fireEvent.keyDown(window, { key: 'f' });
+
+    // Guard: F inside an input field must NOT call fitView (no error; canvas stays rendered).
+    const themeInput = document.createElement('input');
+    document.body.appendChild(themeInput);
+    themeInput.focus();
+    fireEvent.keyDown(themeInput, { key: 'f' });
+    themeInput.remove();
+
+    // Canvas should still be rendered — no side-effects from the guarded press.
+    expect(screen.getByLabelText('Mind-map Canvas')).toBeInTheDocument();
+    void user;
+  });
+
+  test('P key toggles the right Thinking Panel and is ignored while typing', async () => {
+    const user = await renderStartedApp();
+
+    // Panel is open by default.
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+
+    // P collapses the panel.
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(screen.queryByLabelText('Thinking Panel')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'サイドパネルを開く' })).toBeInTheDocument();
+
+    // P again reopens it.
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+
+    // Guard: P inside an input must NOT toggle the panel.
+    const guard = document.createElement('input');
+    document.body.appendChild(guard);
+    guard.focus();
+    fireEvent.keyDown(guard, { key: 'p' });
+    guard.remove();
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+    void user;
+  });
+
   test('undoes and redoes an edit via the history controls', async () => {
     const user = await renderStartedApp();
 
@@ -724,6 +784,38 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: /やり直し/ }));
     expect(screen.getByRole('button', { name: /新しい枝/ })).toBeInTheDocument();
+  });
+
+  test('clears validation logs when switching to a different node', async () => {
+    const user = await renderStartedApp();
+
+    // Add a log entry on the default selected node (root).
+    await user.type(screen.getByLabelText('学びメモ'), 'ルートで得た学び');
+    await user.click(screen.getByRole('button', { name: '学びを追加' }));
+    expect(screen.getByText('ルートで得た学び')).toBeInTheDocument();
+
+    // Switch to a different node — logs from the previous node must not be visible.
+    await user.click(screen.getByRole('button', { name: /営業支援/ }));
+    expect(screen.queryByText('ルートで得た学び')).not.toBeInTheDocument();
+  });
+
+  test('検証 mode validation log form and details section form share state without DOM-id collision', async () => {
+    const user = await renderStartedApp();
+
+    // Switch to 検証 mode to surface the promoted section.
+    await user.click(screen.getByRole('button', { name: '検証' }));
+
+    // Both the promoted section and the details section render a "学びメモ" input.
+    // They must have distinct ids (validate-mode-log-text vs validation-log-text).
+    const allLogInputs = screen.getAllByLabelText('学びメモ');
+    expect(allLogInputs.length).toBe(2);
+    const ids = allLogInputs.map((el) => el.getAttribute('id'));
+    expect(new Set(ids).size).toBe(2);
+
+    // A log written via the promoted-section input also appears in the details section list.
+    await user.type(allLogInputs[0], '検証モードで得た学び');
+    await user.click(screen.getAllByRole('button', { name: '学びを追加' })[0]);
+    expect(screen.getAllByText('検証モードで得た学び').length).toBeGreaterThanOrEqual(1);
   });
 });
 

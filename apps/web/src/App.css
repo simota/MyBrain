@@ -147,6 +147,13 @@ button {
   grid-template-rows: 100vh;
 }
 
+/* Right column collapsed: drop the 360px panel track so the canvas takes the freed width. The
+   reopen button floats (position:absolute) so it stays out of the grid flow and the column count
+   matches the in-flow children (slim-nav | canvas). */
+.workspace[data-panel-collapsed="true"] {
+  grid-template-columns: 78px 1fr;
+}
+
 .fullscreen-exit {
   position: absolute;
   z-index: 7;
@@ -642,12 +649,15 @@ button {
 .connect-handle:focus-visible,
 .add-child-handle:focus-visible,
 .canvas-history-controls button:focus-visible,
+.canvas-zoom-controls button:focus-visible,
 .shortcut-help-close:focus-visible,
 .connection-cancel:focus-visible,
 .ghost-toggle:focus-visible,
 .fullscreen-exit:focus-visible,
 .chip:focus-visible,
 .ghost-actions button:focus-visible,
+.ghost-edit input:focus-visible,
+.ghost-edit-actions button:focus-visible,
 .node-context-menu button:focus-visible,
 .next-action:focus-visible,
 .command-input button:focus-visible,
@@ -659,6 +669,8 @@ button {
 .node-op-form button:focus-visible,
 .delete-node-action:focus-visible,
 .panel-toggle:focus-visible,
+.panel-collapse:focus-visible,
+.panel-reopen:focus-visible,
 .mode-tab:focus-visible,
 .nav-item:focus-visible,
 .nav-drawer-close:focus-visible,
@@ -666,8 +678,11 @@ button {
 .nav-drawer-result:focus-visible,
 .nav-drawer-memo-form textarea:focus-visible,
 .secondary-action:focus-visible,
-.primary-action:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, 0.28);
+.primary-action:focus-visible,
+.canvas-card-open:focus-visible,
+.canvas-card-rename-input:focus-visible,
+.markdown-draft button:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
   outline-offset: 3px;
 }
 
@@ -714,7 +729,7 @@ button {
 }
 
 .node-description-input:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, 0.28);
+  outline: 3px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
@@ -751,7 +766,7 @@ button {
 }
 
 .node-label-input:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, 0.28);
+  outline: 3px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
@@ -1554,9 +1569,60 @@ button {
   border-left: 1px solid var(--color-border);
 }
 
+/* Title row carries the panel heading and the collapse toggle on its right. */
+.panel-titlebar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .thinking-panel h1 {
   margin: 0 0 var(--space-2);
   font-size: var(--text-3xl);
+}
+
+.panel-collapse {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.panel-collapse:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+/* Floating tab pinned to the canvas's right edge that reopens the collapsed panel. Absolute so it
+   stays out of the grid flow (the collapsed grid is just slim-nav | canvas). */
+.panel-reopen {
+  position: absolute;
+  top: var(--space-6);
+  right: 0;
+  z-index: 8;
+  width: 28px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-right: 0;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  box-shadow: var(--shadow-e2);
+}
+
+.panel-reopen:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-tint);
 }
 
 .status-pill {

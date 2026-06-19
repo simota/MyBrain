@@ -35,6 +35,9 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
   // derived from this — the open drawer wins, otherwise the canvas ('map') is active.
   const [navDrawer, setNavDrawer] = useState<DrawerKind | null>(null);
   const activeNav: NavActiveItem = navDrawer ?? 'map';
+  // Right-column (Thinking Panel) collapse is ephemeral UI state, like fullscreen — collapsing it
+  // hands its grid track to the canvas; a reopen affordance floats at the canvas's right edge.
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
 
   function handleNavSelect(id: NavSelection) {
     switch (id) {
@@ -142,6 +145,12 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
         event.preventDefault();
         await ideaMap.requestGhosts();
       }
+
+      if (event.key.toLowerCase() === 'p' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        // "P" toggles the right Thinking Panel collapsed/expanded. Bare key only; no modifier.
+        event.preventDefault();
+        setPanelCollapsed((current) => !current);
+      }
     }
 
     window.addEventListener('keydown', handleShortcut);
@@ -198,7 +207,10 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
       )}
 
       {ideaMap.hasStarted ? (
-        <main className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}>
+        <main
+          className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}
+          data-panel-collapsed={!isFullscreen && panelCollapsed ? 'true' : undefined}
+        >
         {isFullscreen ? null : <SlimNav activeItem={activeNav} onSelect={handleNavSelect} />}
 
         {isFullscreen || navDrawer === null ? null : (
@@ -234,6 +246,8 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
           onAlternativeGhost={ideaMap.requestAlternative}
           onRequestGhosts={ideaMap.requestGhosts}
           onMoveNode={ideaMap.moveNode}
+          onStartMove={ideaMap.startMove}
+          onCommitMove={ideaMap.commitMove}
           onAddConnection={ideaMap.addConnection}
           onRemoveConnection={ideaMap.removeConnection}
           onAddChildNode={ideaMap.addChildNodeFor}
@@ -246,6 +260,17 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
           {isFullscreen ? (
             <button className="fullscreen-exit" type="button" onClick={toggleFullscreen}>
               ⛶ 通常表示に戻る (Esc)
+            </button>
+          ) : panelCollapsed ? (
+            <button
+              type="button"
+              className="panel-reopen"
+              aria-label="サイドパネルを開く"
+              aria-expanded={false}
+              title="サイドパネルを開く"
+              onClick={() => setPanelCollapsed(false)}
+            >
+              ‹
             </button>
           ) : (
             <ThinkingPanel
@@ -261,6 +286,7 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
               onDeleteNode={ideaMap.deleteSelectedNode}
               onAddNodeComment={ideaMap.addNodeComment}
               onCopyMarkdown={ideaMap.copyMarkdownToClipboard}
+              onCollapse={() => setPanelCollapsed(true)}
             />
           )}
       </main>

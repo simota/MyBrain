@@ -1,6 +1,64 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { GhostSuggestion, HypothesisSnapshot, IdeaNode, Mode, NodeComment } from '../../domain/types';
 
+interface ValidationLogSectionProps {
+  inputId: string;
+  validationLogText: string;
+  validationLogs: string[];
+  onLogTextChange: (value: string) => void;
+  onLogSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}
+
+function ValidationLogSection({
+  inputId,
+  validationLogText,
+  validationLogs,
+  onLogTextChange,
+  onLogSubmit,
+}: ValidationLogSectionProps) {
+  return (
+    <>
+      <form className="node-op-form" onSubmit={onLogSubmit}>
+        <label htmlFor={inputId}>学びメモ</label>
+        <input
+          id={inputId}
+          value={validationLogText}
+          onChange={(event) => onLogTextChange(event.target.value)}
+        />
+        <button type="submit" disabled={validationLogText.trim().length === 0}>
+          学びを追加
+        </button>
+      </form>
+      <p className="panel-note">ローカルの仮説メモです。参加者記録や引用ではありません。</p>
+      {validationLogs.length > 0 ? (
+        <ul className="local-suggestion-list">
+          {validationLogs.map((log) => (
+            <li key={log}>{log}</li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
+interface EvaluationListProps {
+  evaluationItems: Array<{ label: string; value: string; reason: string }>;
+}
+
+function EvaluationList({ evaluationItems }: EvaluationListProps) {
+  return (
+    <div className="evaluation-list">
+      {evaluationItems.map((item) => (
+        <div className="evaluation-item" key={item.label}>
+          <strong>{item.label}</strong>
+          <span>{item.value}</span>
+          <p>{item.reason}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface ThinkingPanelProps {
   hypothesis: HypothesisSnapshot;
   selectedNode: IdeaNode;
@@ -14,6 +72,9 @@ interface ThinkingPanelProps {
   onDeleteNode: () => boolean;
   onAddNodeComment: (body: string) => boolean;
   onCopyMarkdown: () => Promise<boolean>;
+  // Collapse the panel into the canvas (a reopen affordance lives in the workspace). Optional so the
+  // panel still renders standalone without a toggle.
+  onCollapse?: () => void;
 }
 
 export function ThinkingPanel({
@@ -29,6 +90,7 @@ export function ThinkingPanel({
   onDeleteNode,
   onAddNodeComment,
   onCopyMarkdown,
+  onCollapse,
 }: ThinkingPanelProps) {
   const [isValidationPlanOpen, setIsValidationPlanOpen] = useState(false);
   const [isOrganizingOpen, setIsOrganizingOpen] = useState(false);
@@ -78,6 +140,7 @@ export function ThinkingPanel({
     setNewNodeLabel('');
     setEditNodeLabel(selectedNode.label);
     setCommentText('');
+    setValidationLogs([]);
   }, [selectedNode.id]);
 
   function handleAddNode(event: FormEvent<HTMLFormElement>) {
@@ -111,7 +174,21 @@ export function ThinkingPanel({
 
   return (
     <aside className="thinking-panel" data-mode={mode} aria-label="Thinking Panel">
-      <h1>{selectedNode.label}</h1>
+      <div className="panel-titlebar">
+        <h1>{selectedNode.label}</h1>
+        {onCollapse ? (
+          <button
+            type="button"
+            className="panel-collapse"
+            aria-label="サイドパネルを閉じる"
+            aria-expanded={true}
+            title="サイドパネルを閉じる"
+            onClick={onCollapse}
+          >
+            ›
+          </button>
+        ) : null}
+      </div>
       <span className="status-pill">{selectedNode.state === 'confirmed' ? '採用済み・仮説' : '仮説・未検証'}</span>
 
       <div className="mode-banner" role="note" aria-label="現在のモード">
@@ -151,15 +228,7 @@ export function ThinkingPanel({
       {isEvaluateMode ? (
         <section className="panel-section mode-front evaluate-front" aria-label="評価モードの評価指標">
           <h2>評価・確信度</h2>
-          <div className="evaluation-list">
-            {evaluationItems.map((item) => (
-              <div className="evaluation-item" key={item.label}>
-                <strong>{item.label}</strong>
-                <span>{item.value}</span>
-                <p>{item.reason}</p>
-              </div>
-            ))}
-          </div>
+          <EvaluationList evaluationItems={evaluationItems} />
           <div className="axis-map" aria-label="評価モード 市場性 × 検証容易性">
             <span className="axis-label axis-market">市場性</span>
             <span className="axis-label axis-validation">検証容易性</span>
@@ -172,25 +241,13 @@ export function ThinkingPanel({
       {isValidateMode ? (
         <section className="panel-section mode-front validate-front" aria-label="検証モードの検証ログ">
           <h2>検証ログ</h2>
-          <form className="node-op-form" onSubmit={handleValidationLogSubmit}>
-            <label htmlFor="validate-mode-log-text">学びメモ</label>
-            <input
-              id="validate-mode-log-text"
-              value={validationLogText}
-              onChange={(event) => setValidationLogText(event.target.value)}
-            />
-            <button type="submit" disabled={validationLogText.trim().length === 0}>
-              学びを追加
-            </button>
-          </form>
-          <p className="panel-note">ローカルの仮説メモです。参加者記録や引用ではありません。</p>
-          {validationLogs.length > 0 ? (
-            <ul className="local-suggestion-list">
-              {validationLogs.map((log) => (
-                <li key={log}>{log}</li>
-              ))}
-            </ul>
-          ) : null}
+          <ValidationLogSection
+            inputId="validate-mode-log-text"
+            validationLogText={validationLogText}
+            validationLogs={validationLogs}
+            onLogTextChange={setValidationLogText}
+            onLogSubmit={handleValidationLogSubmit}
+          />
         </section>
       ) : null}
 
@@ -265,15 +322,7 @@ export function ThinkingPanel({
 
         <section className="panel-section">
           <h2>評価・確信度</h2>
-          <div className="evaluation-list">
-            {evaluationItems.map((item) => (
-              <div className="evaluation-item" key={item.label}>
-                <strong>{item.label}</strong>
-                <span>{item.value}</span>
-                <p>{item.reason}</p>
-              </div>
-            ))}
-          </div>
+          <EvaluationList evaluationItems={evaluationItems} />
         </section>
 
         <section className="panel-section">
@@ -319,21 +368,13 @@ export function ThinkingPanel({
 
         <section className="panel-section">
           <h2>検証ログ</h2>
-          <form className="node-op-form" onSubmit={handleValidationLogSubmit}>
-            <label htmlFor="validation-log-text">学びメモ</label>
-            <input id="validation-log-text" value={validationLogText} onChange={(event) => setValidationLogText(event.target.value)} />
-            <button type="submit" disabled={validationLogText.trim().length === 0}>
-              学びを追加
-            </button>
-          </form>
-          <p className="panel-note">ローカルの仮説メモです。参加者記録や引用ではありません。</p>
-          {validationLogs.length > 0 ? (
-            <ul className="local-suggestion-list">
-              {validationLogs.map((log) => (
-                <li key={log}>{log}</li>
-              ))}
-            </ul>
-          ) : null}
+          <ValidationLogSection
+            inputId="validation-log-text"
+            validationLogText={validationLogText}
+            validationLogs={validationLogs}
+            onLogTextChange={setValidationLogText}
+            onLogSubmit={handleValidationLogSubmit}
+          />
         </section>
 
         <section className="panel-section">
