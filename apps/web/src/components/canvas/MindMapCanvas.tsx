@@ -112,7 +112,8 @@ export function MindMapCanvas({
   // True only during a layout reflow so the `data-laying-out` CSS transition is live in the DOM
   // before node positions change; cleared after the animation so drag/nudge writes stay instant.
   const [isLayingOut, setIsLayingOut] = useState(false);
-  const layoutTimerRef = useRef<number | null>(null);
+  // Bumped each reflow frame so link endpoints re-measure and track the cards as they glide.
+  const [layoutTick, setLayoutTick] = useState(0);
   // Set true by an auto-layout action so the post-commit effect frames the tidied tree exactly once.
   const fitAfterLayoutRef = useRef(false);
 
@@ -127,6 +128,7 @@ export function MindMapCanvas({
     selectedNodeId: selectedNode.id,
     dragState,
     viewport,
+    measureTick: layoutTick,
   });
 
   const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
@@ -228,16 +230,31 @@ export function MindMapCanvas({
   const handleAutoLayoutRef = useRef(handleAutoLayout);
   handleAutoLayoutRef.current = handleAutoLayout;
 
-  // Perform the reflow on the frame after `data-laying-out` goes live: apply the batch, arm the
-  // one-shot fit, then drop the flag once the transition has run.
+  // Drive the reflow: on the frame after `data-laying-out` goes live, commit the batch (so the CSS
+  // transition animates rather than snaps) and arm the one-shot fit; then re-measure link endpoints
+  // every frame so connectors track the gliding cards, and drop the flag once the transition ends.
   useEffect(() => {
     if (!isLayingOut) return undefined;
-    const raf = requestAnimationFrame(() => {
-      if (onAutoLayout()) fitAfterLayoutRef.current = true;
-      layoutTimerRef.current = window.setTimeout(() => setIsLayingOut(false), 420);
-    });
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run on the flag's rising edge; onAutoLayout is read fresh from this render
+    // Run the measure loop slightly past the 380ms `left`/`top` transition (App.css) so the final
+    // frame re-measures after the cards have settled, locking link endpoints to the final layout.
+    const DURATION = 420;
+    let frame = 0;
+    let startedAt = 0;
+    const step = (now: number) => {
+      if (startedAt === 0) {
+        startedAt = now;
+        if (onAutoLayout()) fitAfterLayoutRef.current = true;
+      }
+      setLayoutTick((tick) => tick + 1);
+      if (now - startedAt < DURATION) {
+        frame = requestAnimationFrame(step);
+      } else {
+        setIsLayingOut(false);
+      }
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on the flag's rising edge; onAutoLayout is read fresh from this render
   }, [isLayingOut]);
 
   // After the auto-layout batch commits new positions, frame the tidied tree once. Guarded by a ref
@@ -250,14 +267,6 @@ export function MindMapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fitView is read fresh each render; we
     // re-run only when the node set changes (i.e. after the layout batch commits).
   }, [nodes]);
-
-  // Drop any pending reflow timer on unmount.
-  useEffect(
-    () => () => {
-      if (layoutTimerRef.current !== null) clearTimeout(layoutTimerRef.current);
-    },
-    [],
-  );
 
   // "L" tidies the map into a tree from anywhere on the canvas, except while typing in a field.
   useEffect(() => {

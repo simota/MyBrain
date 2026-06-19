@@ -19,6 +19,10 @@ interface UseCanvasCentersOptions {
   selectedNodeId: string;
   dragState: unknown;
   viewport: Viewport;
+  // Bumped each animation frame while nodes glide to new positions (e.g. the auto-layout reflow),
+  // where `nodes`/`viewport` are static but the rendered rects keep moving via a CSS transition —
+  // forcing a re-measure per frame so links track the moving cards and settle on the final layout.
+  measureTick: number;
 }
 
 interface UseCanvasCentersResult {
@@ -34,6 +38,7 @@ export function useCanvasCenters({
   selectedNodeId,
   dragState,
   viewport,
+  measureTick,
 }: UseCanvasCentersOptions): UseCanvasCentersResult {
   // Real measured canvas pixel size; null until first layout.
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
@@ -76,9 +81,10 @@ export function useCanvasCenters({
     observer.observe(canvas);
     return () => observer.disconnect();
     // Re-measure whenever the rendered cards can move: node/ghost sets, selection (changes the
-    // focused card size), ghost expansion, live drag (the dragged card re-renders each move), and
-    // pan/zoom (the viewport transform moves every card on screen).
-  }, [canvasRef, nodes, visibleGhosts, ghostsExpanded, selectedNodeId, dragState, viewport]);
+    // focused card size), ghost expansion, live drag (the dragged card re-renders each move),
+    // pan/zoom (the viewport transform moves every card on screen), and each auto-layout reflow
+    // frame (measureTick) while cards glide under a CSS transition with `nodes` otherwise static.
+  }, [canvasRef, nodes, visibleGhosts, ghostsExpanded, selectedNodeId, dragState, viewport, measureTick]);
 
   return { canvasSize, centers };
 }
