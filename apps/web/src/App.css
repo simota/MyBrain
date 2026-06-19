@@ -136,6 +136,7 @@ button {
 }
 
 .workspace {
+  position: relative;
   display: grid;
   grid-template-columns: 78px minmax(760px, 1fr) 360px;
   grid-template-rows: calc(100vh - 64px);
@@ -271,12 +272,21 @@ button {
   margin-bottom: var(--space-6);
 }
 
+/* The drawer floats as an OVERLAY over the canvas (anchored to the workspace, flush right of the
+   78px slim-nav rail) rather than taking a grid column — so opening it never reflows the 3-column
+   grid (slim-nav | canvas | panel) and the canvas keeps its full width underneath. */
 .nav-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 78px;
+  z-index: 8;
   display: flex;
   flex-direction: column;
   width: 280px;
   background: var(--color-surface);
   border-right: 1px solid var(--color-border);
+  box-shadow: var(--shadow-e2);
   overflow: hidden;
 }
 
