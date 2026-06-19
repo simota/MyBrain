@@ -15,7 +15,13 @@ interface TopBarProps {
 export function TopBar({ projectTitle = 'AI BtoB SaaS案', onToggleFullscreen, onBackToHome, theme, onChangeTheme, mode, onSelectMode }: TopBarProps) {
   return (
     <header className="top-bar" aria-label="Top Bar">
-      <div className="brand">IdeaMap Studio</div>
+      {onBackToHome ? (
+        <button type="button" className="brand brand-button" onClick={onBackToHome} title="キャンバス一覧へ">
+          IdeaMap Studio
+        </button>
+      ) : (
+        <div className="brand">IdeaMap Studio</div>
+      )}
       <div className="project-title">{projectTitle}</div>
       <nav className="mode-tabs" aria-label="モード">
         {modes.map((item) => (

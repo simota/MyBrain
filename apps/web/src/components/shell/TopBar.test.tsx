@@ -25,3 +25,24 @@ describe('TopBar mode tabs', () => {
     expect(onSelectMode).toHaveBeenCalledWith('発散');
   });
 });
+
+describe('TopBar logo navigation', () => {
+  test('clicking the logo navigates home when a home handler is provided', async () => {
+    const user = userEvent.setup();
+    const onBackToHome = vi.fn();
+    render(
+      <TopBar theme="default" onChangeTheme={vi.fn()} mode="深掘り" onSelectMode={vi.fn()} onBackToHome={onBackToHome} />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'IdeaMap Studio' }));
+
+    expect(onBackToHome).toHaveBeenCalledTimes(1);
+  });
+
+  test('renders the logo as static text when there is nowhere to go back to', () => {
+    render(<TopBar theme="default" onChangeTheme={vi.fn()} mode="深掘り" onSelectMode={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'IdeaMap Studio' })).not.toBeInTheDocument();
+    expect(screen.getByText('IdeaMap Studio')).toBeInTheDocument();
+  });
+});

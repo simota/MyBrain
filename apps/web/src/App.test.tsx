@@ -43,6 +43,8 @@ async function renderStartedApp(theme = 'AI BtoB SaaS') {
   const user = userEvent.setup();
   seedSampleCanvas(theme);
   render(<App />);
+  // The TOP page is the canvas list; open the seeded canvas to reach its workspace.
+  await user.click(screen.getByRole('button', { name: `${theme} を開く` }));
 
   return user;
 }
@@ -73,6 +75,16 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: /新規作成/ })).toBeInTheDocument();
     expect(screen.queryByLabelText('Mind-map Canvas')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('事業テーマ')).not.toBeInTheDocument();
+  });
+
+  test('opens on the canvas list even when a canvas was previously active', () => {
+    seedSampleCanvas('製造業向けAI');
+    render(<App />);
+
+    // The persisted active id is ignored: the TOP page is always the list, never the restored workspace.
+    expect(screen.getByLabelText('キャンバス一覧')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '製造業向けAI を開く' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Mind-map Canvas')).not.toBeInTheDocument();
   });
 
   test('creating a canvas opens its theme input form', async () => {
@@ -149,6 +161,17 @@ describe('App behavior', () => {
     expect(screen.getByRole('heading', { level: 1, name: '製造業向けAI' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /一覧へ/ }));
+
+    expect(screen.getByLabelText('キャンバス一覧')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Mind-map Canvas')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /製造業向けAI を開く/ })).toBeInTheDocument();
+  });
+
+  test('clicking the logo returns to the canvas home', async () => {
+    const user = await renderStartedApp('製造業向けAI');
+    expect(screen.getByRole('heading', { level: 1, name: '製造業向けAI' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'IdeaMap Studio' }));
 
     expect(screen.getByLabelText('キャンバス一覧')).toBeInTheDocument();
     expect(screen.queryByLabelText('Mind-map Canvas')).not.toBeInTheDocument();
@@ -357,7 +380,9 @@ describe('App behavior', () => {
     expect(screen.getByText('ブラウザ内に自動保存中')).toBeInTheDocument();
     expect(localStorage.getItem(CANVAS_DOC_KEY)).toContain('製造業営業AI');
 
+    // Remount lands on the canvas list (the TOP page); reopening the canvas restores the autosaved edit.
     render(<App />);
+    await user.click(screen.getByRole('button', { name: '製造業向けAI を開く' }));
 
     expect(screen.getAllByRole('heading', { level: 1, name: '製造業営業AI' }).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/保存先はこのブラウザのローカルストレージです。/).length).toBeGreaterThan(0);

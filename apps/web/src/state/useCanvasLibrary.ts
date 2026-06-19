@@ -21,7 +21,13 @@ export interface ActiveCanvasMeta {
 // Owns the list of local canvases and which one is active. The active canvas's document itself is
 // owned by useIdeaMap (keyed by canvasDocKey); this hook only tracks the lightweight index.
 export function useCanvasLibrary() {
-  const [index, setIndex] = useState<CanvasIndex>(() => loadCanvasIndex());
+  // The TOP page is always the canvas list: ignore any persisted active id on load so a refresh or
+  // revisit lands on the list rather than jumping back into the last-open canvas. The active id is
+  // session-only from here — set by createCanvas/openCanvas and cleared by goHome.
+  const [index, setIndex] = useState<CanvasIndex>(() => {
+    const loaded = loadCanvasIndex();
+    return loaded.activeId === null ? loaded : { ...loaded, activeId: null };
+  });
 
   // Newest-first so the home screen leads with the most recently touched canvas.
   const canvases = useMemo(

@@ -47,6 +47,27 @@ button {
   white-space: nowrap;
 }
 
+/* The logo doubles as a "back to the canvas list" control in the workspace. Reset the button chrome
+   so it reads as the brand, with a clear hover/focus affordance for the navigation. */
+.brand-button {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.brand-button:hover {
+  text-decoration: underline;
+}
+
+.brand-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
 .project-title {
   color: var(--color-text);
   font-weight: var(--weight-bold);
@@ -2056,7 +2077,9 @@ button {
   border-radius: var(--radius-lg);
 }
 
-.canvas-grid {
+/* Distinct from the workspace's .canvas-grid (the absolute-positioned infinite-canvas background):
+   a plain CSS grid of canvas cards. The names must not collide or the absolute positioning leaks in. */
+.canvas-home-grid {
   list-style: none;
   margin: 0;
   padding: 0;

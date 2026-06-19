@@ -52,7 +52,7 @@ export function CanvasHome({ canvases, theme, onChangeTheme, onCreate, onOpen, o
             まだキャンバスはありません。「新規作成」から最初の事業テーマを始めましょう。
           </p>
         ) : (
-          <ul className="canvas-grid" aria-label="キャンバスカード一覧">
+          <ul className="canvas-home-grid" aria-label="キャンバスカード一覧">
             {canvases.map((canvas) => (
               <li key={canvas.id}>
                 <CanvasCard canvas={canvas} onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
