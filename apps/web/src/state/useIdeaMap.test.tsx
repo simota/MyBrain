@@ -292,6 +292,80 @@ describe('useIdeaMap', () => {
     expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('"left":"34%"');
   });
 
+  test('AC-011 autoLayout records exactly one undo entry that restores prior positions', () => {
+    const { result } = renderHook(() => useIdeaMap());
+    const before = new Map(result.current.nodes.map((node) => [node.id, node.position]));
+    expect(result.current.canUndo).toBe(false);
+
+    act(() => {
+      expect(result.current.autoLayout()).toBe(true);
+    });
+
+    expect(result.current.canUndo).toBe(true);
+    const changed = result.current.nodes.some(
+      (node) => JSON.stringify(node.position) !== JSON.stringify(before.get(node.id)),
+    );
+    expect(changed).toBe(true);
+
+    act(() => {
+      result.current.undo();
+    });
+
+    // Exactly one entry: a single undo empties the stack and restores every prior position.
+    expect(result.current.canUndo).toBe(false);
+    for (const node of result.current.nodes) {
+      expect(node.position).toEqual(before.get(node.id));
+    }
+  });
+
+  test('AC-012 autoLayout changes only node positions — not ghosts, connections, or selection', () => {
+    const { result } = renderHook(() => useIdeaMap());
+    const ghostsBefore = result.current.ghosts;
+    const selectedBefore = result.current.selectedNode.id;
+    const identityBefore = result.current.nodes.map((node) => `${node.id}:${node.label}:${node.type}`).join('|');
+
+    act(() => {
+      result.current.autoLayout();
+    });
+
+    expect(result.current.ghosts).toEqual(ghostsBefore);
+    expect(result.current.connections).toEqual([]);
+    expect(result.current.selectedNode.id).toBe(selectedBefore);
+    expect(result.current.nodes.map((node) => `${node.id}:${node.label}:${node.type}`).join('|')).toBe(identityBefore);
+  });
+
+  test('AC-013 autoLayout cancels an in-flight AI request', () => {
+    const aiClient: AiClient = {
+      getGhostSuggestions: () => new Promise<never>(() => {}),
+    };
+    const { result } = renderHook(() => useIdeaMap(aiClient));
+
+    act(() => {
+      void result.current.requestGhosts();
+    });
+    expect(result.current.aiRequestStatus).toBe('loading');
+
+    act(() => {
+      expect(result.current.autoLayout()).toBe(true);
+    });
+    expect(result.current.aiRequestStatus).toBe('idle');
+  });
+
+  test('AC-013 autoLayout no-ops (false, no history) on a map with fewer than 2 nodes', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('単一ノード');
+    });
+    expect(result.current.nodes).toHaveLength(1);
+    expect(result.current.canUndo).toBe(false);
+
+    act(() => {
+      expect(result.current.autoLayout()).toBe(false);
+    });
+    expect(result.current.canUndo).toBe(false);
+  });
+
   test('adds and removes custom node connections while rejecting invalid links', () => {
     const { result } = renderHook(() => useIdeaMap());
 

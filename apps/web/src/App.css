@@ -574,6 +574,22 @@ button {
   transition: none;
 }
 
+/* Auto-layout reflow: only while a layout is running does `left`/`top` animate, so nodes glide to
+   their tidy positions. Scoped to the transient `data-laying-out` flag (not the base `.map-node`)
+   so ordinary position writes — drag and arrow-key nudge — stay instant. prefers-reduced-motion
+   (the global 1ms rule below) still collapses this to an instant snap. */
+.canvas[data-laying-out="true"] .map-node {
+  transition:
+    left 380ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 380ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background 220ms ease,
+    border-color 160ms ease,
+    box-shadow 220ms ease,
+    filter 220ms ease,
+    opacity 180ms ease,
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 .map-node::before {
   position: absolute;
   inset: -6px;

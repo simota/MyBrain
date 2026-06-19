@@ -226,6 +226,7 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
           canRedo={ideaMap.canRedo}
           onUndo={ideaMap.undo}
           onRedo={ideaMap.redo}
+          onAutoLayout={ideaMap.autoLayout}
           onSelectNode={ideaMap.setSelectedNodeId}
           onSelectPromptAction={ideaMap.setSelectedPromptActionId}
           onAcceptGhost={ideaMap.acceptGhost}

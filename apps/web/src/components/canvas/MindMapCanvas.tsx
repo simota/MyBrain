@@ -42,6 +42,7 @@ interface MindMapCanvasProps {
   canRedo: boolean;
   onUndo: () => boolean;
   onRedo: () => boolean;
+  onAutoLayout: () => boolean;
   onSelectNode: (nodeId: string) => void;
   onSelectPromptAction: (actionId: PromptActionId) => void;
   onAcceptGhost: (ghost: GhostSuggestion, edited?: boolean, editedLabel?: string) => void;
@@ -84,6 +85,7 @@ export function MindMapCanvas({
   canRedo,
   onUndo,
   onRedo,
+  onAutoLayout,
   onSelectNode,
   onSelectPromptAction,
   onAcceptGhost,
@@ -107,6 +109,12 @@ export function MindMapCanvas({
   const [ghostsExpanded, setGhostsExpanded] = useState(false);
   // Keyboard/pointer shortcut legend overlay; opened via the "?" key or the help button.
   const [helpOpen, setHelpOpen] = useState(false);
+  // True only during a layout reflow so the `data-laying-out` CSS transition is live in the DOM
+  // before node positions change; cleared after the animation so drag/nudge writes stay instant.
+  const [isLayingOut, setIsLayingOut] = useState(false);
+  const layoutTimerRef = useRef<number | null>(null);
+  // Set true by an auto-layout action so the post-commit effect frames the tidied tree exactly once.
+  const fitAfterLayoutRef = useRef(false);
 
   const { viewport, isPanning, handleZoomButton, fitView, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
     useCanvasViewport({ canvasRef, nodes, selectedNodeId: selectedNode.id });
@@ -205,6 +213,64 @@ export function MindMapCanvas({
 
     window.addEventListener('keydown', handleHelpKey);
     return () => window.removeEventListener('keydown', handleHelpKey);
+  }, []);
+
+  // Trigger a layout: flip the reflow flag. The actual reposition happens one frame later (in the
+  // effect below) so the `data-laying-out` transition is already live in the DOM when positions
+  // change — otherwise the browser snaps instead of gliding. Guarded like the button's disabled
+  // state so an "L" press on a 0/1-node map is a clean no-op.
+  function handleAutoLayout() {
+    if (nodes.length <= 1) return;
+    setIsLayingOut(true);
+  }
+  // Keep a live handle so the window "L" listener (bound once) always calls the current closure
+  // (fresh nodes), never a stale first-render one.
+  const handleAutoLayoutRef = useRef(handleAutoLayout);
+  handleAutoLayoutRef.current = handleAutoLayout;
+
+  // Perform the reflow on the frame after `data-laying-out` goes live: apply the batch, arm the
+  // one-shot fit, then drop the flag once the transition has run.
+  useEffect(() => {
+    if (!isLayingOut) return undefined;
+    const raf = requestAnimationFrame(() => {
+      if (onAutoLayout()) fitAfterLayoutRef.current = true;
+      layoutTimerRef.current = window.setTimeout(() => setIsLayingOut(false), 420);
+    });
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run on the flag's rising edge; onAutoLayout is read fresh from this render
+  }, [isLayingOut]);
+
+  // After the auto-layout batch commits new positions, frame the tidied tree once. Guarded by a ref
+  // so ordinary position changes (drag, nudge, add) don't trigger a fit; fitView reads the fresh
+  // `nodes` from this render, so it measures the laid-out positions.
+  useEffect(() => {
+    if (!fitAfterLayoutRef.current) return;
+    fitAfterLayoutRef.current = false;
+    fitView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fitView is read fresh each render; we
+    // re-run only when the node set changes (i.e. after the layout batch commits).
+  }, [nodes]);
+
+  // Drop any pending reflow timer on unmount.
+  useEffect(
+    () => () => {
+      if (layoutTimerRef.current !== null) clearTimeout(layoutTimerRef.current);
+    },
+    [],
+  );
+
+  // "L" tidies the map into a tree from anywhere on the canvas, except while typing in a field.
+  useEffect(() => {
+    function handleLayoutKey(event: globalThis.KeyboardEvent) {
+      if (event.key.toLowerCase() !== 'l' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      event.preventDefault();
+      handleAutoLayoutRef.current();
+    }
+
+    window.addEventListener('keydown', handleLayoutKey);
+    return () => window.removeEventListener('keydown', handleLayoutKey);
   }, []);
 
   function getPointerPoint(clientX: number, clientY: number): CanvasPoint | null {
@@ -361,6 +427,7 @@ export function MindMapCanvas({
       aria-label="Mind-map Canvas"
       data-connecting={connectionSourceId ? 'true' : undefined}
       data-dragging={dragState ? 'true' : undefined}
+      data-laying-out={isLayingOut ? 'true' : undefined}
       data-panning={isPanning ? 'true' : undefined}
       onContextMenu={handleCanvasContextMenu}
       onDoubleClick={handleCanvasDoubleClick}
@@ -491,6 +558,15 @@ export function MindMapCanvas({
         </button>
         <button type="button" aria-label="やり直し (⌘/Ctrl+Shift+Z)" title="やり直し (⌘/Ctrl+Shift+Z)" disabled={!canRedo} onClick={() => onRedo()}>
           ↷
+        </button>
+        <button
+          type="button"
+          aria-label="ノードを整列 (L)"
+          title="ノードをツリー状に整列 (L)"
+          disabled={nodes.length <= 1}
+          onClick={handleAutoLayout}
+        >
+          ⊞
         </button>
         <button type="button" className="help-trigger" aria-label="ショートカットを表示 (?)" title="ショートカットを表示 (?)" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>
           ?

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { UNTITLED_CANVAS_TITLE } from '../data/canvasStore';
 import { MAX_VISIBLE_GHOSTS, modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
 import { initialGhosts, initialNodes, makeRootNode } from '../data/seed';
+import { computeAutoLayout } from '../domain/autoLayout';
 import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
 import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment, NodePosition } from '../domain/types';
@@ -563,6 +564,25 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     return true;
   }
 
+  // Reposition the whole map into a tidy top-down tree in one batch. A single setNodes replaces the
+  // nodes array by reference, so the history effect records exactly one undo entry; selection and
+  // every other document field are left untouched. No-ops (returns false, no history) on a map too
+  // small to arrange. The caller frames the result with fitView — the hook owns no canvas viewport.
+  function autoLayout() {
+    if (nodes.length < 2) return false;
+
+    const layout = computeAutoLayout(nodes);
+
+    invalidatePendingAiRequest();
+    setNodes((current) =>
+      current.map((node) => {
+        const position = layout.get(node.id);
+        return position ? { ...node, position } : node;
+      }),
+    );
+    return true;
+  }
+
   function addConnection(sourceNodeId: string, targetNodeId: string) {
     if (sourceNodeId === targetNodeId) return false;
 
@@ -749,6 +769,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     deleteSelectedNode,
     deleteNode,
     moveNode,
+    autoLayout,
     addConnection,
     removeConnection,
     addNodeComment,
