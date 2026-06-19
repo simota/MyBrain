@@ -167,6 +167,14 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: /製造業向けAI を開く/ })).toBeInTheDocument();
   });
 
+  test('shows the bare theme in the top bar without a 案 suffix', async () => {
+    await renderStartedApp('製造業向けAI');
+
+    // The top-bar project title is the theme itself — the old "案" suffix is gone.
+    expect(screen.queryByText('製造業向けAI案')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Top Bar')).toHaveTextContent('製造業向けAI');
+  });
+
   test('clicking the logo returns to the canvas home', async () => {
     const user = await renderStartedApp('製造業向けAI');
     expect(screen.getByRole('heading', { level: 1, name: '製造業向けAI' })).toBeInTheDocument();

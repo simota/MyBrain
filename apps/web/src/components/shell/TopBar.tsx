@@ -12,7 +12,7 @@ interface TopBarProps {
   onSelectMode: (mode: Mode) => void;
 }
 
-export function TopBar({ projectTitle = 'AI BtoB SaaS案', onToggleFullscreen, onBackToHome, theme, onChangeTheme, mode, onSelectMode }: TopBarProps) {
+export function TopBar({ projectTitle = 'AI BtoB SaaS', onToggleFullscreen, onBackToHome, theme, onChangeTheme, mode, onSelectMode }: TopBarProps) {
   return (
     <header className="top-bar" aria-label="Top Bar">
       {onBackToHome ? (

@@ -187,7 +187,7 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
     >
       {isFullscreen ? null : (
         <TopBar
-          projectTitle={ideaMap.hasStarted ? `${ideaMap.theme}案` : '新しい事業テーマ'}
+          projectTitle={ideaMap.hasStarted ? ideaMap.theme : '新しい事業テーマ'}
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
           onBackToHome={onBackToHome}
           theme={theme}
