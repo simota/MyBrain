@@ -7,6 +7,7 @@ import { depthLinkStroke } from '../../theme/depthStyle';
 import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
 import {
+  baseCenterToViewBox,
   canvasPointToPercent,
   centerOffset,
   linkPath,
@@ -14,6 +15,7 @@ import {
   positionToCanvasPoint,
   ZOOM_BUTTON_STEP,
   type CanvasPoint,
+  type LinkPoint,
   type Viewport,
 } from './MindMapCanvas.geometry';
 import { MindMapNode } from './MindMapNode';
@@ -120,7 +122,7 @@ export function MindMapCanvas({
   const { viewport, isPanning, handleZoomButton, fitView, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
     useCanvasViewport({ canvasRef, nodes, selectedNodeId: selectedNode.id });
 
-  const { canvasSize, centers } = useCanvasCenters({
+  const { canvasSize, baseCenters } = useCanvasCenters({
     canvasRef,
     nodes,
     visibleGhosts,
@@ -131,10 +133,24 @@ export function MindMapCanvas({
     measureTick: layoutTick,
   });
 
-  const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
+  const nodeLookup = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   // Tree depth per node, driving the per-level node colour and the hierarchy link colour.
   const nodeDepths = useMemo(() => computeNodeDepths(nodes), [nodes]);
   const depthOf = (nodeId: string) => nodeDepths.get(nodeId) ?? 0;
+
+  // Live on-screen link endpoints: re-apply the viewport transform to the viewport-independent base
+  // centers. This is the only viewport-dependent work per pan/zoom frame — pure arithmetic over the
+  // already-measured centers, with NO DOM read. Memoised so it only recomputes when the centers or
+  // the viewport actually change. Endpoints are bit-identical to a fresh DOM measure (the projection
+  // is the exact inverse of the normalisation done at measure time).
+  const centers = useMemo(() => {
+    if (!canvasSize) return baseCenters;
+    const projected = new Map<string, LinkPoint>();
+    baseCenters.forEach((base, key) => {
+      projected.set(key, baseCenterToViewBox(base, viewport, canvasSize));
+    });
+    return projected;
+  }, [baseCenters, viewport, canvasSize]);
 
   // Drag/nudge math operates in the `position` (top-left %) model, not on rendered rects, so it
   // still needs the node-size offset to recover the corner from a right/bottom anchor.
@@ -152,39 +168,54 @@ export function MindMapCanvas({
     return [{ ...meta, d: linkPath(from, to) }];
   };
 
-  const nodeLinks = nodes.flatMap((node) => {
-    if (!node.parentId) return [];
-    const parent = nodeLookup.get(node.parentId);
-    if (!parent) return [];
+  const nodeLinks = useMemo(
+    () =>
+      nodes.flatMap((node) => {
+        if (!node.parentId) return [];
+        const parent = nodeLookup.get(node.parentId);
+        if (!parent) return [];
 
-    const isActive = node.id === selectedNode.id || parent.id === selectedNode.id;
-    return linkBetween(parent.id, node.id, {
-      id: `${parent.id}-${node.id}`,
-      isActive,
-      isGhost: false,
-      isCustom: false,
-      accent: depthLinkStroke(depthOf(node.id)),
-    });
-  });
-  const ghostLinks = visibleGhosts.flatMap((ghost) => {
-    const parent = nodeLookup.get(ghost.parentId);
-    if (!parent) return [];
+        const isActive = node.id === selectedNode.id || parent.id === selectedNode.id;
+        return linkBetween(parent.id, node.id, {
+          id: `${parent.id}-${node.id}`,
+          isActive,
+          isGhost: false,
+          isCustom: false,
+          accent: depthLinkStroke(depthOf(node.id)),
+        });
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween/depthOf are stable derivations of (centers, nodeLookup, nodeDepths); listing the inputs they read keeps this correct without re-creating the closures.
+    [nodes, centers, nodeLookup, nodeDepths, selectedNode.id],
+  );
+  const ghostLinks = useMemo(
+    () =>
+      visibleGhosts.flatMap((ghost) => {
+        const parent = nodeLookup.get(ghost.parentId);
+        if (!parent) return [];
 
-    return linkBetween(parent.id, ghost.id, {
-      id: `${parent.id}-${ghost.id}`,
-      isActive: parent.id === selectedNode.id,
-      isGhost: true,
-      isCustom: false,
-    });
-  });
-  const customLinks = connections.flatMap((connection) => {
-    const source = nodeLookup.get(connection.sourceNodeId);
-    const target = nodeLookup.get(connection.targetNodeId);
-    if (!source || !target) return [];
+        return linkBetween(parent.id, ghost.id, {
+          id: `${parent.id}-${ghost.id}`,
+          isActive: parent.id === selectedNode.id,
+          isGhost: true,
+          isCustom: false,
+        });
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween reads (centers, nodeLookup); listed here.
+    [visibleGhosts, centers, nodeLookup, selectedNode.id],
+  );
+  const customLinks = useMemo(
+    () =>
+      connections.flatMap((connection) => {
+        const source = nodeLookup.get(connection.sourceNodeId);
+        const target = nodeLookup.get(connection.targetNodeId);
+        if (!source || !target) return [];
 
-    const isActive = source.id === selectedNode.id || target.id === selectedNode.id;
-    return linkBetween(connection.sourceNodeId, connection.targetNodeId, { id: connection.id, isActive, isGhost: false, isCustom: true });
-  });
+        const isActive = source.id === selectedNode.id || target.id === selectedNode.id;
+        return linkBetween(connection.sourceNodeId, connection.targetNodeId, { id: connection.id, isActive, isGhost: false, isCustom: true });
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween reads (centers, nodeLookup); listed here.
+    [connections, centers, nodeLookup, selectedNode.id],
+  );
   const contextNode = contextMenu?.nodeId ? nodeLookup.get(contextMenu.nodeId) : null;
   const connectedToContextNode = contextNode
     ? connections.filter((connection) => connection.sourceNodeId === contextNode.id || connection.targetNodeId === contextNode.id)

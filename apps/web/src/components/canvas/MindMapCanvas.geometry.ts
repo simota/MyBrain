@@ -106,6 +106,44 @@ export function zoomToward(viewport: Viewport, factor: number, localX: number, l
 }
 
 // ---------------------------------------------------------------------------
+// Link-center / viewport decoupling
+// ---------------------------------------------------------------------------
+//
+// A card center measured from the DOM is already in SCREEN viewBox space — i.e. it reflects the
+// viewport transform `translate(panX, panY) scale(zoom)` (top-left origin) that is applied to the
+// `.canvas-viewport` the card lives in. In viewBox units (0–100, width/height map independently):
+//
+//   screenVb = base * zoom + (pan / sizePx) * 100
+//
+// where `base` is the card center as it would sit at the IDENTITY viewport (pan 0, zoom 1). The
+// per-node CSS transforms (root translateX(-50%), focus scale, hover translateY) are inside the
+// transformed container, so they are baked into `base` and stay constant as the viewport pans/zooms.
+//
+// This lets the SVG `.map-links` layer — a sibling OUTSIDE the transform, drawn in static viewBox
+// space — be kept aligned without re-measuring the DOM on every pan/zoom frame: measure `base` once
+// per geometry change, then re-derive `screenVb` analytically per render. The two helpers below are
+// exact inverses, so a measured-then-reprojected center is bit-identical to a freshly measured one
+// when the viewport is unchanged.
+
+// Strip the viewport transform from a measured (screen) viewBox center, recovering the identity-space
+// base center. `panX`/`panY` are canvas pixels; `size` is the measured canvas pixel size.
+export function viewBoxToBaseCenter(screen: LinkPoint, viewport: Viewport, size: CanvasSize): LinkPoint {
+  return {
+    x: (screen.x - (viewport.panX / size.width) * 100) / viewport.zoom,
+    y: (screen.y - (viewport.panY / size.height) * 100) / viewport.zoom,
+  };
+}
+
+// Re-apply a viewport transform to an identity-space base center, producing the on-screen viewBox
+// center the link layer should draw to. Inverse of viewBoxToBaseCenter.
+export function baseCenterToViewBox(base: LinkPoint, viewport: Viewport, size: CanvasSize): LinkPoint {
+  return {
+    x: base.x * viewport.zoom + (viewport.panX / size.width) * 100,
+    y: base.y * viewport.zoom + (viewport.panY / size.height) * 100,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Node geometry
 // ---------------------------------------------------------------------------
 

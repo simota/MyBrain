@@ -35,6 +35,7 @@
     "apps/web/src/components/canvas/MindMapNode.tsx",
     "apps/web/src/components/canvas/MindMapNode.test.tsx",
     "apps/web/src/components/canvas/ShortcutHelp.tsx",
+    "apps/web/src/components/canvas/useCanvasCenters.test.ts",
     "apps/web/src/components/canvas/useCanvasCenters.ts",
     "apps/web/src/components/canvas/useCanvasViewport.ts",
     "apps/web/src/components/home/CanvasHome.tsx",
