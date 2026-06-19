@@ -3,22 +3,26 @@ import { computeNodeDepths } from './depth';
 import type { IdeaNode, NodePosition } from './types';
 
 /**
- * Pure, deterministic radial auto-layout for the idea map.
+ * Pure, deterministic radial (bilateral) mind-map auto-layout for the idea map.
  *
- * Reads ONLY the parent/child tree (`parentId`, resolved cycle/orphan-safe via `computeNodeDepths`)
- * and the original array order, and returns one `{ left, top }` % position per node. It positions
- * CONFIRMED nodes only — ghost suggestions and custom `connections` are never laid out here.
+ * Reads ONLY the parent/child tree (`parentId`, resolved cycle/orphan-safe via `computeNodeDepths`),
+ * the original array order, and each node's rendered HEIGHT (driven by its subitem count), and
+ * returns one `{ left, top }` % position per node. It positions CONFIRMED nodes only — ghost
+ * suggestions and custom `connections` are never laid out here.
  *
- * Shape: a radial mind-map. One node owns the CENTRE; every other node fans out around it on
- * concentric rings (ring = distance from the centre). Each node is given an angular slot — leaves
- * take successive slots, a parent sits at the mid-angle of its children — so a subtree occupies a
- * wedge and never overlaps its siblings. The ring radius is sized so angularly-adjacent cards always
- * clear `MIN_SEPARATION`, which is what keeps cards from overlapping ("中心から被らないように放射状に").
+ * Shape: a balanced, two-sided horizontal mind-map. The theme sits at the CENTRE; its first-level
+ * branches radiate to the LEFT and RIGHT (split to balance each side's vertical extent). Each branch
+ * then grows horizontally AWAY from the centre — right-side subtrees extend rightward (columns +1,
+ * +2, …), left-side subtrees extend leftward (columns −1, −2, …) — and siblings stack VERTICALLY.
+ * Every node is packed into a vertical band sized to its own rendered height, so tall cards (those
+ * carrying subitems) reserve the room they actually occupy and never overlap their neighbours; a
+ * parent is centred over the vertical span of its children (Reingold–Tilford-lite, two-sided +
+ * variable row height). The result reads as radiating from the centre while each branch extends
+ * horizontally.
  *
- * Centre selection: the sole root when there is exactly one; otherwise the designated theme root
- * (`id`/`type` === 'root') if present; otherwise a virtual centre point and every root sits on the
- * first ring. When a real node owns the centre, the other roots are adopted onto its first ring so
- * the whole map radiates from a single hub.
+ * Centre: the theme node (the sole root, else the designated `id`/`type === 'root'` node) owns the
+ * middle, and every OTHER root is adopted onto its first level. When there is no theme node, the
+ * roots themselves are the first-level branches split around a virtual centre point.
  *
  * The single import from the canvas geometry module is `pointToPosition` — the shared clamp + snap +
  * bounds formatter — reused so auto-layout positions obey exactly the same CANVAS_BOUNDS as drag, and
@@ -28,40 +32,53 @@ import type { IdeaNode, NodePosition } from './types';
  * Callers apply the result in one batch (one undo entry) and frame it with `fitView`.
  */
 
-// The canvas centre, in logical canvas % (the 0–100 band is one screenful at zoom 1).
-const CENTRE_X = 50;
-const CENTRE_Y = 50;
-// Minimum chord (in canvas %) between two angularly-adjacent cards on the same ring. A normal card is
-// ~148px on a ~1024px canvas ≈ 14%, so this clears one with margin.
-const MIN_SEPARATION = 18;
-// Floor on the first ring's radius (and the per-ring step), so a small map still reads as a ring and
-// successive rings stay far enough apart to clear a card vertically.
-const MIN_RADIUS = 16;
-// First slot is placed at the top of the circle, then slots advance clockwise — purely cosmetic.
-const START_ANGLE = -Math.PI / 2;
+// Spacing in logical canvas % (100% ≈ one screenful at zoom 1). COL_STEP is the horizontal gap
+// between depth columns — clears the widest non-focus card (~164px ≈ 16% on a ~1024px canvas) with
+// margin, including the centred root card that straddles the middle column.
+const COL_STEP = 24;
+// Vertical gap left between two stacked cards, on top of each card's own height. Also absorbs the
+// extra line a wrapping description can add (height is modelled from subitems only).
+const GAP_PCT = 5;
+// Extra vertical gap between sibling branch subtrees on the same side.
+const BRANCH_GAP_PCT = 10;
+
+// Rendered card height model, in px, matching the CSS (App.css `.map-node`): a base card with no
+// subitems is the ~56px min-height (title + description/placeholder + padding); every subitem adds a
+// ~32px row (font + padding + border + grid gap). Converted to canvas % via REF_CANVAS_PX so a normal
+// card's row pitch (height + GAP) lands near a comfortable spacing.
+const NODE_BASE_PX = 56;
+const NODE_SUBITEM_PX = 32;
+const REF_CANVAS_PX = 700;
+
+// Rendered card height in canvas %, driven by subitem count. Exported so layout tests can assert
+// that stacked cards' vertical bands [top, top + height] are genuinely disjoint.
+export function heightPctOf(node: IdeaNode): number {
+  const subitems = node.subitems?.length ?? 0;
+  return ((NODE_BASE_PX + subitems * NODE_SUBITEM_PX) / REF_CANVAS_PX) * 100;
+}
 
 export function computeAutoLayout(nodes: IdeaNode[]): Map<string, NodePosition> {
   const positions = new Map<string, NodePosition>();
   if (nodes.length === 0) return positions;
 
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const indexOf = new Map(nodes.map((node, index) => [node.id, index]));
   const byIndex = (a: IdeaNode, b: IdeaNode) => (indexOf.get(a.id) ?? 0) - (indexOf.get(b.id) ?? 0);
 
-  // Depth doubles as the ring and as the cycle/orphan-safe root test: depth 0 = no / missing /
-  // cyclic parent → its own tree root; depth d > 0 always has a real parent one ring closer in.
+  // Depth doubles as the cycle/orphan-safe root test: depth 0 = no / missing / cyclic parent → its
+  // own tree root; depth d > 0 always has a real parent one level closer to the centre.
   const depths = computeNodeDepths(nodes);
   const depthOf = (id: string) => depths.get(id) ?? 0;
 
   const roots = nodes.filter((node) => depthOf(node.id) === 0).sort(byIndex);
 
-  // Pick the node that owns the centre: the sole root if there's exactly one, else the designated
-  // theme root (id/type 'root') if present, else null → a virtual centre point with every root on
-  // the first ring.
+  // Pick the centre: the sole root if there's exactly one, else the designated theme root (id/type
+  // 'root') if present, else null → a virtual centre point with every root as a first-level branch.
   const designated = roots.find((node) => node.id === 'root' || node.type === 'root') ?? null;
-  const centre = roots.length === 1 ? roots[0] : designated;
+  const theme = roots.length === 1 ? roots[0] : designated;
 
-  // Effective children: the real parent/child links, plus — when a real node owns the centre — every
-  // OTHER root adopted onto the centre's first ring, so the whole map radiates from one hub.
+  // Effective children: the real parent/child links, plus — when a theme node owns the centre —
+  // every OTHER root adopted onto the theme's first level.
   const childrenOf = new Map<string, IdeaNode[]>();
   const pushChild = (parentId: string, child: IdeaNode) => {
     const siblings = childrenOf.get(parentId);
@@ -72,76 +89,117 @@ export function computeAutoLayout(nodes: IdeaNode[]): Map<string, NodePosition> 
     if (depthOf(node.id) === 0 || !node.parentId) continue;
     pushChild(node.parentId, node);
   }
-  if (centre) {
+  if (theme) {
     for (const root of roots) {
-      if (root.id !== centre.id) pushChild(centre.id, root);
+      if (root.id !== theme.id) pushChild(theme.id, root);
     }
   }
   for (const siblings of childrenOf.values()) siblings.sort(byIndex);
 
-  // The nodes that fan out around the centre: the centre's effective children, or every root when
-  // the centre is a virtual point.
-  const firstRing = centre ? childrenOf.get(centre.id) ?? [] : roots;
+  // First-level branches that radiate from the centre: the theme's effective children, or every root
+  // when the centre is a virtual point.
+  const branches = theme ? childrenOf.get(theme.id) ?? [] : roots;
 
-  // Assign each fanned-out node an angular slot and its ring (distance from the centre, ring 1 = the
-  // innermost fan). Leaves take the next free slot; a parent sits at the midpoint of its children's
-  // slots, so each subtree owns a contiguous angular wedge. `childrenOf` is acyclic (cyclic nodes
-  // resolve to depth 0 and are never added as children), so the recursion always terminates.
-  const slots = new Map<string, number>();
-  const ringOf = new Map<string, number>();
-  const cursor = { value: 0 };
-  const assignSlot = (node: IdeaNode, ring: number): number => {
-    ringOf.set(node.id, ring);
+  // Split the branches into left/right groups, balancing each side's total vertical weight (a
+  // subtree's combined leaf height). Process heaviest-first and drop each onto the lighter side, then
+  // restore index order within each side for readable top-to-bottom ordering. Deterministic.
+  const branchWeight = (node: IdeaNode): number => {
     const children = childrenOf.get(node.id) ?? [];
-    if (children.length === 0) {
-      const slot = cursor.value;
-      cursor.value += 1;
-      slots.set(node.id, slot);
-      return slot;
-    }
-    const childSlots = children.map((child) => assignSlot(child, ring + 1));
-    const slot = (childSlots[0] + childSlots[childSlots.length - 1]) / 2;
-    slots.set(node.id, slot);
-    return slot;
+    if (children.length === 0) return heightPctOf(node);
+    return children.reduce((sum, child) => sum + branchWeight(child), 0);
   };
-  firstRing.forEach((node) => assignSlot(node, 1));
+  const weighted = branches
+    .map((branch) => ({ branch, weight: branchWeight(branch), index: indexOf.get(branch.id) ?? 0 }))
+    .sort((a, b) => b.weight - a.weight || a.index - b.index);
+  const right: IdeaNode[] = [];
+  const left: IdeaNode[] = [];
+  let rightWeight = 0;
+  let leftWeight = 0;
+  for (const { branch, weight } of weighted) {
+    if (rightWeight <= leftWeight) {
+      right.push(branch);
+      rightWeight += weight;
+    } else {
+      left.push(branch);
+      leftWeight += weight;
+    }
+  }
+  right.sort(byIndex);
+  left.sort(byIndex);
 
-  // Degenerate fallback: any node never reached above (e.g. every node trapped in a parentId cycle so
-  // there is no depth-0 root and no centre) gets its own outermost slot, so the output is always
+  // Per-node signed column (depth × side) and vertical centre, in canvas %.
+  const columns = new Map<string, number>();
+  const centers = new Map<string, number>();
+
+  // Pack one side: lay its branch subtrees out with a height-aware vertical cursor (each leaf
+  // consumes a band the size of its own height + GAP, so tall cards never overlap), a parent centred
+  // over its children, then shift the whole side so its vertical EXTENT is centred on 50%. `sign`
+  // is +1 (right, columns grow positive) or −1 (left, columns grow negative). `childrenOf` is acyclic
+  // (cyclic nodes resolve to depth 0 and never become children), so the recursion terminates.
+  const packSide = (group: IdeaNode[], sign: number) => {
+    const cursor = { value: 0 };
+    const members: string[] = [];
+    const assign = (node: IdeaNode, depth: number): number => {
+      columns.set(node.id, sign * depth);
+      members.push(node.id);
+      const height = heightPctOf(node);
+      const children = childrenOf.get(node.id) ?? [];
+      if (children.length === 0) {
+        const center = cursor.value + height / 2;
+        cursor.value += height + GAP_PCT;
+        centers.set(node.id, center);
+        return center;
+      }
+      const childCenters = children.map((child) => assign(child, depth + 1));
+      const center = (childCenters[0] + childCenters[childCenters.length - 1]) / 2;
+      centers.set(node.id, center);
+      return center;
+    };
+    group.forEach((branch, index) => {
+      if (index > 0) cursor.value += BRANCH_GAP_PCT;
+      assign(branch, 1);
+    });
+    if (members.length === 0) return;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const id of members) {
+      const center = centers.get(id) ?? 0;
+      const half = heightPctOf(nodeById.get(id)!) / 2;
+      if (center - half < top) top = center - half;
+      if (center + half > bottom) bottom = center + half;
+    }
+    const mid = (top + bottom) / 2;
+    for (const id of members) centers.set(id, (centers.get(id) ?? 0) - mid + 50);
+  };
+  packSide(right, 1);
+  packSide(left, -1);
+
+  // The theme owns the centre.
+  if (theme) {
+    columns.set(theme.id, 0);
+    centers.set(theme.id, 50);
+  }
+
+  // Degenerate fallback: any node never reached above (every node trapped in a parentId cycle, so no
+  // depth-0 root and no theme) is stacked just below the centre on the right, so the output is always
   // finite and every node is placed exactly once.
+  const fallback = { value: 0 };
   for (const node of nodes) {
-    if (node.id === centre?.id || slots.has(node.id)) continue;
-    ringOf.set(node.id, 1);
-    slots.set(node.id, cursor.value);
-    cursor.value += 1;
-  }
-
-  const totalSlots = cursor.value;
-  // Ring step: large enough that angularly-adjacent cards (one slot apart, the tightest gap) clear
-  // MIN_SEPARATION on the innermost ring; floored at MIN_RADIUS so tiny maps still spread out. Outer
-  // rings reuse the same step and only gain room as their circumference grows.
-  const ringStep =
-    totalSlots > 1
-      ? Math.max(MIN_RADIUS, MIN_SEPARATION / (2 * Math.sin(Math.PI / totalSlots)))
-      : MIN_RADIUS;
-  const angleStep = totalSlots > 0 ? (2 * Math.PI) / totalSlots : 0;
-
-  // A real centre node sits dead-centre; a virtual centre places nothing here.
-  if (centre) {
-    positions.set(centre.id, pointToPosition({ x: CENTRE_X, y: CENTRE_Y }));
+    if (columns.has(node.id) || node.id === theme?.id) continue;
+    const height = heightPctOf(node);
+    columns.set(node.id, 1);
+    centers.set(node.id, 50 + fallback.value + height / 2);
+    fallback.value += height + GAP_PCT;
   }
 
   for (const node of nodes) {
-    if (node.id === centre?.id) continue;
-    const slot = slots.get(node.id) ?? 0;
-    const ring = ringOf.get(node.id) ?? 1;
-    const angle = START_ANGLE + slot * angleStep;
-    const radius = ring * ringStep;
+    const column = columns.get(node.id) ?? 0;
+    const center = centers.get(node.id) ?? 50;
     positions.set(
       node.id,
       pointToPosition({
-        x: CENTRE_X + radius * Math.cos(angle),
-        y: CENTRE_Y + radius * Math.sin(angle),
+        x: 50 + column * COL_STEP,
+        y: center - heightPctOf(node) / 2,
       }),
     );
   }
