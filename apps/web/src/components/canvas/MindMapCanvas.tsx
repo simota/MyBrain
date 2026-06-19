@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { PromptActionId } from '../../data/constants';
 import { computeNodeDepths } from '../../domain/depth';
 import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode } from '../../domain/types';
@@ -7,9 +7,11 @@ import { depthLinkStroke } from '../../theme/depthStyle';
 import { CommandBar } from './CommandBar';
 import { GhostNode } from './GhostNode';
 import {
+  addChildHandleTransform,
   baseCenterToViewBox,
   canvasPointToPercent,
   centerOffset,
+  IDENTITY_VIEWPORT,
   linkPath,
   pointToPosition,
   positionToCanvasPoint,
@@ -52,6 +54,8 @@ interface MindMapCanvasProps {
   onAlternativeGhost: (ghost: GhostSuggestion) => void;
   onRequestGhosts: () => Promise<void>;
   onMoveNode: (nodeId: string, position: IdeaNode['position']) => boolean;
+  onStartMove: (nodeId: string) => boolean;
+  onCommitMove: (nodeId: string, position: IdeaNode['position']) => boolean;
   onAddConnection: (sourceNodeId: string, targetNodeId: string) => boolean;
   onRemoveConnection: (connectionId: string) => boolean;
   onAddChildNode: (nodeId: string, label: string) => boolean;
@@ -95,6 +99,8 @@ export function MindMapCanvas({
   onAlternativeGhost,
   onRequestGhosts,
   onMoveNode,
+  onStartMove,
+  onCommitMove,
   onAddConnection,
   onRemoveConnection,
   onAddChildNode,
@@ -105,6 +111,15 @@ export function MindMapCanvas({
 }: MindMapCanvasProps) {
   const canvasRef = useRef<HTMLElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  // Kept in sync with dragState so the reveal effect can read it without being a dependency.
+  const dragStateRef = useRef<DragState | null>(null);
+  // Live refs used by memoised callbacks so they always see the latest value without listing the
+  // value itself as a useCallback dependency (which would invalidate the callback each render).
+  const canvasSizeRef = useRef<ReturnType<typeof useCanvasCenters>['canvasSize']>(null);
+  const selectedNodeRef = useRef<IdeaNode | null>(null);
+  // viewport is initialised to IDENTITY_VIEWPORT; the ref is updated each render after the hook runs.
+  const viewportRef = useRef<Viewport>(IDENTITY_VIEWPORT);
+  const connectionSourceIdRef = useRef<string | null>(null);
   const [connectionSourceId, setConnectionSourceId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   // AI suggestion (ghost) frame is minimized by default; users expand it via the toggle.
@@ -119,7 +134,7 @@ export function MindMapCanvas({
   // Set true by an auto-layout action so the post-commit effect frames the tidied tree exactly once.
   const fitAfterLayoutRef = useRef(false);
 
-  const { viewport, isPanning, handleZoomButton, fitView, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
+  const { viewport, isPanning, handleZoomButton, fitView, revealNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
     useCanvasViewport({ canvasRef, nodes, selectedNodeId: selectedNode.id });
 
   const { canvasSize, baseCenters } = useCanvasCenters({
@@ -132,6 +147,13 @@ export function MindMapCanvas({
     viewport,
     measureTick: layoutTick,
   });
+
+  // Keep live refs in sync so memoised callbacks below always read the current value without listing
+  // it as a useCallback dependency (which would re-create the closure each render they change).
+  canvasSizeRef.current = canvasSize;
+  selectedNodeRef.current = selectedNode;
+  viewportRef.current = viewport;
+  connectionSourceIdRef.current = connectionSourceId;
 
   const nodeLookup = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   // Tree depth per node, driving the per-level node colour and the hierarchy link colour.
@@ -233,6 +255,26 @@ export function MindMapCanvas({
     return () => window.removeEventListener('keydown', handleEscape);
   }, [connectionSourceId]);
 
+  // When the selected node changes (e.g. from the search drawer, Tab cycle, or next-node jump)
+  // and its card is currently off-screen, pan the viewport to bring it into view. When already
+  // visible nothing moves, and zoom is never changed. Skipped during auto-layout reflows so
+  // fitView (which frames the entire tree) remains the authority for that path. Also skipped
+  // during pointer-drag: the drag itself selected the node by clicking it on-canvas, so it is
+  // already visible (and shifting pan mid-drag would corrupt the drag coordinates).
+  useEffect(() => {
+    // Let fitView handle the auto-layout path.
+    if (fitAfterLayoutRef.current) return;
+    // A drag-initiated select happens on a visible on-canvas node — reveal would be a no-op
+    // anyway, but bail early to avoid any risk of pan-during-drag coordinate corruption.
+    if (dragStateRef.current) return;
+    const base = baseCenters.get(selectedNode.id);
+    if (!base) return;
+    revealNode(base);
+    // Run only when the selected node changes; baseCenters is intentionally excluded so a
+    // pan/zoom frame (which rebuilds baseCenters analytically) never triggers another reveal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNode.id]);
+
   // "?" toggles the shortcut legend from anywhere on the canvas, except while typing in a field
   // (where "?" is a literal character). The overlay owns its own Esc handling once open.
   useEffect(() => {
@@ -313,7 +355,24 @@ export function MindMapCanvas({
     return () => window.removeEventListener('keydown', handleLayoutKey);
   }, []);
 
-  function getPointerPoint(clientX: number, clientY: number): CanvasPoint | null {
+  // "F" fits the whole map into view from anywhere on the canvas, except while typing in a field.
+  // Mirrors the zoom "%" button action and the same guard pattern as the "L" handler above.
+  useEffect(() => {
+    function handleFitKey(event: globalThis.KeyboardEvent) {
+      if (event.key.toLowerCase() !== 'f' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      event.preventDefault();
+      fitView();
+    }
+
+    window.addEventListener('keydown', handleFitKey);
+    return () => window.removeEventListener('keydown', handleFitKey);
+  }, [fitView]);
+
+  // Read the pointer position in logical (%) canvas space, inverting the viewport transform.
+  // Reads canvasRef and viewportRef directly so it is stable across renders that change viewport.
+  const getPointerPoint = useCallback((clientX: number, clientY: number): CanvasPoint | null => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
 
@@ -322,40 +381,56 @@ export function MindMapCanvas({
 
     // Invert the viewport transform so drag/context-menu math keeps operating in logical % space
     // regardless of the current pan/zoom.
-    return canvasPointToPercent(clientX - rect.left, clientY - rect.top, { width: rect.width, height: rect.height }, viewport);
-  }
+    return canvasPointToPercent(clientX - rect.left, clientY - rect.top, { width: rect.width, height: rect.height }, viewportRef.current);
+  // canvasRef and viewportRef are refs — their identity never changes, so the empty dep array is correct.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  function handleNodeSelect(nodeId: string) {
+  // completeConnection is declared below; forward-declare the ref so handleNodeSelect can call it.
+  const completeConnectionRef = useRef<(targetNodeId: string) => void>(() => undefined);
+
+  const handleNodeSelect = useCallback((nodeId: string) => {
     // While a connection is in progress, a click/tap/Enter on any other node completes it —
     // this is the intuitive direct path; the right-click menu remains as a fallback.
-    if (connectionSourceId && connectionSourceId !== nodeId) {
-      completeConnection(nodeId);
+    if (connectionSourceIdRef.current && connectionSourceIdRef.current !== nodeId) {
+      completeConnectionRef.current(nodeId);
       return;
     }
     onSelectNode(nodeId);
-  }
+  // onSelectNode is a stable prop; connectionSourceIdRef/completeConnectionRef never change identity.
+  }, [onSelectNode]);
 
-  function handleNodePointerDown(node: IdeaNode, event: PointerEvent<HTMLButtonElement>) {
+  const handleNodePointerDown = useCallback((node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     // In connection mode, do not start a drag/select on pointer-down — let the click land as
     // a connection completion (handled by handleNodeSelect).
-    if (connectionSourceId) return;
+    if (connectionSourceIdRef.current) return;
 
     const pointer = getPointerPoint(event.clientX, event.clientY);
     if (!pointer) return;
 
     event.currentTarget.setPointerCapture?.(event.pointerId);
     onSelectNode(node.id);
+    onStartMove(node.id);
     setContextMenu(null);
-    setDragState({
+    const newDrag = {
       nodeId: node.id,
-      originNode: positionToCanvasPoint(node.position, offsetFor(node)),
+      originNode: positionToCanvasPoint(
+        node.position,
+        centerOffset(node, node.id === selectedNodeRef.current?.id, canvasSizeRef.current ?? { width: 1, height: 1 }),
+      ),
       originPointer: pointer,
-    });
-  }
+    };
+    dragStateRef.current = newDrag;
+    setDragState(newDrag);
+  // getPointerPoint is stable (useCallback []); refs never change identity; onSelectNode/onStartMove are stable props.
+  }, [getPointerPoint, onSelectNode, onStartMove]);
 
-  function handleNodePointerMove(node: IdeaNode, event: PointerEvent<HTMLButtonElement>) {
-    if (!dragState || dragState.nodeId !== node.id) return;
+  const handleNodePointerMove = useCallback((node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => {
+    // Read from the ref so this callback never takes dragState as a dep (dragState changes every
+    // drag frame, which would re-create the closure and force all nodes to re-render).
+    const drag = dragStateRef.current;
+    if (!drag || drag.nodeId !== node.id) return;
 
     const pointer = getPointerPoint(event.clientX, event.clientY);
     if (!pointer) return;
@@ -363,33 +438,47 @@ export function MindMapCanvas({
     onMoveNode(
       node.id,
       pointToPosition({
-        x: dragState.originNode.x + pointer.x - dragState.originPointer.x,
-        y: dragState.originNode.y + pointer.y - dragState.originPointer.y,
+        x: drag.originNode.x + pointer.x - drag.originPointer.x,
+        y: drag.originNode.y + pointer.y - drag.originPointer.y,
       }),
     );
-  }
+  // dragStateRef never changes identity; getPointerPoint is stable; onMoveNode is a stable prop.
+  }, [getPointerPoint, onMoveNode]);
 
-  function handleNodePointerEnd(node: IdeaNode, event: PointerEvent<HTMLButtonElement>) {
-    if (dragState?.nodeId !== node.id) return;
+  const handleNodePointerEnd = useCallback((node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current;
+    if (drag?.nodeId !== node.id) return;
 
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture?.(event.pointerId);
     }
+
+    // Commit the drag with the node's current position — this is the position that onMoveNode
+    // wrote during the last pointermove frame. Using node.position (rather than recomputing from
+    // the up-event coordinates) avoids coordinate-system issues on pointercancel and keeps the
+    // commit value bit-identical to what the user last saw on screen.
+    onCommitMove(node.id, node.position);
+
+    dragStateRef.current = null;
     setDragState(null);
-  }
+  // dragStateRef never changes identity; onCommitMove is a stable prop.
+  }, [onCommitMove]);
 
-  function handleNodeNudge(node: IdeaNode, delta: CanvasPoint) {
+  const handleNodeNudge = useCallback((node: IdeaNode, delta: CanvasPoint) => {
     onSelectNode(node.id);
-    const current = positionToCanvasPoint(node.position, offsetFor(node));
+    const offset = centerOffset(node, node.id === selectedNodeRef.current?.id, canvasSizeRef.current ?? { width: 1, height: 1 });
+    const current = positionToCanvasPoint(node.position, offset);
     onMoveNode(node.id, pointToPosition({ x: current.x + delta.x, y: current.y + delta.y }));
-  }
+  // selectedNodeRef/canvasSizeRef never change identity; onSelectNode/onMoveNode are stable props.
+  }, [onSelectNode, onMoveNode]);
 
-  function handleNodeContextMenu(node: IdeaNode, event: MouseEvent<HTMLButtonElement>) {
+  const handleNodeContextMenu = useCallback((node: IdeaNode, event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
     onSelectNode(node.id);
     setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
-  }
+  // onSelectNode is a stable prop; setContextMenu (from useState) is always stable.
+  }, [onSelectNode]);
 
   function handleCanvasContextMenu(event: MouseEvent<HTMLElement>) {
     event.preventDefault();
@@ -439,12 +528,16 @@ export function MindMapCanvas({
   }
 
   function completeConnection(targetNodeId: string) {
-    if (!connectionSourceId) return;
+    const sourceId = connectionSourceIdRef.current;
+    if (!sourceId) return;
 
-    onAddConnection(connectionSourceId, targetNodeId);
+    onAddConnection(sourceId, targetNodeId);
     setConnectionSourceId(null);
     setContextMenu(null);
   }
+  // Keep the ref in sync so the memoised handleNodeSelect can call the current closure without
+  // taking connectionSourceId as a dependency (which would re-create it on every connection toggle).
+  completeConnectionRef.current = completeConnection;
 
   function cancelConnection() {
     setConnectionSourceId(null);
@@ -538,7 +631,7 @@ export function MindMapCanvas({
             // nodes render as `.focus` (208×68) anchored top-left, so the centering math differs.
             style={{
               ...selectedNode.position,
-              transform: selectedNode.id === 'root' ? 'translate(-50%, 62px)' : 'translate(calc(104px - 50%), 74px)',
+              transform: addChildHandleTransform(selectedNode.id === 'root'),
             }}
             // Accessible name is kept label-free on purpose: the handle is visually anchored to the
             // selected node, and embedding the node's label would collide with label-based queries.
@@ -602,7 +695,7 @@ export function MindMapCanvas({
         <button
           type="button"
           aria-label="ノードを整列 (L)"
-          title="ノードをツリー状に整列 (L)"
+          title="ノードを自動整列（放射状） (L)"
           disabled={nodes.length <= 1}
           onClick={handleAutoLayout}
         >

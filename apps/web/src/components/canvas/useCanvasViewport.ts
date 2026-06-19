@@ -15,8 +15,11 @@ import {
   clamp,
   canvasPointToPercent,
   centerOffset,
+  isNodeVisible,
+  panDeltaToCenter,
   positionToCanvasPoint,
   zoomToward,
+  type LinkPoint,
   type Viewport,
 } from './MindMapCanvas.geometry';
 
@@ -41,6 +44,9 @@ interface UseCanvasViewportResult {
   } | null>;
   handleZoomButton: (factor: number) => void;
   fitView: () => void;
+  // Pan the viewport so that `base` (identity-space center) is centred on screen,
+  // but only when it is currently off-screen. No-ops when already visible.
+  revealNode: (base: LinkPoint) => void;
   handleCanvasPointerDown: (event: PointerEvent<HTMLElement>) => void;
   handleCanvasPointerMove: (event: PointerEvent<HTMLElement>) => void;
   handleCanvasPointerEnd: (event: PointerEvent<HTMLElement>) => void;
@@ -128,6 +134,20 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanva
     });
   }
 
+  // Pan to centre `base` only when it is currently off-screen. Zoom is unchanged.
+  function revealNode(base: LinkPoint) {
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    const size = { width: rect.width, height: rect.height };
+    setViewport((current) => {
+      if (isNodeVisible(base, current, size)) return current;
+      const { dx, dy } = panDeltaToCenter(base, current, size);
+      return { ...current, panX: current.panX + dx, panY: current.panY + dy };
+    });
+  }
+
   function handleCanvasPointerDown(event: PointerEvent<HTMLElement>) {
     if (event.button !== 0) return;
     // Only empty canvas starts a pan — let nodes, ghosts, and overlay controls keep their own
@@ -176,6 +196,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanva
     panStateRef,
     handleZoomButton,
     fitView,
+    revealNode,
     handleCanvasPointerDown,
     handleCanvasPointerMove,
     handleCanvasPointerEnd,

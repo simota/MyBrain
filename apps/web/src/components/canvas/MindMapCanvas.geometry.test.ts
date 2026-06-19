@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addChildHandleTransform,
   clamp,
   snap,
   nodeDimensionsPx,
@@ -9,6 +10,9 @@ import {
   linkPath,
   baseCenterToViewBox,
   viewBoxToBaseCenter,
+  isNodeVisible,
+  panDeltaToCenter,
+  REVEAL_MARGIN,
   type Viewport,
   CANVAS_BOUNDS,
 } from './MindMapCanvas.geometry';
@@ -254,5 +258,92 @@ describe('linkPath', () => {
   it('handles same-x endpoints (vertical link)', () => {
     const path = linkPath({ x: 50, y: 0 }, { x: 50, y: 100 });
     expect(path).toBe('M 50 0 C 50 0, 50 100, 50 100');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// isNodeVisible / panDeltaToCenter (off-screen reveal helpers)
+// ---------------------------------------------------------------------------
+
+describe('isNodeVisible', () => {
+  const SIZE = { width: 1000, height: 800 };
+  const IDENTITY: Viewport = { panX: 0, panY: 0, zoom: 1 };
+
+  it('returns true when the base center projects inside the safe band', () => {
+    // base (50,50) → screen (50,50) at identity viewport — well inside [MARGIN, 100-MARGIN]
+    expect(isNodeVisible({ x: 50, y: 50 }, IDENTITY, SIZE)).toBe(true);
+  });
+
+  it('returns false when the node is off the right edge', () => {
+    // base (150,50) at identity → screen (150,50) — outside the 0–100 viewBox
+    expect(isNodeVisible({ x: 150, y: 50 }, IDENTITY, SIZE)).toBe(false);
+  });
+
+  it('returns false when the node is above the top edge', () => {
+    expect(isNodeVisible({ x: 50, y: -50 }, IDENTITY, SIZE)).toBe(false);
+  });
+
+  it('returns false when within REVEAL_MARGIN of the left edge', () => {
+    // screen x = REVEAL_MARGIN - 1 → just inside the margin band → off-screen per policy
+    const marginBase = { x: REVEAL_MARGIN - 1, y: 50 };
+    expect(isNodeVisible(marginBase, IDENTITY, SIZE)).toBe(false);
+  });
+
+  it('returns true when at exactly REVEAL_MARGIN', () => {
+    expect(isNodeVisible({ x: REVEAL_MARGIN, y: 50 }, IDENTITY, SIZE)).toBe(true);
+  });
+
+  it('accounts for zoom: a base center that is visible at zoom 1 may be off-screen at zoom 0.5', () => {
+    // base (5, 50) at zoom 0.5 → screen.x = 5 * 0.5 = 2.5 < REVEAL_MARGIN → off-screen
+    const zoomedOut: Viewport = { panX: 0, panY: 0, zoom: 0.5 };
+    expect(isNodeVisible({ x: 5, y: 50 }, zoomedOut, SIZE)).toBe(false);
+  });
+});
+
+describe('panDeltaToCenter', () => {
+  const SIZE = { width: 1000, height: 800 };
+  const IDENTITY: Viewport = { panX: 0, panY: 0, zoom: 1 };
+
+  it('returns zero delta when base is already at viewBox (50,50)', () => {
+    const { dx, dy } = panDeltaToCenter({ x: 50, y: 50 }, IDENTITY, SIZE);
+    expect(dx).toBeCloseTo(0);
+    expect(dy).toBeCloseTo(0);
+  });
+
+  it('after applying the delta the node screen coordinate is (50,50)', () => {
+    const base = { x: 80, y: 20 };
+    const viewport: Viewport = { panX: 100, panY: -50, zoom: 1.5 };
+    const { dx, dy } = panDeltaToCenter(base, viewport, SIZE);
+    const newViewport: Viewport = { ...viewport, panX: viewport.panX + dx, panY: viewport.panY + dy };
+    const screen = baseCenterToViewBox(base, newViewport, SIZE);
+    expect(screen.x).toBeCloseTo(50);
+    expect(screen.y).toBeCloseTo(50);
+  });
+
+  it('does not change zoom — delta carries only pan', () => {
+    const base = { x: 30, y: 70 };
+    const viewport: Viewport = { panX: 0, panY: 0, zoom: 2 };
+    const { dx, dy } = panDeltaToCenter(base, viewport, SIZE);
+    // zoom is unchanged — verify the new viewport has the same zoom
+    const newViewport: Viewport = { ...viewport, panX: viewport.panX + dx, panY: viewport.panY + dy };
+    expect(newViewport.zoom).toBe(viewport.zoom);
+    // and the node ends up centred
+    const screen = baseCenterToViewBox(base, newViewport, SIZE);
+    expect(screen.x).toBeCloseTo(50);
+    expect(screen.y).toBeCloseTo(50);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// addChildHandleTransform
+// ---------------------------------------------------------------------------
+
+describe('addChildHandleTransform', () => {
+  it('returns the correct transform for root (normal card, centred via -50%)', () => {
+    expect(addChildHandleTransform(true)).toBe('translate(-50%, 62px)');
+  });
+
+  it('returns the correct transform for a non-root selected node (focus card, top-left anchored)', () => {
+    expect(addChildHandleTransform(false)).toBe('translate(calc(104px - 50%), 74px)');
   });
 });

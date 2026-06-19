@@ -21,7 +21,9 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
     title: '移動・表示',
     items: [
       { keys: 'Tab', label: '次のノードへフォーカス移動' },
-      { keys: 'L', label: 'ノードをツリー状に自動整列' },
+      { keys: 'L', label: 'ノードを自動整列（放射状）' },
+      { keys: 'F', label: '全体をウィンドウに合わせて表示' },
+      { keys: 'P', label: 'Thinkingパネルを折りたたむ / 開く' },
       { keys: '空白をドラッグ', label: 'キャンバスをパン' },
       { keys: '⌘/Ctrl + ホイール', label: 'ズーム（ホイールのみでパン）' },
       { keys: '空白をダブルクリック', label: 'その場に新規ノードを作成' },

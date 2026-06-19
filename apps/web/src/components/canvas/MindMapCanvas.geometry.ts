@@ -197,3 +197,68 @@ export function linkPath(from: LinkPoint, to: LinkPoint): string {
   const midX = (from.x + to.x) / 2;
   return `M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`;
 }
+
+// ---------------------------------------------------------------------------
+// Add-child handle positioning
+// ---------------------------------------------------------------------------
+
+// Small vertical gap (px) between the bottom of the selected card and the add-child handle.
+// No matching spacing token exists for this value; keep it here as the single source of truth.
+const HANDLE_GAP_PX = 6;
+
+// Return the CSS `transform` string that positions the add-child handle centred just below the
+// selected node's card. Root uses normal dimensions (centered via translateX(-50%)); all other
+// selected nodes render as `.focus` cards anchored at their top-left, so the X offset shifts by
+// half the focus width.
+//
+// For the current design tokens this produces byte-identical output to the previous hardcoded strings:
+//   isRoot=true  → 'translate(-50%, 62px)'   (56 + 6)
+//   isRoot=false → 'translate(calc(104px - 50%), 74px)'  (208/2 + 6; 68 + 6)
+export function addChildHandleTransform(isRoot: boolean): string {
+  if (isRoot) {
+    const yPx = tokens.node.normal.height + HANDLE_GAP_PX;
+    return `translate(-50%, ${yPx}px)`;
+  }
+  const xPx = tokens.node.focused.width / 2;
+  const yPx = tokens.node.focused.height + HANDLE_GAP_PX;
+  return `translate(calc(${xPx}px - 50%), ${yPx}px)`;
+}
+
+// ---------------------------------------------------------------------------
+// Off-screen reveal helpers
+// ---------------------------------------------------------------------------
+//
+// When a node is selected from an off-canvas source (search drawer, Tab cycle,
+// next-node jump), the viewport must pan to bring it into view without changing
+// zoom. The two helpers below are pure and testable in isolation.
+
+// Margin (in viewBox %) kept from the visible edge so the revealed node is not
+// flush against the canvas border.
+export const REVEAL_MARGIN = 10;
+
+// Return true when the base-space center `base` is already visible in the current
+// viewport — i.e. its on-screen viewBox coordinate is within [REVEAL_MARGIN,
+// 100 − REVEAL_MARGIN] on both axes. When true the caller should NOT pan.
+export function isNodeVisible(base: LinkPoint, viewport: Viewport, size: CanvasSize): boolean {
+  const screen = baseCenterToViewBox(base, viewport, size);
+  return (
+    screen.x >= REVEAL_MARGIN &&
+    screen.x <= 100 - REVEAL_MARGIN &&
+    screen.y >= REVEAL_MARGIN &&
+    screen.y <= 100 - REVEAL_MARGIN
+  );
+}
+
+// Compute the pan delta (in canvas pixels) required to centre `base` at viewBox
+// (50, 50) — i.e. the visual middle of the canvas — without changing zoom. Returns
+// { dx, dy } that should be ADDED to the current `panX`/`panY`.
+//
+// Derivation: we want baseCenterToViewBox(base, newViewport, size) = {x:50, y:50}.
+//   50 = base.x * zoom + (newPanX / width) * 100
+//   newPanX = (50 − base.x * zoom) * (width / 100)
+//   dx = newPanX − panX
+export function panDeltaToCenter(base: LinkPoint, viewport: Viewport, size: CanvasSize): { dx: number; dy: number } {
+  const newPanX = (50 - base.x * viewport.zoom) * (size.width / 100);
+  const newPanY = (50 - base.y * viewport.zoom) * (size.height / 100);
+  return { dx: newPanX - viewport.panX, dy: newPanY - viewport.panY };
+}
