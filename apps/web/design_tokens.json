@@ -25,7 +25,8 @@
     "warning": "#F59E0B",
     "danger": "#EF4444",
     "purple": "#8B5CF6",
-    "ghostNode": "rgba(37, 99, 235, 0.10)"
+    "ghostNode": "rgba(37, 99, 235, 0.10)",
+    "focusRingColor": "#2563EB"
   },
   "themes": {
     "dark": {
@@ -44,7 +45,8 @@
       "warning": "#FBBF24",
       "danger": "#F87171",
       "purple": "#A78BFA",
-      "ghostNode": "rgba(96, 165, 250, 0.14)"
+      "ghostNode": "rgba(96, 165, 250, 0.14)",
+      "focusRingColor": "#60A5FA"
     },
     "ocean": {
       "background": "#F2FBFD",
@@ -62,7 +64,8 @@
       "warning": "#F59E0B",
       "danger": "#EF4444",
       "purple": "#8B5CF6",
-      "ghostNode": "rgba(8, 145, 178, 0.10)"
+      "ghostNode": "rgba(8, 145, 178, 0.10)",
+      "focusRingColor": "#0891B2"
     },
     "forest": {
       "background": "#F4FAF4",
@@ -80,7 +83,8 @@
       "warning": "#F59E0B",
       "danger": "#EF4444",
       "purple": "#8B5CF6",
-      "ghostNode": "rgba(47, 158, 85, 0.10)"
+      "ghostNode": "rgba(47, 158, 85, 0.10)",
+      "focusRingColor": "#2F9E55"
     }
   },
   "radius": {

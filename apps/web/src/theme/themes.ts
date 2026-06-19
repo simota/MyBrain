@@ -48,5 +48,6 @@ export function colorVarsForTheme(id: ThemeId): CssVars {
     '--color-danger': palette.danger,
     '--color-purple': palette.purple,
     '--color-ghost': palette.ghostNode,
+    '--color-focus-ring': palette.focusRingColor,
   };
 }
