@@ -172,17 +172,17 @@ describe('useIdeaMap', () => {
     expect(result.current.selectedNode).toMatchObject({ id: 'root', label: '教育現場の業務改善AI' });
   });
 
-  test('generates five local initial idea candidates from the submitted theme', () => {
+  test('starts a blank map with only the theme root node', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
       result.current.startTheme('教育現場の業務改善AI');
     });
 
-    const initialCandidates = result.current.nodes.filter((node) => node.type === 'idea' && !node.parentId);
-
-    expect(initialCandidates).toHaveLength(5);
-    expect(initialCandidates.every((node) => node.description?.includes('教育現場の業務改善AI'))).toBe(true);
+    expect(result.current.nodes).toHaveLength(1);
+    expect(result.current.nodes[0]).toMatchObject({ id: 'root', type: 'root', label: '教育現場の業務改善AI' });
+    expect(result.current.selectedNode.id).toBe('root');
+    expect(result.current.visibleGhosts).toHaveLength(0);
   });
 
   test('keeps the map closed when theme input is empty', () => {
@@ -201,7 +201,6 @@ describe('useIdeaMap', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.startTheme('AI BtoB SaaS');
       result.current.setSelectedNodeId('sales');
     });
     act(() => {
@@ -231,7 +230,6 @@ describe('useIdeaMap', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.startTheme('AI BtoB SaaS');
       result.current.setSelectedNodeId('sales');
     });
     act(() => {
@@ -267,10 +265,7 @@ describe('useIdeaMap', () => {
       first.result.current.startTheme('製造業向けAI');
     });
     act(() => {
-      first.result.current.setSelectedNodeId('sales');
-    });
-    act(() => {
-      first.result.current.editSelectedNode('製造業営業AI');
+      first.result.current.addChildNode('製造業営業AI');
     });
 
     expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('製造業営業AI');
@@ -279,7 +274,7 @@ describe('useIdeaMap', () => {
 
     expect(second.result.current.hasStarted).toBe(true);
     expect(second.result.current.theme).toBe('製造業向けAI');
-    expect(second.result.current.selectedNode).toMatchObject({ id: 'sales', label: '製造業営業AI' });
+    expect(second.result.current.selectedNode).toMatchObject({ id: 'user-node-1', label: '製造業営業AI' });
   });
 
   test('moves a known node and ignores unknown node movement', () => {
@@ -289,11 +284,11 @@ describe('useIdeaMap', () => {
       result.current.startTheme('AI BtoB SaaS');
     });
     act(() => {
-      expect(result.current.moveNode('sales', { left: '34%', top: '18%' })).toBe(true);
+      expect(result.current.moveNode('root', { left: '34%', top: '18%' })).toBe(true);
       expect(result.current.moveNode('missing-node', { left: '1%', top: '1%' })).toBe(false);
     });
 
-    expect(result.current.nodes.find((node) => node.id === 'sales')?.position).toEqual({ left: '34%', top: '18%' });
+    expect(result.current.nodes.find((node) => node.id === 'root')?.position).toEqual({ left: '34%', top: '18%' });
     expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('"left":"34%"');
   });
 
@@ -304,19 +299,25 @@ describe('useIdeaMap', () => {
       result.current.startTheme('AI BtoB SaaS');
     });
     act(() => {
-      expect(result.current.addConnection('sales', 'reports')).toBe(true);
-      expect(result.current.addConnection('sales', 'reports')).toBe(false);
-      expect(result.current.addConnection('sales', 'sales')).toBe(false);
-      expect(result.current.addConnection('missing', 'reports')).toBe(false);
+      result.current.addNode('案A', { left: '20%', top: '20%' });
+    });
+    act(() => {
+      result.current.addNode('案B', { left: '60%', top: '20%' });
+    });
+    act(() => {
+      expect(result.current.addConnection('user-node-1', 'user-node-2')).toBe(true);
+      expect(result.current.addConnection('user-node-1', 'user-node-2')).toBe(false);
+      expect(result.current.addConnection('user-node-1', 'user-node-1')).toBe(false);
+      expect(result.current.addConnection('missing', 'user-node-2')).toBe(false);
     });
 
     expect(result.current.connections).toHaveLength(1);
-    expect(result.current.connections[0]).toMatchObject({ sourceNodeId: 'sales', targetNodeId: 'reports', kind: 'custom' });
-    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('connection-sales-reports');
+    expect(result.current.connections[0]).toMatchObject({ sourceNodeId: 'user-node-1', targetNodeId: 'user-node-2', kind: 'custom' });
+    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('connection-user-node-1-user-node-2');
 
     act(() => {
-      expect(result.current.removeConnection('connection-sales-reports')).toBe(true);
-      expect(result.current.removeConnection('connection-sales-reports')).toBe(false);
+      expect(result.current.removeConnection('connection-user-node-1-user-node-2')).toBe(true);
+      expect(result.current.removeConnection('connection-user-node-1-user-node-2')).toBe(false);
     });
 
     expect(result.current.connections).toHaveLength(0);
@@ -327,13 +328,12 @@ describe('useIdeaMap', () => {
 
     act(() => {
       result.current.startTheme('教育現場の業務改善AI');
-      result.current.setSelectedNodeId('faq');
     });
 
     expect(result.current.markdownDraft).toContain('# 教育現場の業務改善AI');
     expect(result.current.markdownDraft).toContain('## 仮説');
     expect(result.current.markdownDraft).toContain('## マップ概要');
-    expect(result.current.markdownDraft).toContain('社内FAQ AI');
+    expect(result.current.markdownDraft).toContain('教育現場の業務改善AI');
     expect(result.current.markdownDraft).toContain('## 次の検証アクション');
   });
 

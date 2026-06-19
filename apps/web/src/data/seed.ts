@@ -1,6 +1,17 @@
 import { makeGhost, makeNode } from '../domain/nodeFactory';
 import type { GhostSuggestion, IdeaNode } from '../domain/types';
 
+// A fresh map starts blank: just the central theme node, no demo branches or ghosts. This is what
+// startTheme / startOver build. The rich `initialNodes` / `initialGhosts` below are NOT the live
+// starting state — they remain as the MockAiClient ghost templates (see lib/ai.ts) and as a sample
+// fixture for tests. They are never shown to the user as the initial map.
+export function makeRootNode(theme: string): IdeaNode {
+  return makeNode('root', theme, 'root', { left: '44%', top: '40%' }, {
+    description: '入力テーマ',
+    icon: '⚛',
+  });
+}
+
 export const initialNodes: IdeaNode[] = [
   makeNode('root', 'AI BtoB SaaS', 'root', { left: '46%', top: '9%' }, {
     description: '中心テーマ',

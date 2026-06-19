@@ -75,6 +75,13 @@ function App() {
     ideaMap.startTheme(themeInput);
   }
 
+  function handleStartOver() {
+    ideaMap.startOver();
+    setThemeInput('');
+    setNavDrawer(null);
+    setIsFullscreen(false);
+  }
+
   function handleThemeKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== 'Enter' || event.shiftKey) return;
 
@@ -182,6 +189,7 @@ function App() {
         <TopBar
           projectTitle={ideaMap.hasStarted ? `${ideaMap.theme}案` : '新しい事業テーマ'}
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
+          onStartOver={ideaMap.hasStarted ? handleStartOver : undefined}
           theme={theme}
           onChangeTheme={setTheme}
           mode={ideaMap.mode}

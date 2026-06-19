@@ -2,13 +2,34 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from './App';
+import { initialGhosts, initialNodes } from './data/seed';
+
+// The product starts a fresh theme as a blank, root-only map. Feature tests below need a populated
+// map, so they seed the rich sample fixture directly through the local-draft persistence the hook
+// restores from — this opens the workspace with sample content without going through the start form.
+function seedSampleDraft(theme: string) {
+  const nodes = initialNodes.map((node) => (node.id === 'root' ? { ...node, label: theme } : node));
+  localStorage.setItem(
+    'ideamap.local-draft.v1',
+    JSON.stringify({
+      version: 1,
+      hasStarted: true,
+      theme,
+      mode: '深掘り',
+      nodes,
+      connections: [],
+      ghosts: initialGhosts,
+      nodeComments: [],
+      selectedNodeId: 'root',
+      selectedPromptActionId: 'customer_profile',
+    }),
+  );
+}
 
 async function renderStartedApp(theme = 'AI BtoB SaaS') {
   const user = userEvent.setup();
+  seedSampleDraft(theme);
   render(<App />);
-
-  await user.type(screen.getByLabelText('事業テーマ'), theme);
-  await user.click(screen.getByRole('button', { name: '初期マップへ進む' }));
 
   return user;
 }
@@ -65,7 +86,7 @@ describe('App behavior', () => {
     expect(screen.getByRole('heading', { level: 1, name: '医療事務AI' })).toBeInTheDocument();
   });
 
-  test('renders the initial seeded nodes after theme submission', async () => {
+  test('opens the workspace with a restored sample map', async () => {
     await renderStartedApp();
     const selectedThemeNode = screen
       .getAllByRole('button', { name: /AI BtoB SaaS/ })
@@ -76,6 +97,30 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: /社内FAQ AI/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'AI BtoB SaaS' })).toBeInTheDocument();
     expect(screen.getByLabelText('Mind-map Canvas')).toBeInTheDocument();
+  });
+
+  test('starting a theme opens a blank map with only the theme root (no demo nodes)', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(screen.getByLabelText('事業テーマ'), '医療事務AI');
+    await user.click(screen.getByRole('button', { name: '初期マップへ進む' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: '医療事務AI' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mind-map Canvas')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /社内FAQ AI/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /営業支援/ })).not.toBeInTheDocument();
+  });
+
+  test('新規作成 discards the current map, returns to the theme input, and clears the saved draft', async () => {
+    const user = await renderStartedApp('製造業向けAI');
+    expect(screen.getByRole('heading', { level: 1, name: '製造業向けAI' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /新規作成/ }));
+
+    expect(screen.getByLabelText('事業テーマ')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Mind-map Canvas')).not.toBeInTheDocument();
+    expect(localStorage.getItem('ideamap.local-draft.v1')).toBeNull();
   });
 
   test('selecting a node updates canvas focus and the Thinking Panel', async () => {

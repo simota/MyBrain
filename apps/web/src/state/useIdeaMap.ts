@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_VISIBLE_GHOSTS, modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
-import { initialGhosts, initialNodes } from '../data/seed';
+import { initialGhosts, initialNodes, makeRootNode } from '../data/seed';
 import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
 import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment, NodePosition } from '../domain/types';
@@ -155,22 +155,6 @@ function uniqueFreshGhosts(input: {
   }
 
   return freshGhosts.slice(0, MAX_VISIBLE_GHOSTS);
-}
-
-function buildLocalInitialNodes(theme: string): IdeaNode[] {
-  const descriptionsByNodeId: Record<string, string> = {
-    sales: `${theme}を営業・提案業務へ応用する案`,
-    recruiting: `${theme}を採用・オンボーディングへ応用する案`,
-    reports: `${theme}を業界特化レポートへ応用する案`,
-    subsidy: `${theme}を申請・要件確認へ応用する案`,
-    faq: `${theme}を社内FAQとナレッジ検索へ絞る案`,
-  };
-
-  return initialNodes.map((node) => {
-    if (node.id === 'root') return { ...node, label: theme, description: '入力テーマ' };
-    if (node.type === 'idea') return { ...node, description: descriptionsByNodeId[node.id] ?? `${theme}から展開する候補` };
-    return node;
-  });
 }
 
 function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
@@ -414,16 +398,43 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     if (!nextTheme) return false;
 
     invalidatePendingAiRequest();
-    // A fresh theme starts a new document; the previous theme's edits are no longer undoable.
+    // A fresh theme starts a new, blank document — just the central theme node. The user grows the
+    // map from scratch via manual nodes and AI suggestions; no demo branches or ghosts are seeded.
     resetHistory();
     setTheme(nextTheme);
-    setNodes(buildLocalInitialNodes(nextTheme));
+    setNodes([makeRootNode(nextTheme)]);
     connectionsRef.current = [];
     setConnections([]);
+    setGhosts([]);
     setNodeComments([]);
     setSelectedNodeId('root');
     setHasStarted(true);
     return true;
+  }
+
+  // Discard the current map and return to the theme-input screen so the user can start over. The
+  // saved draft is cleared so a remount lands on the start screen, not the discarded map.
+  function startOver() {
+    invalidatePendingAiRequest();
+    resetHistory();
+
+    const storage = getLocalStorage();
+    try {
+      storage?.removeItem(LOCAL_DRAFT_STORAGE_KEY);
+    } catch (_error: unknown) {
+      // Best-effort: failing to clear the draft must not block returning to the start screen.
+    }
+
+    setHasStarted(false);
+    setTheme('AI BtoB SaaS');
+    setNodes([makeRootNode('新しい事業テーマ')]);
+    connectionsRef.current = [];
+    setConnections([]);
+    setGhosts([]);
+    setNodeComments([]);
+    setSelectedNodeId('root');
+    setSelectedPromptActionId('customer_profile');
+    setModeState('深掘り');
   }
 
   function addChildNodeFor(parentNodeId: string, rawLabel: string) {
@@ -726,6 +737,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     setMode,
     setSelectedPromptActionId: selectPromptAction,
     startTheme,
+    startOver,
     addChildNode,
     addChildNodeFor,
     addNode,
