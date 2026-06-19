@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { memo } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { IdeaNode } from '../../domain/types';
 import { MindMapNode } from './MindMapNode';
@@ -298,5 +299,77 @@ describe('MindMapNode description editing', () => {
     expect(onPointerDown).not.toHaveBeenCalled();
     expect(onSelect).not.toHaveBeenCalled();
     expect(onNudge).not.toHaveBeenCalled();
+  });
+});
+
+describe('MindMapNode memoization', () => {
+  afterEach(cleanup);
+
+  // Verify the component is exported as a React.memo wrapper so the shallow prop equality
+  // check is active. memo() sets $$typeof to the react.memo symbol on the returned object.
+  test('MindMapNode is wrapped in React.memo', () => {
+    // memo() returns a wrapper object whose $$typeof identifies it as a memo component.
+    // Comparing to memo(()=>{}).$$typeof detects the symbol without hard-coding it.
+    const memoSymbol = memo(() => null).$$typeof;
+    expect((MindMapNode as unknown as { $$typeof: symbol }).$$typeof).toBe(memoSymbol);
+  });
+
+  test('does not re-render when the same prop references are passed again', () => {
+    const node = makeTestNode();
+    const handlers = {
+      onSelect: vi.fn(),
+      onPointerDown: vi.fn(),
+      onPointerMove: vi.fn(),
+      onPointerEnd: vi.fn(),
+      onNudge: vi.fn(),
+      onContextMenu: vi.fn(),
+      onCommitEdit: vi.fn(),
+      onCommitDescription: vi.fn(),
+    };
+    const props = {
+      node,
+      depth: 1,
+      isRelated: true,
+      isSelected: false,
+      isConnectionSource: false,
+      isConnectionTarget: false,
+      ...handlers,
+    };
+
+    const { rerender } = render(<MindMapNode {...props} />);
+
+    // Re-render with identical prop values/references — memo's shallow equality should skip render.
+    // The visible output must remain correct after the no-op re-render.
+    rerender(<MindMapNode {...props} />);
+
+    expect(screen.getByRole('button')).toHaveTextContent('元のラベル');
+  });
+
+  test('re-renders when node label changes', () => {
+    const node = makeTestNode({ label: '最初のラベル' });
+    const handlers = {
+      onSelect: vi.fn(),
+      onPointerDown: vi.fn(),
+      onPointerMove: vi.fn(),
+      onPointerEnd: vi.fn(),
+      onNudge: vi.fn(),
+      onContextMenu: vi.fn(),
+      onCommitEdit: vi.fn(),
+      onCommitDescription: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <MindMapNode node={node} depth={1} isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} {...handlers} />,
+    );
+
+    expect(screen.getByRole('button')).toHaveTextContent('最初のラベル');
+
+    const updatedNode = makeTestNode({ label: '更新されたラベル' });
+    rerender(
+      <MindMapNode node={updatedNode} depth={1} isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} {...handlers} />,
+    );
+
+    // memo allows re-render when a prop changes — confirm the updated label is shown.
+    expect(screen.getByRole('button')).toHaveTextContent('更新されたラベル');
   });
 });

@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -43,7 +44,10 @@ const nudgeByKey: Record<string, { x: number; y: number }> = {
   ArrowLeft: { x: -1, y: 0 },
 };
 
-export function MindMapNode({
+// React.memo prevents non-dragged nodes from re-rendering on every drag frame. The parent canvas
+// re-renders whenever any node's position changes (drag), but a non-dragged node's props are
+// unchanged — memo lets React skip its render entirely via shallow prop equality.
+export const MindMapNode = memo(function MindMapNode({
   node,
   depth,
   isRelated,
@@ -273,4 +277,4 @@ export function MindMapNode({
       ))}
     </button>
   );
-}
+});
