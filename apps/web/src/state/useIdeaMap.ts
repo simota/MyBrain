@@ -252,6 +252,14 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   // instead of recording the restore as a brand-new edit.
   const isRestoring = useRef(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+  // True while a node drag is in progress. Both the history effect and the autosave effect check
+  // this ref and skip their work during the drag; only the final commitMove clears it, allowing a
+  // single snapshot to be recorded (and a single localStorage flush to happen) at drag-end.
+  const isDragging = useRef(false);
+  // The nodes array reference captured at drag-start. Compared with the nodes reference at
+  // commitMove time: if they differ (the drag actually moved the node), the history effect records
+  // exactly one entry for the whole drag, not one per pointermove frame.
+  const preDragNodes = useRef<IdeaNode[] | null>(null);
 
   connectionsRef.current = connections;
 
@@ -279,6 +287,10 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   void historyVersion;
 
   useEffect(() => {
+    // Skip the autosave flush on every intermediate drag frame; commitMove clears isDragging
+    // so the effect runs exactly once at drag-end (when nodes reference has the final position).
+    if (isDragging.current) return;
+
     if (!hasStarted) return;
 
     onPersistRef.current?.({
@@ -314,7 +326,11 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   // changes (selectedNodeId/selectedPromptActionId) must not create history entries. The first run
   // just seeds `present`; subsequent real edits push the prior `present` onto `past` and drop the
   // redo future. Restores set `isRestoring`, which this effect consumes without recording.
+  // During a node drag, isDragging is true for every intermediate pointermove frame; the effect
+  // returns early so only commitMove's final setNodes produces one history entry.
   useEffect(() => {
+    if (isDragging.current) return;
+
     if (isRestoring.current) {
       isRestoring.current = false;
       presentSnapshot.current = currentSnapshot;
@@ -564,6 +580,37 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     return true;
   }
 
+  // Signal that a pointer-drag is about to begin. Sets isDragging so intermediate pointermove
+  // setNodes calls skip the history and autosave effects until commitMove is called.
+  function startMove(nodeId: string) {
+    if (!nodes.some((node) => node.id === nodeId)) return false;
+
+    isDragging.current = true;
+    preDragNodes.current = nodes;
+    return true;
+  }
+
+  // Finalize a drag: write the terminal position, then clear isDragging so the next React render's
+  // history and autosave effects fire exactly once for the whole drag. If the position has not
+  // changed from the pre-drag snapshot (tap-without-move) we skip setNodes entirely to avoid
+  // creating a new array reference, which would otherwise push a spurious history entry.
+  function commitMove(nodeId: string, position: NodePosition) {
+    const savedPreDrag = preDragNodes.current;
+    isDragging.current = false;
+    preDragNodes.current = null;
+
+    if (!nodes.some((node) => node.id === nodeId)) return false;
+
+    // If position is unchanged from drag-start, skip setNodes to avoid a spurious history entry.
+    const preDragNode = savedPreDrag?.find((node) => node.id === nodeId);
+    if (preDragNode && preDragNode.position.left === position.left && preDragNode.position.top === position.top) {
+      return true;
+    }
+
+    setNodes((current) => current.map((node) => (node.id === nodeId ? { ...node, position } : node)));
+    return true;
+  }
+
   // Reposition the whole map into a tidy top-down tree in one batch. A single setNodes replaces the
   // nodes array by reference, so the history effect records exactly one undo entry; selection and
   // every other document field are left untouched. No-ops (returns false, no history) on a map too
@@ -769,6 +816,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     deleteSelectedNode,
     deleteNode,
     moveNode,
+    startMove,
+    commitMove,
     autoLayout,
     addConnection,
     removeConnection,

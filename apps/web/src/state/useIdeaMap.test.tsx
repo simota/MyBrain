@@ -994,4 +994,86 @@ describe('useIdeaMap', () => {
     expect(result.current.canRedo).toBe(false);
     expect(result.current.nodes.find((node) => node.id === 'reports')?.label).toBe('別の編集');
   });
+
+  // AC-DRAG-01: A complete pointer-drag (startMove + N intermediate moveNode calls + commitMove)
+  // must produce exactly one undo-stack entry. A single undo must restore every node to its
+  // pre-drag position and leave the stack empty (canUndo=false).
+  test('AC-DRAG-01 a full drag produces exactly 1 undo entry and restores pre-drag positions', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    // Capture pre-drag positions for all nodes.
+    const preDragPositions = new Map(result.current.nodes.map((node) => [node.id, node.position]));
+    expect(result.current.canUndo).toBe(false);
+
+    // Simulate a drag: startMove → several intermediate moveNode calls → commitMove.
+    act(() => {
+      result.current.startMove('sales');
+    });
+    act(() => {
+      result.current.moveNode('sales', { left: '40%', top: '20%' });
+    });
+    act(() => {
+      result.current.moveNode('sales', { left: '45%', top: '22%' });
+    });
+    act(() => {
+      result.current.moveNode('sales', { left: '50%', top: '25%' });
+    });
+    act(() => {
+      result.current.commitMove('sales', { left: '50%', top: '25%' });
+    });
+
+    // After commitMove the final position is visible.
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.position).toEqual({ left: '50%', top: '25%' });
+
+    // Exactly one history entry: canUndo is true but a single undo empties the stack.
+    expect(result.current.canUndo).toBe(true);
+
+    act(() => {
+      result.current.undo();
+    });
+
+    expect(result.current.canUndo).toBe(false);
+    // All nodes are back to their pre-drag positions.
+    for (const node of result.current.nodes) {
+      expect(node.position).toEqual(preDragPositions.get(node.id));
+    }
+  });
+
+  // AC-DRAG-02: Selecting a different node (setSelectedNodeId / Tab-equivalent) must not create
+  // a history entry because selection is intentionally excluded from the history effect deps.
+  test('AC-DRAG-02 selection-only changes do not add a history entry', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    expect(result.current.canUndo).toBe(false);
+
+    // Switch the selected node (a pure selection-only change).
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+    expect(result.current.canUndo).toBe(false);
+
+    act(() => {
+      result.current.setSelectedNodeId('faq');
+    });
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  // AC-DRAG-03: A tap-drag (startMove + commitMove without any intermediate moveNode) must not
+  // create a history entry because the position never changed from the pre-drag snapshot.
+  test('AC-DRAG-03 a tap without movement produces no undo entry', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    const preDragPosition = result.current.nodes.find((node) => node.id === 'sales')?.position;
+
+    act(() => {
+      result.current.startMove('sales');
+    });
+    act(() => {
+      // commitMove with the same position (no movement).
+      result.current.commitMove('sales', preDragPosition!);
+    });
+
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.position).toEqual(preDragPosition);
+  });
 });
