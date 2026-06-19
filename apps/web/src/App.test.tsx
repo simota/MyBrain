@@ -4,13 +4,18 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from './App';
 import { initialGhosts, initialNodes } from './data/seed';
 
+const CANVAS_ID = 'canvas-1';
+const CANVAS_DOC_KEY = `ideamap.canvas.${CANVAS_ID}.v1`;
+const CANVAS_INDEX_KEY = 'ideamap.canvas-index.v1';
+
 // The product starts a fresh theme as a blank, root-only map. Feature tests below need a populated
-// map, so they seed the rich sample fixture directly through the local-draft persistence the hook
-// restores from — this opens the workspace with sample content without going through the start form.
-function seedSampleDraft(theme: string) {
+// map, so they seed the rich sample fixture directly into the canvas store (index + per-canvas
+// document) the library restores from — this opens the workspace with sample content, with the
+// seeded canvas already active, without going through the home screen or the start form.
+function seedSampleCanvas(theme: string) {
   const nodes = initialNodes.map((node) => (node.id === 'root' ? { ...node, label: theme } : node));
   localStorage.setItem(
-    'ideamap.local-draft.v1',
+    CANVAS_DOC_KEY,
     JSON.stringify({
       version: 1,
       hasStarted: true,
@@ -24,12 +29,29 @@ function seedSampleDraft(theme: string) {
       selectedPromptActionId: 'customer_profile',
     }),
   );
+  localStorage.setItem(
+    CANVAS_INDEX_KEY,
+    JSON.stringify({
+      version: 1,
+      activeId: CANVAS_ID,
+      canvases: [{ id: CANVAS_ID, title: theme, nodeCount: nodes.length, createdAt: 1, updatedAt: 1 }],
+    }),
+  );
 }
 
 async function renderStartedApp(theme = 'AI BtoB SaaS') {
   const user = userEvent.setup();
-  seedSampleDraft(theme);
+  seedSampleCanvas(theme);
   render(<App />);
+
+  return user;
+}
+
+// Start from an empty home and create a fresh canvas, landing on its (blank) theme-input form.
+async function renderNewCanvas() {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole('button', { name: /新規作成/ }));
 
   return user;
 }
@@ -43,9 +65,18 @@ describe('App behavior', () => {
     });
   });
 
-  test('renders the theme input flow before opening the map', () => {
+  test('shows an empty canvas home before any canvas exists', () => {
     cleanup();
     render(<App />);
+
+    expect(screen.getByLabelText('キャンバス一覧')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /新規作成/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Mind-map Canvas')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('事業テーマ')).not.toBeInTheDocument();
+  });
+
+  test('creating a canvas opens its theme input form', async () => {
+    await renderNewCanvas();
 
     expect(screen.getByLabelText('事業テーマ')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '初期マップへ進む' })).toBeDisabled();
@@ -53,7 +84,11 @@ describe('App behavior', () => {
   });
 
   test('submitting a theme opens the initial root map with that theme', async () => {
-    await renderStartedApp('教育現場の業務改善AI');
+    const user = await renderNewCanvas();
+
+    await user.type(screen.getByLabelText('事業テーマ'), '教育現場の業務改善AI');
+    await user.click(screen.getByRole('button', { name: '初期マップへ進む' }));
+
     const selectedThemeNode = screen
       .getAllByRole('button', { name: /教育現場の業務改善AI/ })
       .find((button) => button.getAttribute('aria-pressed') === 'true');
@@ -65,8 +100,7 @@ describe('App behavior', () => {
   });
 
   test('uses a theme template to start the map', async () => {
-    const user = userEvent.setup();
-    render(<App />);
+    const user = await renderNewCanvas();
 
     await user.click(screen.getByRole('button', { name: '個人開発' }));
     expect(screen.getByLabelText('事業テーマ')).toHaveValue('個人開発で作れる業務効率化ツール');
@@ -77,8 +111,7 @@ describe('App behavior', () => {
   });
 
   test('starts the map with Enter from the theme input', async () => {
-    const user = userEvent.setup();
-    render(<App />);
+    const user = await renderNewCanvas();
 
     await user.type(screen.getByLabelText('事業テーマ'), '医療事務AI');
     await user.keyboard('{Enter}');
@@ -100,8 +133,7 @@ describe('App behavior', () => {
   });
 
   test('starting a theme opens a blank map with only the theme root (no demo nodes)', async () => {
-    const user = userEvent.setup();
-    render(<App />);
+    const user = await renderNewCanvas();
 
     await user.type(screen.getByLabelText('事業テーマ'), '医療事務AI');
     await user.click(screen.getByRole('button', { name: '初期マップへ進む' }));
@@ -112,15 +144,15 @@ describe('App behavior', () => {
     expect(screen.queryByRole('button', { name: /営業支援/ })).not.toBeInTheDocument();
   });
 
-  test('新規作成 discards the current map, returns to the theme input, and clears the saved draft', async () => {
+  test('一覧へ returns to the canvas home with the canvas listed', async () => {
     const user = await renderStartedApp('製造業向けAI');
     expect(screen.getByRole('heading', { level: 1, name: '製造業向けAI' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /新規作成/ }));
+    await user.click(screen.getByRole('button', { name: /一覧へ/ }));
 
-    expect(screen.getByLabelText('事業テーマ')).toBeInTheDocument();
+    expect(screen.getByLabelText('キャンバス一覧')).toBeInTheDocument();
     expect(screen.queryByLabelText('Mind-map Canvas')).not.toBeInTheDocument();
-    expect(localStorage.getItem('ideamap.local-draft.v1')).toBeNull();
+    expect(screen.getByRole('button', { name: /製造業向けAI を開く/ })).toBeInTheDocument();
   });
 
   test('selecting a node updates canvas focus and the Thinking Panel', async () => {
@@ -323,7 +355,7 @@ describe('App behavior', () => {
 
     expect(screen.getByLabelText('ブラウザ内保存復元')).toBeInTheDocument();
     expect(screen.getByText('ブラウザ内に自動保存中')).toBeInTheDocument();
-    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('製造業営業AI');
+    expect(localStorage.getItem(CANVAS_DOC_KEY)).toContain('製造業営業AI');
 
     render(<App />);
 
@@ -659,5 +691,111 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: /やり直し/ }));
     expect(screen.getByRole('button', { name: /新しい枝/ })).toBeInTheDocument();
+  });
+});
+
+describe('Canvas home CRUD', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function seedDoc(id: string, theme: string) {
+    const nodes = initialNodes.map((node) => (node.id === 'root' ? { ...node, label: theme } : node));
+    localStorage.setItem(
+      `ideamap.canvas.${id}.v1`,
+      JSON.stringify({
+        version: 1,
+        hasStarted: true,
+        theme,
+        mode: '深掘り',
+        nodes,
+        connections: [],
+        ghosts: [],
+        nodeComments: [],
+        selectedNodeId: 'root',
+        selectedPromptActionId: 'customer_profile',
+      }),
+    );
+  }
+
+  // Seed a home with multiple canvases and no active one, so App opens on the list.
+  function seedHome(entries: Array<{ id: string; title: string; updatedAt: number }>) {
+    for (const entry of entries) seedDoc(entry.id, entry.title);
+    localStorage.setItem(
+      'ideamap.canvas-index.v1',
+      JSON.stringify({
+        version: 1,
+        activeId: null,
+        canvases: entries.map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          nodeCount: 9,
+          createdAt: entry.updatedAt,
+          updatedAt: entry.updatedAt,
+        })),
+      }),
+    );
+  }
+
+  test('lists canvases newest-first and opens the picked one', async () => {
+    const user = userEvent.setup();
+    seedHome([
+      { id: 'c-old', title: '古い案', updatedAt: 1000 },
+      { id: 'c-new', title: '新しい案', updatedAt: 2000 },
+    ]);
+    render(<App />);
+
+    const cards = within(screen.getByLabelText('キャンバスカード一覧')).getAllByRole('button', { name: /を開く/ });
+    expect(cards[0]).toHaveAccessibleName(/新しい案/);
+    expect(cards[1]).toHaveAccessibleName(/古い案/);
+
+    await user.click(screen.getByRole('button', { name: /古い案 を開く/ }));
+
+    expect(screen.getByRole('heading', { level: 1, name: '古い案' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mind-map Canvas')).toBeInTheDocument();
+  });
+
+  test('creates a new canvas from the home create button', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /新規作成/ }));
+
+    // A brand-new canvas lands on its blank theme form.
+    expect(screen.getByLabelText('事業テーマ')).toBeInTheDocument();
+  });
+
+  test('renames a canvas from the home list', async () => {
+    const user = userEvent.setup();
+    seedHome([{ id: 'c-1', title: '元タイトル', updatedAt: 1000 }]);
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: '名前変更' }));
+    const input = screen.getByLabelText('新しいタイトル');
+    await user.clear(input);
+    await user.type(input, '新タイトル');
+    await user.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(screen.getByRole('button', { name: /新タイトル を開く/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /元タイトル を開く/ })).not.toBeInTheDocument();
+    expect(localStorage.getItem('ideamap.canvas-index.v1')).toContain('新タイトル');
+    expect(localStorage.getItem('ideamap.canvas.c-1.v1')).toContain('新タイトル');
+  });
+
+  test('deletes a canvas from the home list after confirmation', async () => {
+    const user = userEvent.setup();
+    seedHome([
+      { id: 'c-keep', title: '残す案', updatedAt: 2000 },
+      { id: 'c-drop', title: '消す案', updatedAt: 1000 },
+    ]);
+    render(<App />);
+
+    const dropCard = screen.getByRole('button', { name: /消す案 を開く/ }).closest('article') as HTMLElement;
+    await user.click(within(dropCard).getByRole('button', { name: '削除' }));
+    await user.click(within(dropCard).getByRole('button', { name: '削除する' }));
+
+    expect(screen.queryByRole('button', { name: /消す案 を開く/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /残す案 を開く/ })).toBeInTheDocument();
+    expect(localStorage.getItem('ideamap.canvas.c-drop.v1')).toBeNull();
   });
 });

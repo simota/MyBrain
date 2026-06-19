@@ -1,0 +1,160 @@
+import { useState, type FormEvent } from 'react';
+import type { CanvasIndexEntry } from '../../data/canvasStore';
+import { cssVars } from '../../theme/cssVars';
+import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
+
+interface CanvasHomeProps {
+  canvases: CanvasIndexEntry[];
+  theme: ThemeId;
+  onChangeTheme: (theme: ThemeId) => void;
+  onCreate: () => void;
+  onOpen: (id: string) => void;
+  onRename: (id: string, title: string) => void;
+  onDelete: (id: string) => void;
+}
+
+function formatUpdatedAt(updatedAt: number) {
+  try {
+    return new Date(updatedAt).toLocaleDateString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric' });
+  } catch (_error: unknown) {
+    return '';
+  }
+}
+
+export function CanvasHome({ canvases, theme, onChangeTheme, onCreate, onOpen, onRename, onDelete }: CanvasHomeProps) {
+  return (
+    <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
+      <header className="top-bar">
+        <div className="brand">IdeaMap Studio</div>
+        <div className="project-title">キャンバス一覧</div>
+        <label className="theme-select" style={{ marginLeft: 'auto' }}>
+          <span className="theme-select-label">テーマ</span>
+          <select aria-label="カラーテーマ" value={theme} onChange={(event) => onChangeTheme(event.target.value as ThemeId)}>
+            {THEMES.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </header>
+
+      <main className="canvas-home" aria-label="キャンバス一覧">
+        <div className="canvas-home-head">
+          <h1 className="canvas-home-title">キャンバス</h1>
+          <button type="button" className="primary-action" onClick={onCreate}>
+            ＋ 新規作成
+          </button>
+        </div>
+
+        {canvases.length === 0 ? (
+          <p className="canvas-home-empty">
+            まだキャンバスはありません。「新規作成」から最初の事業テーマを始めましょう。
+          </p>
+        ) : (
+          <ul className="canvas-grid" aria-label="キャンバスカード一覧">
+            {canvases.map((canvas) => (
+              <li key={canvas.id}>
+                <CanvasCard canvas={canvas} onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function CanvasCard({
+  canvas,
+  onOpen,
+  onRename,
+  onDelete,
+}: {
+  canvas: CanvasIndexEntry;
+  onOpen: (id: string) => void;
+  onRename: (id: string, title: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  // A card is either viewing, renaming (inline input), or confirming a delete — only one at a time.
+  const [editMode, setEditMode] = useState<'view' | 'rename' | 'confirm-delete'>('view');
+  const [draftTitle, setDraftTitle] = useState(canvas.title);
+
+  function handleRenameSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const next = draftTitle.trim();
+    if (next) onRename(canvas.id, next);
+    setEditMode('view');
+  }
+
+  if (editMode === 'rename') {
+    return (
+      <form className="canvas-card canvas-card-editing" onSubmit={handleRenameSubmit} aria-label={`${canvas.title} の名前を変更`}>
+        <label className="canvas-card-rename-label" htmlFor={`rename-${canvas.id}`}>
+          新しいタイトル
+        </label>
+        <input
+          id={`rename-${canvas.id}`}
+          className="canvas-card-rename-input"
+          value={draftTitle}
+          onChange={(event) => setDraftTitle(event.target.value)}
+          autoFocus
+        />
+        <div className="canvas-card-actions">
+          <button type="submit" className="primary-action" disabled={draftTitle.trim().length === 0}>
+            保存
+          </button>
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={() => {
+              setDraftTitle(canvas.title);
+              setEditMode('view');
+            }}
+          >
+            キャンセル
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <article className="canvas-card">
+      <button type="button" className="canvas-card-open" aria-label={`${canvas.title} を開く`} onClick={() => onOpen(canvas.id)}>
+        <span className="canvas-card-name">{canvas.title}</span>
+        <span className="canvas-card-meta">
+          {canvas.nodeCount}ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}
+        </span>
+      </button>
+
+      {editMode === 'confirm-delete' ? (
+        <div className="canvas-card-actions" role="group" aria-label={`${canvas.title} を削除しますか`}>
+          <span className="canvas-card-confirm-text">削除しますか？</span>
+          <button type="button" className="secondary-action danger" onClick={() => onDelete(canvas.id)}>
+            削除する
+          </button>
+          <button type="button" className="secondary-action" onClick={() => setEditMode('view')}>
+            キャンセル
+          </button>
+        </div>
+      ) : (
+        <div className="canvas-card-actions">
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={() => {
+              setDraftTitle(canvas.title);
+              setEditMode('rename');
+            }}
+          >
+            名前変更
+          </button>
+          <button type="button" className="secondary-action" onClick={() => setEditMode('confirm-delete')}>
+            削除
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}

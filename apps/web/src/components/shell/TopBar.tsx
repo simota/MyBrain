@@ -5,14 +5,14 @@ import { THEMES, type ThemeId } from '../../theme/themes';
 interface TopBarProps {
   projectTitle?: string;
   onToggleFullscreen?: () => void;
-  onStartOver?: () => void;
+  onBackToHome?: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
   mode: Mode;
   onSelectMode: (mode: Mode) => void;
 }
 
-export function TopBar({ projectTitle = 'AI BtoB SaaS案', onToggleFullscreen, onStartOver, theme, onChangeTheme, mode, onSelectMode }: TopBarProps) {
+export function TopBar({ projectTitle = 'AI BtoB SaaS案', onToggleFullscreen, onBackToHome, theme, onChangeTheme, mode, onSelectMode }: TopBarProps) {
   return (
     <header className="top-bar" aria-label="Top Bar">
       <div className="brand">IdeaMap Studio</div>
@@ -40,9 +40,9 @@ export function TopBar({ projectTitle = 'AI BtoB SaaS案', onToggleFullscreen, o
           ))}
         </select>
       </label>
-      {onStartOver ? (
-        <button className="secondary-action" type="button" onClick={onStartOver}>
-          ＋ 新規作成
+      {onBackToHome ? (
+        <button className="secondary-action" type="button" onClick={onBackToHome}>
+          ← 一覧へ
         </button>
       ) : null}
       {onToggleFullscreen ? (

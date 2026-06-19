@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { UNTITLED_CANVAS_TITLE } from '../data/canvasStore';
 import { MAX_VISIBLE_GHOSTS, modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
 import { initialGhosts, initialNodes, makeRootNode } from '../data/seed';
 import { buildHypothesis } from '../domain/hypothesis';
@@ -9,6 +10,22 @@ import { createAiClient, type AiClient } from '../lib/ai';
 export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
 
 const LOCAL_DRAFT_STORAGE_KEY = 'ideamap.local-draft.v1';
+
+// Lightweight metadata the document reports to its owner (the canvas library) on every autosave.
+export interface PersistedCanvasMeta {
+  title: string;
+  nodeCount: number;
+  updatedAt: number;
+}
+
+interface UseIdeaMapOptions {
+  // Which localStorage slot this document reads from and autosaves to. Defaults to the single-draft
+  // key so standalone use (and the existing test suite) keeps its original behavior; the canvas
+  // library passes a per-canvas key.
+  storageKey?: string;
+  // Notified on each autosave so the canvas index can track title / node count / recency.
+  onPersist?: (meta: PersistedCanvasMeta) => void;
+}
 
 interface IdeaMapDraft {
   version: 1;
@@ -89,12 +106,12 @@ function getLocalStorage() {
   }
 }
 
-function readLocalDraft(): IdeaMapDraft | null {
+function readLocalDraft(storageKey: string): IdeaMapDraft | null {
   const storage = getLocalStorage();
   if (!storage) return null;
 
   try {
-    const raw = storage.getItem(LOCAL_DRAFT_STORAGE_KEY);
+    const raw = storage.getItem(storageKey);
     if (!raw) return null;
 
     const parsed: unknown = JSON.parse(raw);
@@ -198,8 +215,13 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
   ].join('\n');
 }
 
-export function useIdeaMap(aiClient: AiClient = createAiClient()) {
-  const restoredDraft = useMemo(() => readLocalDraft(), []);
+export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseIdeaMapOptions = {}) {
+  const storageKey = options.storageKey ?? LOCAL_DRAFT_STORAGE_KEY;
+  // Held in a ref so a fresh onPersist identity each render does not re-trigger the autosave effect.
+  const onPersistRef = useRef(options.onPersist);
+  onPersistRef.current = options.onPersist;
+
+  const restoredDraft = useMemo(() => readLocalDraft(storageKey), [storageKey]);
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
   const [theme, setTheme] = useState(restoredDraft?.theme ?? 'AI BtoB SaaS');
   // Default to '深掘り' — it preserves the previously hardcoded active TopBar tab and keeps the
@@ -258,6 +280,12 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
   useEffect(() => {
     if (!hasStarted) return;
 
+    onPersistRef.current?.({
+      title: theme.trim() || UNTITLED_CANVAS_TITLE,
+      nodeCount: nodes.length,
+      updatedAt: Date.now(),
+    });
+
     const storage = getLocalStorage();
     if (!storage) return;
 
@@ -275,11 +303,11 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     };
 
     try {
-      storage.setItem(LOCAL_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      storage.setItem(storageKey, JSON.stringify(draft));
     } catch (_error: unknown) {
       // Local autosave is best-effort; UI state must remain usable if storage is unavailable.
     }
-  }, [connections, ghosts, hasStarted, mode, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme]);
+  }, [connections, ghosts, hasStarted, mode, nodeComments, nodes, selectedNode.id, selectedPromptActionId, storageKey, theme]);
 
   // Record document edits onto the undo stack. Deps are the document fields only — selection-only
   // changes (selectedNodeId/selectedPromptActionId) must not create history entries. The first run
@@ -410,31 +438,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     setSelectedNodeId('root');
     setHasStarted(true);
     return true;
-  }
-
-  // Discard the current map and return to the theme-input screen so the user can start over. The
-  // saved draft is cleared so a remount lands on the start screen, not the discarded map.
-  function startOver() {
-    invalidatePendingAiRequest();
-    resetHistory();
-
-    const storage = getLocalStorage();
-    try {
-      storage?.removeItem(LOCAL_DRAFT_STORAGE_KEY);
-    } catch (_error: unknown) {
-      // Best-effort: failing to clear the draft must not block returning to the start screen.
-    }
-
-    setHasStarted(false);
-    setTheme('AI BtoB SaaS');
-    setNodes([makeRootNode('新しい事業テーマ')]);
-    connectionsRef.current = [];
-    setConnections([]);
-    setGhosts([]);
-    setNodeComments([]);
-    setSelectedNodeId('root');
-    setSelectedPromptActionId('customer_profile');
-    setModeState('深掘り');
   }
 
   function addChildNodeFor(parentNodeId: string, rawLabel: string) {
@@ -737,7 +740,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient()) {
     setMode,
     setSelectedPromptActionId: selectPromptAction,
     startTheme,
-    startOver,
     addChildNode,
     addChildNodeFor,
     addNode,
