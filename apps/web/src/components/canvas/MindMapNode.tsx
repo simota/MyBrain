@@ -26,6 +26,9 @@ interface MindMapNodeProps {
   onCommitDescription: (nodeId: string, description: string) => void;
   isConnectionSource: boolean;
   isConnectionTarget: boolean;
+  // True for a node that was just created and should open straight into label editing. A primitive
+  // (not a callback) so React.memo stays effective — only the freshly-created node sees it flip true.
+  autoEdit: boolean;
 }
 
 // Which field is being edited. A single editing state (rather than two booleans) makes label and
@@ -62,6 +65,7 @@ export const MindMapNode = memo(function MindMapNode({
   onCommitDescription,
   isConnectionSource,
   isConnectionTarget,
+  autoEdit,
 }: MindMapNodeProps) {
   // Inline editing lives entirely in local state; the confirmed map state is only touched on commit
   // via onCommitEdit / onCommitDescription. `editing` is the in-progress field + text; `null` means
@@ -83,6 +87,13 @@ export const MindMapNode = memo(function MindMapNode({
     field?.focus();
     field?.select();
   }, [editingField]);
+
+  // A freshly created node opens straight into label editing so the user can name it immediately.
+  // Runs only on the false→true edge of autoEdit; beginEditLabel no-ops if editing is already open.
+  useEffect(() => {
+    if (autoEdit) beginEditLabel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once on the autoEdit rising edge; beginEditLabel reads fresh node/editing state each call.
+  }, [autoEdit]);
 
   const variant = node.type === 'root' ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   // Colour is driven by tree depth (not the semantic `tone`): each level gets a distinct accent,
@@ -143,8 +154,13 @@ export const MindMapNode = memo(function MindMapNode({
     const nudge = nudgeByKey[event.key];
     if (!nudge) return;
 
-    const multiplier = event.shiftKey ? 5 : 2;
+    // Plain arrows navigate the selection across the tree — that is owned by the workspace-level
+    // keydown listener, so let the event bubble untouched. Alt+Arrow nudges (moves) this node a few
+    // px instead (Shift+Alt for a larger step); stop it from also bubbling into a navigation jump.
+    if (!event.altKey) return;
     event.preventDefault();
+    event.stopPropagation();
+    const multiplier = event.shiftKey ? 5 : 2;
     onNudge(node, { x: nudge.x * multiplier, y: nudge.y * multiplier });
   }
 
@@ -206,7 +222,7 @@ export const MindMapNode = memo(function MindMapNode({
       onPointerMove={(event) => (isEditing ? undefined : onPointerMove(node, event))}
       onPointerUp={(event) => (isEditing ? undefined : onPointerEnd(node, event))}
       aria-pressed={isSelected}
-      aria-keyshortcuts="ArrowUp ArrowRight ArrowDown ArrowLeft Shift+ArrowUp Shift+ArrowRight Shift+ArrowDown Shift+ArrowLeft F2"
+      aria-keyshortcuts="ArrowUp ArrowRight ArrowDown ArrowLeft Alt+ArrowUp Alt+ArrowRight Alt+ArrowDown Alt+ArrowLeft F2"
       title={isEditing ? undefined : 'Drag to move · Double-click to edit'}
     >
       <span className="node-title">

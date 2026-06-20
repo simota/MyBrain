@@ -18,6 +18,14 @@ function isEditableTarget(target: EventTarget | null) {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
 
+// Plain arrow keys navigate the selection across the tree (↑ parent, ↓ child, ←→ siblings).
+const arrowKeyToDirection: Record<string, 'up' | 'down' | 'left' | 'right'> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+};
+
 interface WorkspaceProps {
   // localStorage slot for this canvas's document; remount via `key` swaps documents cleanly.
   storageKey: string;
@@ -127,7 +135,25 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
         if (!insideCanvas) return;
 
         event.preventDefault();
-        ideaMap.selectNextNode();
+        // Shift+Tab cycles backward, plain Tab forward — the OS-standard forward/back pair.
+        if (event.shiftKey) ideaMap.selectPreviousNode();
+        else ideaMap.selectNextNode();
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node.focus')?.focus());
+        return;
+      }
+
+      const arrowDirection = arrowKeyToDirection[event.key];
+      if (arrowDirection) {
+        // Plain arrows move the selection across the tree, but only while focus is inside the canvas
+        // (on a node or nowhere) — elsewhere, native arrow behaviour (scrolling, field caret) is
+        // left intact. Alt+Arrow nudges the node instead and is handled (and stopped) by the node
+        // itself, so it never reaches here. Mirrors the Tab handler's focus follow-through.
+        const active = document.activeElement;
+        const insideCanvas = !active || active === document.body || active.classList.contains('map-node');
+        if (!insideCanvas) return;
+
+        event.preventDefault();
+        ideaMap.selectInDirection(arrowDirection);
         requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node.focus')?.focus());
         return;
       }
@@ -138,6 +164,26 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
         if (document.querySelector('.canvas[data-connecting="true"]')) return;
         event.preventDefault();
         ideaMap.addChildNode('新規ノード');
+        return;
+      }
+
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        // Delete/Backspace removes the selected node and its descendants. The editable-target guard
+        // at the top keeps this from firing while typing in a field; deleting the root is a no-op;
+        // and the removal is undoable (⌘/Ctrl+Z), which is the safety net this shortcut relies on.
+        // Skipped mid-connection so it never races the connection's own keyboard handling.
+        if (document.querySelector('.canvas[data-connecting="true"]')) return;
+        event.preventDefault();
+        // On a successful delete the focused node's button is removed; move focus to the node the
+        // selection falls back to (parent/root) so keyboard & screen-reader users keep their place,
+        // mirroring the Tab/Arrow focus follow-through. Guarded on success so a no-op root delete
+        // (deleteSelectedNode returns false) never steals focus.
+        if (ideaMap.deleteSelectedNode()) {
+          // Select the now-selected node by its pressed state, not the `.focus` variant class — the
+          // root node keeps its `root` variant even when selected, so a fall-back to root would
+          // otherwise leave focus stranded on <body>.
+          requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node[aria-pressed="true"]')?.focus());
+        }
         return;
       }
 
@@ -255,6 +301,8 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
           onDeleteNode={ideaMap.deleteNode}
           onEditNode={ideaMap.editNode}
           onEditNodeDescription={ideaMap.editNodeDescription}
+          pendingEditNodeId={ideaMap.pendingEditNodeId}
+          onConsumePendingEdit={ideaMap.consumePendingEdit}
         />
 
           {isFullscreen ? (

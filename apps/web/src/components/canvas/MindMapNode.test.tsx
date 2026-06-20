@@ -38,6 +38,7 @@ function renderNode(overrides: Partial<IdeaNode> = {}) {
       isSelected
       isConnectionSource={false}
       isConnectionTarget={false}
+      autoEdit={false}
       {...handlers}
     />,
   );
@@ -57,6 +58,54 @@ describe('MindMapNode inline editing', () => {
     const input = screen.getByLabelText('ノードのラベルを編集');
     expect(input).toHaveFocus();
     expect(onSelect).toHaveBeenCalledWith('node-1');
+  });
+
+  test('autoEdit opens label editing immediately with the text pre-selected (create-then-name)', () => {
+    const handlers = {
+      onSelect: vi.fn(),
+      onPointerDown: vi.fn(),
+      onPointerMove: vi.fn(),
+      onPointerEnd: vi.fn(),
+      onNudge: vi.fn(),
+      onContextMenu: vi.fn(),
+      onCommitEdit: vi.fn(),
+      onCommitDescription: vi.fn(),
+    };
+    const node = makeTestNode({ label: '新しい枝' });
+
+    render(
+      <MindMapNode
+        node={node}
+        depth={1}
+        isRelated
+        isSelected
+        isConnectionSource={false}
+        isConnectionTarget={false}
+        autoEdit
+        {...handlers}
+      />,
+    );
+
+    const input = screen.getByLabelText('ノードのラベルを編集');
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('新しい枝');
+    expect(handlers.onSelect).toHaveBeenCalledWith('node-1');
+  });
+
+  test('Alt+arrow nudges the node; a plain arrow does not (it bubbles up to navigate selection)', () => {
+    const { node, onNudge } = renderNode();
+    const button = screen.getByRole('button');
+
+    // Plain arrow: no nudge — the event is left to bubble to the workspace navigation handler.
+    fireEvent.keyDown(button, { key: 'ArrowRight' });
+    expect(onNudge).not.toHaveBeenCalled();
+
+    // Alt+arrow nudges by the base step; Shift+Alt by the larger step.
+    fireEvent.keyDown(button, { key: 'ArrowRight', altKey: true });
+    expect(onNudge).toHaveBeenLastCalledWith(node, { x: 2, y: 0 });
+
+    fireEvent.keyDown(button, { key: 'ArrowDown', altKey: true, shiftKey: true });
+    expect(onNudge).toHaveBeenLastCalledWith(node, { x: 0, y: 5 });
   });
 
   test('Enter commits the trimmed label via onCommitEdit', async () => {
@@ -333,6 +382,7 @@ describe('MindMapNode memoization', () => {
       isSelected: false,
       isConnectionSource: false,
       isConnectionTarget: false,
+      autoEdit: false,
       ...handlers,
     };
 
@@ -359,14 +409,14 @@ describe('MindMapNode memoization', () => {
     };
 
     const { rerender } = render(
-      <MindMapNode node={node} depth={1} isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} {...handlers} />,
+      <MindMapNode node={node} depth={1} isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} autoEdit={false} {...handlers} />,
     );
 
     expect(screen.getByRole('button')).toHaveTextContent('最初のラベル');
 
     const updatedNode = makeTestNode({ label: '更新されたラベル' });
     rerender(
-      <MindMapNode node={updatedNode} depth={1} isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} {...handlers} />,
+      <MindMapNode node={updatedNode} depth={1} isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} autoEdit={false} {...handlers} />,
     );
 
     // memo allows re-render when a prop changes — confirm the updated label is shown.

@@ -10,17 +10,20 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
   {
     title: 'ノード操作',
     items: [
-      { keys: 'Enter', label: '選択ノードに子ノードを追加' },
+      { keys: 'Enter', label: '選択ノードに子ノードを追加（そのまま名前を入力）' },
       { keys: 'F2 / ダブルクリック', label: 'ラベルを編集' },
-      { keys: '矢印キー', label: 'ノードを微移動（Shift+矢印で大きく）' },
+      { keys: 'Delete / Backspace', label: '選択ノードを削除（子孫ごと・⌘/Ctrl+Zで復元）' },
+      { keys: 'Alt + 矢印', label: 'ノードを微移動（Shift+Alt+矢印で大きく）' },
       { keys: 'ドラッグ', label: 'ノードを移動' },
-      { keys: '右クリック', label: 'メニュー（接続・子追加・削除）' },
+      { keys: '右クリック / 長押し', label: 'メニュー（接続・子追加・削除）。タッチは長押し' },
     ],
   },
   {
     title: '移動・表示',
     items: [
+      { keys: '矢印キー', label: '選択を移動（↑親 / ↓最初の子 / ←→兄弟）' },
       { keys: 'Tab', label: '次のノードへフォーカス移動' },
+      { keys: 'Shift + Tab', label: '前のノードへフォーカス移動' },
       { keys: 'L', label: 'ノードを自動整列（放射状）' },
       { keys: 'F', label: '全体をウィンドウに合わせて表示' },
       { keys: 'P', label: 'Thinkingパネルを折りたたむ / 開く' },

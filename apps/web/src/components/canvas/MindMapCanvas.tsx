@@ -29,6 +29,12 @@ import { useCanvasViewport } from './useCanvasViewport';
 // (just unreachable from the UI) so it can be revived by flipping this flag back to true.
 const SHOW_CONNECT_HANDLE = false;
 
+// Touch/pen long-press → context menu. A press held this long without moving more than the
+// tolerance (px) opens the same node menu a right-click would — the touch path to connect / add /
+// delete, which is otherwise mouse-only. Pointer-move beyond the tolerance reclassifies it as a drag.
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_MOVE_TOLERANCE = 8;
+
 // Re-export viewport types/functions so existing test imports keep working.
 export type { Viewport };
 export { canvasPointToPercent, zoomToward } from './MindMapCanvas.geometry';
@@ -63,6 +69,10 @@ interface MindMapCanvasProps {
   onDeleteNode: (nodeId: string) => boolean;
   onEditNode: (nodeId: string, label: string) => boolean;
   onEditNodeDescription: (nodeId: string, description: string) => boolean;
+  // Id of a just-created node that should open straight into label editing, plus the callback to
+  // clear that intent once it has been handed to the node.
+  pendingEditNodeId: string | null;
+  onConsumePendingEdit: () => void;
 }
 
 interface DragState {
@@ -108,6 +118,8 @@ export function MindMapCanvas({
   onDeleteNode,
   onEditNode,
   onEditNodeDescription,
+  pendingEditNodeId,
+  onConsumePendingEdit,
 }: MindMapCanvasProps) {
   const canvasRef = useRef<HTMLElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -121,6 +133,10 @@ export function MindMapCanvas({
   const viewportRef = useRef<Viewport>(IDENTITY_VIEWPORT);
   const connectionSourceIdRef = useRef<string | null>(null);
   const [connectionSourceId, setConnectionSourceId] = useState<string | null>(null);
+  // Pending touch/pen long-press: the timer that will open the context menu, and the pointer origin
+  // used to cancel it if the press turns into a drag. Both null when no press is being tracked.
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   // AI suggestion (ghost) frame is minimized by default; users expand it via the toggle.
   const [ghostsExpanded, setGhostsExpanded] = useState(false);
@@ -133,6 +149,9 @@ export function MindMapCanvas({
   const [layoutTick, setLayoutTick] = useState(0);
   // Set true by an auto-layout action so the post-commit effect frames the tidied tree exactly once.
   const fitAfterLayoutRef = useRef(false);
+  // Tracks the previous AI request status so the effect below can detect the transition into
+  // `ready` (suggestions just landed) and auto-reveal the otherwise-minimized ghost frame.
+  const previousAiStatusRef = useRef(aiRequestStatus);
 
   const { viewport, isPanning, handleZoomButton, fitView, revealNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
     useCanvasViewport({ canvasRef, nodes, selectedNodeId: selectedNode.id });
@@ -242,6 +261,36 @@ export function MindMapCanvas({
   const connectedToContextNode = contextNode
     ? connections.filter((connection) => connection.sourceNodeId === contextNode.id || connection.targetNodeId === contextNode.id)
     : [];
+
+  // When suggestions land after an explicit request (status enters `ready`), auto-reveal the ghost
+  // frame. Requesting is the user's own action, so showing the result is expected — not an unsolicited
+  // takeover — and it closes the "I asked for ideas but can't see them" gap (the frame defaults to
+  // minimized). Only fires on the transition, leaving the user free to minimize it again afterward.
+  useEffect(() => {
+    const becameReady = previousAiStatusRef.current !== 'ready' && aiRequestStatus === 'ready';
+    previousAiStatusRef.current = aiRequestStatus;
+    if (becameReady && visibleGhosts.length > 0) setGhostsExpanded(true);
+  }, [aiRequestStatus, visibleGhosts.length]);
+
+  // Cancel any pending long-press timer (drag started, pointer lifted, or component unmounting).
+  const clearLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  }, []);
+
+  useEffect(() => clearLongPress, [clearLongPress]);
+
+  // A node-creating action flags the new node for immediate label editing. Once it has rendered
+  // (and the node's own effect has opened the editor — child effects run before this parent one,
+  // so editing is already armed), clear the flag on the next frame so it never re-triggers.
+  useEffect(() => {
+    if (!pendingEditNodeId) return undefined;
+    const frame = requestAnimationFrame(() => onConsumePendingEdit());
+    return () => cancelAnimationFrame(frame);
+  }, [pendingEditNodeId, onConsumePendingEdit]);
 
   // Esc cancels an in-progress connection from anywhere.
   useEffect(() => {
@@ -423,10 +472,36 @@ export function MindMapCanvas({
     };
     dragStateRef.current = newDrag;
     setDragState(newDrag);
-  // getPointerPoint is stable (useCallback []); refs never change identity; onSelectNode/onStartMove are stable props.
-  }, [getPointerPoint, onSelectNode, onStartMove]);
+
+    // Touch/pen: arm a long-press that opens the node's context menu — the touch parity for a
+    // right-click, the only path to connect / add-child / delete on a touchscreen. It first ends the
+    // optimistic drag with a no-op commit (clears the hook's drag flag, records no history since the
+    // position is unchanged), then opens the menu at the press point. A drag (pointer-move past the
+    // tolerance) or an early lift cancels it via clearLongPress.
+    if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+      const { clientX, clientY } = event;
+      longPressOriginRef.current = { x: clientX, y: clientY };
+      longPressTimerRef.current = setTimeout(() => {
+        longPressTimerRef.current = null;
+        longPressOriginRef.current = null;
+        onCommitMove(node.id, node.position);
+        dragStateRef.current = null;
+        setDragState(null);
+        setContextMenu({ nodeId: node.id, x: clientX, y: clientY });
+      }, LONG_PRESS_MS);
+    }
+  // getPointerPoint is stable (useCallback []); refs never change identity; onSelectNode/onStartMove/onCommitMove are stable props.
+  }, [getPointerPoint, onSelectNode, onStartMove, onCommitMove]);
 
   const handleNodePointerMove = useCallback((node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => {
+    // A real drag cancels a pending touch/pen long-press once the pointer travels past the tolerance.
+    const longPressOrigin = longPressOriginRef.current;
+    if (longPressOrigin) {
+      const dx = event.clientX - longPressOrigin.x;
+      const dy = event.clientY - longPressOrigin.y;
+      if (dx * dx + dy * dy > LONG_PRESS_MOVE_TOLERANCE * LONG_PRESS_MOVE_TOLERANCE) clearLongPress();
+    }
+
     // Read from the ref so this callback never takes dragState as a dep (dragState changes every
     // drag frame, which would re-create the closure and force all nodes to re-render).
     const drag = dragStateRef.current;
@@ -442,10 +517,13 @@ export function MindMapCanvas({
         y: drag.originNode.y + pointer.y - drag.originPointer.y,
       }),
     );
-  // dragStateRef never changes identity; getPointerPoint is stable; onMoveNode is a stable prop.
-  }, [getPointerPoint, onMoveNode]);
+  // dragStateRef never changes identity; getPointerPoint/clearLongPress are stable; onMoveNode is a stable prop.
+  }, [getPointerPoint, onMoveNode, clearLongPress]);
 
   const handleNodePointerEnd = useCallback((node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => {
+    // A lift always ends any pending long-press (a quick tap stays a select/tap, not a menu).
+    clearLongPress();
+
     const drag = dragStateRef.current;
     if (drag?.nodeId !== node.id) return;
 
@@ -461,8 +539,8 @@ export function MindMapCanvas({
 
     dragStateRef.current = null;
     setDragState(null);
-  // dragStateRef never changes identity; onCommitMove is a stable prop.
-  }, [onCommitMove]);
+  // dragStateRef never changes identity; onCommitMove is a stable prop; clearLongPress is stable.
+  }, [onCommitMove, clearLongPress]);
 
   const handleNodeNudge = useCallback((node: IdeaNode, delta: CanvasPoint) => {
     onSelectNode(node.id);
@@ -615,6 +693,7 @@ export function MindMapCanvas({
             onCommitDescription={onEditNodeDescription}
             isConnectionSource={connectionSourceId === node.id}
             isConnectionTarget={Boolean(connectionSourceId && connectionSourceId !== node.id)}
+            autoEdit={node.id === pendingEditNodeId}
           />
         ))}
         {ghostsExpanded

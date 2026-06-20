@@ -234,6 +234,10 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const [ghosts, setGhosts] = useState<GhostSuggestion[]>(restoredDraft?.ghosts ?? initialGhosts);
   const [nodeComments, setNodeComments] = useState<NodeComment[]>(restoredDraft?.nodeComments ?? []);
   const [selectedNodeId, setSelectedNodeId] = useState(restoredDraft?.selectedNodeId ?? 'faq');
+  // The id of a just-created node that should open straight into label editing (create-then-name in
+  // one motion, the mind-map norm). Set by node-creating actions, consumed once by the canvas after
+  // the node has entered edit mode. Never persisted — it is transient creation intent, not map state.
+  const [pendingEditNodeId, setPendingEditNodeId] = useState<string | null>(null);
   const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>(
     restoredDraft?.selectedPromptActionId ?? 'customer_profile',
   );
@@ -438,6 +442,43 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     setSelectedNodeId(nextNode.id);
   }
 
+  // Reverse of selectNextNode: cycle to the previous node (wrapping past the start). Bound to
+  // Shift+Tab so the forward/backward keyboard pair matches the OS-standard expectation.
+  function selectPreviousNode() {
+    const selectedIndex = nodes.findIndex((node) => node.id === selectedNode.id);
+    const previousNode = nodes[(selectedIndex - 1 + nodes.length) % nodes.length] ?? nodes[0];
+    if (!previousNode || previousNode.id === selectedNode.id) return;
+
+    invalidatePendingAiRequest();
+    setSelectedNodeId(previousNode.id);
+  }
+
+  // Arrow-key selection navigation across the tree: ↑ parent, ↓ first child, ←/→ previous/next
+  // sibling (siblings share a parentId; standalone top-level nodes are treated as siblings of each
+  // other). Each direction is a clean no-op at its edge — root has no parent, a leaf has no child,
+  // the first/last sibling has no neighbour — so a press at a boundary never jumps somewhere
+  // surprising. selectNode handles the AI-request invalidation and the no-op/missing-node guards.
+  function selectInDirection(direction: 'up' | 'down' | 'left' | 'right') {
+    const current = nodes.find((node) => node.id === selectedNode.id);
+    if (!current) return;
+
+    if (direction === 'up') {
+      if (current.parentId) selectNode(current.parentId);
+      return;
+    }
+    if (direction === 'down') {
+      const firstChild = nodes.find((node) => node.parentId === current.id);
+      if (firstChild) selectNode(firstChild.id);
+      return;
+    }
+
+    const siblings = nodes.filter((node) => node.parentId === current.parentId);
+    const index = siblings.findIndex((node) => node.id === current.id);
+    if (index === -1) return;
+    const neighbour = siblings[index + (direction === 'left' ? -1 : 1)];
+    if (neighbour) selectNode(neighbour.id);
+  }
+
   function startTheme(rawTheme: string) {
     const nextTheme = rawTheme.trim();
     if (!nextTheme) return false;
@@ -482,11 +523,20 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     invalidatePendingAiRequest();
     setNodes((current) => [...current, childNode]);
     setSelectedNodeId(childNode.id);
+    // Open the fresh node straight into label editing so the user names it in one motion instead of
+    // being left with the「新しい枝」placeholder and having to hunt for the rename gesture.
+    setPendingEditNodeId(childNode.id);
     return true;
   }
 
   function addChildNode(rawLabel: string) {
     return addChildNodeFor(selectedNode.id, rawLabel);
+  }
+
+  // Clear the create-then-name intent once the canvas has handed it to the node. Called after the
+  // target node has entered edit mode so the flag never re-triggers on later renders.
+  function consumePendingEdit() {
+    setPendingEditNodeId(null);
   }
 
   function addNode(rawLabel: string, position: NodePosition) {
@@ -505,6 +555,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     invalidatePendingAiRequest();
     setNodes((current) => [...current, node]);
     setSelectedNodeId(node.id);
+    // Same create-then-name flow as child nodes: a standalone node opens straight into editing.
+    setPendingEditNodeId(node.id);
     return true;
   }
 
@@ -802,8 +854,12 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     aiRequestStatus,
     selectedPromptAction,
     selectedPromptActionId,
+    pendingEditNodeId,
+    consumePendingEdit,
     setSelectedNodeId: selectNode,
     selectNextNode,
+    selectPreviousNode,
+    selectInDirection,
     setMode,
     setSelectedPromptActionId: selectPromptAction,
     startTheme,

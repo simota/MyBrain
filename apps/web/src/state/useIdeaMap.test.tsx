@@ -226,6 +226,110 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.some((node) => node.id === 'user-node-1')).toBe(false);
   });
 
+  test('a newly created child is flagged for immediate label editing, then cleared on consume', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+    act(() => {
+      expect(result.current.addChildNode('導入前チェック')).toBe(true);
+    });
+
+    const createdId = result.current.selectedNode.id;
+    expect(result.current.pendingEditNodeId).toBe(createdId);
+
+    act(() => {
+      result.current.consumePendingEdit();
+    });
+    expect(result.current.pendingEditNodeId).toBeNull();
+  });
+
+  test('a standalone node added via addNode is also flagged for immediate editing', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      expect(result.current.addNode('独立ノード', { left: '50%', top: '50%' })).toBe(true);
+    });
+
+    expect(result.current.pendingEditNodeId).toBe(result.current.selectedNode.id);
+  });
+
+  test('selectPreviousNode reverses selectNextNode (Shift+Tab pairing)', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    const startId = result.current.selectedNode.id;
+    act(() => {
+      result.current.selectNextNode();
+    });
+    const afterNextId = result.current.selectedNode.id;
+    expect(afterNextId).not.toBe(startId);
+
+    act(() => {
+      result.current.selectPreviousNode();
+    });
+    expect(result.current.selectedNode.id).toBe(startId);
+  });
+
+  test('selectInDirection walks the tree (↓ child, → sibling, ↑ parent) and no-ops at edges', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.setSelectedNodeId('faq');
+    });
+    act(() => {
+      result.current.selectInDirection('down');
+    });
+    expect(result.current.selectedNode.id).toBe('customer');
+
+    act(() => {
+      result.current.selectInDirection('right');
+    });
+    expect(result.current.selectedNode.id).toBe('problem');
+
+    act(() => {
+      result.current.selectInDirection('up');
+    });
+    expect(result.current.selectedNode.id).toBe('faq');
+
+    // Root has no parent, so ↑ is a clean no-op rather than a surprising jump.
+    act(() => {
+      result.current.setSelectedNodeId('root');
+    });
+    act(() => {
+      result.current.selectInDirection('up');
+    });
+    expect(result.current.selectedNode.id).toBe('root');
+  });
+
+  test('selectInDirection: ← moves to the previous sibling and the sibling edges are no-ops', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    // customer / problem / solution are siblings (parentId 'faq') in that order.
+    act(() => {
+      result.current.setSelectedNodeId('problem');
+    });
+    act(() => {
+      result.current.selectInDirection('left');
+    });
+    expect(result.current.selectedNode.id).toBe('customer');
+
+    // 'customer' is the first sibling, so ← is a clean no-op.
+    act(() => {
+      result.current.selectInDirection('left');
+    });
+    expect(result.current.selectedNode.id).toBe('customer');
+
+    // 'solution' is the last sibling, so → is a clean no-op.
+    act(() => {
+      result.current.setSelectedNodeId('solution');
+    });
+    act(() => {
+      result.current.selectInDirection('right');
+    });
+    expect(result.current.selectedNode.id).toBe('solution');
+  });
+
   test('stores local mock comments per node and removes them with deleted nodes', () => {
     const { result } = renderHook(() => useIdeaMap());
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from './App';
@@ -223,15 +223,157 @@ describe('App behavior', () => {
     expect(canvas.querySelector('.map-link')).toBeInTheDocument();
   });
 
-  test('nudges the focused node with arrow keys as a keyboard alternative', async () => {
+  test('nudges the focused node with Alt+arrow keys as a keyboard alternative', async () => {
     const user = await renderStartedApp();
     const salesNode = screen.getByRole('button', { name: /営業支援/ });
 
     salesNode.focus();
-    await user.keyboard('{ArrowRight}{Shift>}{ArrowDown}{/Shift}');
+    // Alt+Arrow nudges (plain arrows now navigate the selection instead); Shift+Alt for a big step.
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}{Shift>}{Alt>}{ArrowDown}{/Alt}{/Shift}');
 
     expect(salesNode).toHaveAttribute('aria-pressed', 'true');
     expect(salesNode).toHaveStyle({ left: '24%', top: '13%' });
+  });
+
+  test('plain arrow keys navigate the selection across the tree (↓ child, → sibling, ↑ parent)', async () => {
+    const user = await renderStartedApp();
+    // Query by data-node-id: labels like 顧客 also appear inside other nodes' descriptions.
+    const nodeById = (id: string) => document.querySelector(`[data-node-id="${id}"]`);
+    const faqNode = screen.getByRole('button', { name: /社内FAQ AI/ });
+
+    await user.click(faqNode);
+    faqNode.focus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(nodeById('customer')).toHaveAttribute('aria-pressed', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(nodeById('problem')).toHaveAttribute('aria-pressed', 'true');
+
+    await user.keyboard('{ArrowUp}');
+    expect(nodeById('faq')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Alt+arrow nudges without also navigating the selection (stopPropagation isolates the chords)', async () => {
+    const user = await renderStartedApp();
+    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+    (document.querySelector('[data-node-id="faq"]') as HTMLElement).focus();
+
+    // faq has children; a PLAIN ArrowDown would navigate to a child. Alt+ArrowDown must only nudge,
+    // so faq stays selected — proving the node's stopPropagation keeps the nudge from bubbling to nav.
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(document.querySelector('[data-node-id="faq"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the ＋ add-child handle opens the new node straight into label editing (create-then-name)', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: '子ノードを追加' }));
+
+    const input = await screen.findByLabelText('ノードのラベルを編集');
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('新しい枝');
+  });
+
+  test('Delete removes the selected node and its descendants, and undo restores them', async () => {
+    const user = await renderStartedApp();
+    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+
+    expect(document.querySelector('[data-node-id="faq"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
+
+    await user.keyboard('{Delete}');
+    expect(document.querySelector('[data-node-id="faq"]')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-node-id="customer"]')).not.toBeInTheDocument();
+
+    await user.keyboard('{Meta>}z{/Meta}');
+    expect(document.querySelector('[data-node-id="faq"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
+  });
+
+  test('Delete/Backspace does not fire while typing in a node label editor (editable-target guard)', async () => {
+    const user = await renderStartedApp();
+    await user.click(screen.getByRole('button', { name: '子ノードを追加' }));
+    const input = await screen.findByLabelText('ノードのラベルを編集');
+
+    const nodeCount = document.querySelectorAll('[data-node-id]').length;
+    await user.type(input, '{Backspace}');
+
+    // The Backspace edits the input text; it must NOT delete a node.
+    expect(document.querySelectorAll('[data-node-id]').length).toBe(nodeCount);
+  });
+
+  test('Delete is skipped while a connection is in progress', async () => {
+    const user = await renderStartedApp();
+    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+
+    fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
+    await user.click(screen.getByRole('menuitem', { name: 'ここから接続開始' }));
+    expect(screen.getByRole('status')).toHaveTextContent('接続元: 営業支援');
+
+    const nodeCount = document.querySelectorAll('[data-node-id]').length;
+    await user.keyboard('{Delete}');
+    expect(document.querySelectorAll('[data-node-id]').length).toBe(nodeCount);
+  });
+
+  test('Delete on the root node is a no-op', async () => {
+    const user = await renderStartedApp();
+    // The seeded canvas selects root by default.
+    const nodeCount = document.querySelectorAll('[data-node-id]').length;
+
+    await user.keyboard('{Delete}');
+
+    expect(document.querySelector('[data-node-id="root"]')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-node-id]').length).toBe(nodeCount);
+  });
+
+  test('Shift+Tab cycles the selection backward (reverse of Tab)', async () => {
+    const user = await renderStartedApp();
+
+    // Root is selected by default; assert via aria-pressed (root keeps its `root` variant, not `focus`).
+    await user.keyboard('{Tab}');
+    expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'false');
+
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('long-press is cancelled by a short press, a drag past tolerance, or an early lift', async () => {
+    await renderStartedApp();
+    const canvas = screen.getByLabelText('Mind-map Canvas');
+    canvas.getBoundingClientRect = () =>
+      ({ x: 0, y: 0, left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, toJSON: () => ({}) }) as DOMRect;
+    const node = screen.getByRole('button', { name: /営業支援/ });
+
+    vi.useFakeTimers();
+    try {
+      // (a) Under the 500ms threshold → no menu (distinguishes a real timer from fire-immediately).
+      fireEvent.pointerDown(node, { button: 0, pointerType: 'touch', pointerId: 1, clientX: 150, clientY: 120 });
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      fireEvent.pointerUp(node, { pointerId: 1, clientX: 150, clientY: 120 });
+
+      // (b) Move past the 8px tolerance → reclassified as a drag, timer cancelled.
+      fireEvent.pointerDown(node, { button: 0, pointerType: 'touch', pointerId: 2, clientX: 150, clientY: 120 });
+      fireEvent.pointerMove(node, { pointerId: 2, clientX: 150, clientY: 160 });
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      fireEvent.pointerUp(node, { pointerId: 2, clientX: 150, clientY: 160 });
+
+      // (c) Lift before the threshold → a tap stays a tap, timer cancelled.
+      fireEvent.pointerDown(node, { button: 0, pointerType: 'touch', pointerId: 3, clientX: 150, clientY: 120 });
+      fireEvent.pointerUp(node, { pointerId: 3, clientX: 150, clientY: 120 });
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('creates and removes custom connections from the node context menu', async () => {
@@ -426,8 +568,9 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: '送信' })).toHaveFocus();
 
     await user.keyboard('[Space]');
-    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
+    // An explicit request auto-reveals the ghost frame, so the candidates show without a manual expand.
     expect(await screen.findByLabelText('顧客セグメント AI提案')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /AI提案.*を最小化/ })).toBeInTheDocument();
   });
 
   test('accepting a ghost turns it into a selected confirmed node', async () => {
@@ -485,6 +628,44 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: /AI提案.*を最小化/ }));
     expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+  });
+
+  test('an explicit AI request auto-reveals the minimized ghost frame', async () => {
+    const user = await renderStartedApp();
+    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+
+    // Seeded candidates stay minimized until the user asks — no auto-show on mere selection.
+    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
+    await user.click(screen.getByRole('button', { name: '送信' }));
+
+    // The request expands the frame on its own, so the fresh candidates are visible immediately.
+    expect(await screen.findByLabelText('顧客セグメント AI提案')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI提案.*を最小化/ })).toBeInTheDocument();
+  });
+
+  test('a long-press on a node opens its context menu (touch parity for right-click)', async () => {
+    await renderStartedApp();
+    const canvas = screen.getByLabelText('Mind-map Canvas');
+    // jsdom returns zero-sized rects; provide a real one so the pointer→logical-point math succeeds.
+    canvas.getBoundingClientRect = () =>
+      ({ x: 0, y: 0, left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, toJSON: () => ({}) }) as DOMRect;
+    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(salesNode, { button: 0, pointerType: 'touch', pointerId: 1, clientX: 150, clientY: 120 });
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+
+      const menu = screen.getByRole('menu');
+      expect(within(menu).getByRole('menuitem', { name: '子ノードを追加' })).toBeInTheDocument();
+      expect(within(menu).getByRole('menuitem', { name: 'ノードを削除' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('requesting AI suggestions refreshes ghost candidates without confirming them', async () => {
