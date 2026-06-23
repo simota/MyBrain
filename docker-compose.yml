@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ideamap-postgres
+    environment:
+      POSTGRES_DB: ideamap
+      POSTGRES_USER: ideamap
+      POSTGRES_PASSWORD: ideamap
+    ports:
+      - "55432:5432"
+    volumes:
+      - ideamap_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ideamap -d ideamap"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  ideamap_postgres_data:

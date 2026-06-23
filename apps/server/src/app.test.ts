@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { createAIProvider, MockAIProvider, type AIProvider, type GenerateMapInput, type HypothesisInput, type SuggestionsInput, type ValidationInput } from "./aiProvider.js";
+import type { AuthResolver } from "./auth.js";
 import type { PersistenceService, ImportLocalDraftResult } from "./persistence/prismaPersistence.js";
 import type { AISuggestionsResponse, SuggestionCandidate } from "./types.js";
 
@@ -175,6 +176,8 @@ class RecordingPersistence implements PersistenceService {
     };
   }
 }
+
+const fixedAuthResolver: AuthResolver = () => ({ externalSubjectId: "resolver-subject" });
 
 const localDraftPayload = {
   draft: {
@@ -486,6 +489,18 @@ describe("IdeaMap backend contract", () => {
     expect(res.status).toBe(201);
     expect(persistence.calls).toEqual([{ externalSubjectId: "subject-1", title: "製造業営業AI" }]);
     await expect(res.json()).resolves.toEqual({ project_id: "project-1", map_id: "map-1" });
+  });
+
+  it("imports through an injected auth resolver without depending on a provider-specific header", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { authResolver: fixedAuthResolver, persistence }).request("/v1/maps:import-local-draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(localDraftPayload)
+    });
+
+    expect(res.status).toBe(201);
+    expect(persistence.calls).toEqual([{ externalSubjectId: "resolver-subject", title: "製造業営業AI" }]);
   });
 
   it("rejects invalid local draft imports before invoking persistence", async () => {

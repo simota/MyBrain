@@ -99,6 +99,15 @@ API確認URL:
 http://localhost:8787/v1/healthz
 ```
 
+PostgreSQL + Prisma persistence をローカルで確認する場合:
+
+```bash
+make db-up
+make db-migrate
+```
+
+既定の開発用接続先は `postgresql://ideamap:ideamap@localhost:55432/ideamap?schema=public` です。別の DB を使う場合は `DATABASE_URL` を指定してください。
+
 検証コマンド:
 
 ```bash

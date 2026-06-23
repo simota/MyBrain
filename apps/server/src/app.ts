@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { randomUUID } from "node:crypto";
 import type { AIProvider } from "./aiProvider.js";
 import { createAIProvider } from "./aiProvider.js";
+import { trustedHeaderAuthResolver, type AuthPrincipal, type AuthResolver } from "./auth.js";
 import { validateAIOutput } from "./aiValidation.js";
 import { problem } from "./errors.js";
 import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
@@ -29,6 +30,7 @@ type AppEnv = {
 };
 
 interface AppOptions {
+  authResolver?: AuthResolver;
   persistence?: PersistenceService;
 }
 
@@ -50,11 +52,6 @@ function unauthorized(c: Context<AppEnv>): Response {
 
 function invalidAIOutput(c: Context<AppEnv>): Response {
   return problem(c, 502, "AI_OUTPUT_INVALID", "AI Output Invalid", "The AI provider returned data that failed schema validation.");
-}
-
-function externalSubject(c: Context<AppEnv>): string | null {
-  const subject = c.req.header("x-ideamap-subject")?.trim();
-  return subject || null;
 }
 
 function acceptedNode(input: {
@@ -114,6 +111,7 @@ const openApiDocument = {
 export function createApp(provider: AIProvider = createAIProvider(), options: AppOptions = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const aiRouteLimit = rateLimit();
+  const authResolver = options.authResolver ?? trustedHeaderAuthResolver;
   let persistence = options.persistence;
 
   function getPersistence(): PersistenceService {
@@ -177,8 +175,8 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/maps:import-local-draft", async (c) => {
-    const subject = externalSubject(c);
-    if (!subject) {
+    const principal = authResolver(c);
+    if (!principal) {
       return unauthorized(c);
     }
 
@@ -188,7 +186,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
       return invalidInput(c);
     }
 
-    const result = await getPersistence().importLocalDraft(subject, parsed.data);
+    const result = await getPersistence().importLocalDraft(principal.externalSubjectId, parsed.data);
     return c.json(result, 201);
   });
 
