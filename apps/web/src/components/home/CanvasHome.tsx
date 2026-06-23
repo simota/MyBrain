@@ -14,6 +14,8 @@ interface CanvasHomeProps {
   onDelete: (id: string) => void;
   syncStatusById: Record<string, CanvasSyncStatus>;
   onSync: (id: string) => void;
+  restoreStatus: CanvasSyncStatus;
+  onRestore: () => void;
 }
 
 function formatUpdatedAt(updatedAt: number) {
@@ -34,6 +36,8 @@ export function CanvasHome({
   onDelete,
   syncStatusById,
   onSync,
+  restoreStatus,
+  onRestore,
 }: CanvasHomeProps) {
   return (
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
@@ -55,9 +59,15 @@ export function CanvasHome({
       <main className="canvas-home" aria-label="キャンバス一覧">
         <div className="canvas-home-head">
           <h1 className="canvas-home-title">キャンバス</h1>
-          <button type="button" className="primary-action" onClick={onCreate}>
-            ＋ 新規作成
-          </button>
+          <div className="canvas-home-actions">
+            <button type="button" className="secondary-action" disabled={restoreStatus === 'syncing'} onClick={onRestore}>
+              DBから復元
+            </button>
+            <span className="canvas-home-sync-status">DB復元: {syncStatusLabel(restoreStatus)}</span>
+            <button type="button" className="primary-action" onClick={onCreate}>
+              ＋ 新規作成
+            </button>
+          </div>
         </div>
 
         {canvases.length === 0 ? (

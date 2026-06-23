@@ -1121,6 +1121,50 @@ describe('Canvas home CRUD', () => {
     expect(localStorage.getItem('ideamap.canvas-index.v1')).not.toContain('remoteMapId');
   });
 
+  test('restores DB maps into the local canvas list', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8787');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ maps: [{ id: 'map-db-1' }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        map: {
+          id: 'map-db-1',
+          project_id: 'project-db-1',
+          title: 'DB復元案',
+          mode: 'DEEP_DIVE',
+          selected_node_id: 'node-db-1',
+          selected_prompt_action_id: 'customer_profile',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        nodes: [{
+          id: 'node-db-1',
+          parent_id: null,
+          label: 'DB復元案',
+          type: 'ROOT',
+          state: 'CONFIRMED',
+          description: '',
+          position_x: 50,
+          position_y: 10,
+          created_by: 'USER',
+          confidence: 'UNKNOWN',
+          evidence_level: 'ASSUMPTION',
+        }],
+        edges: [],
+        suggestions: [],
+        node_comments: [],
+      }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'DBから復元' }));
+
+    expect(await screen.findByRole('button', { name: /DB復元案 を開く/ })).toBeInTheDocument();
+    expect(screen.getByText('DB復元: 同期済み')).toBeInTheDocument();
+    expect(localStorage.getItem('ideamap.canvas-index.v1')).toContain('map-db-1');
+    expect(localStorage.getItem('ideamap.canvas.map-db-1.v1') ?? localStorage.getItem('ideamap.canvas.canvas-db-map-db-1.v1')).toContain('DB復元案');
+  });
+
   test('deletes a canvas from the home list after confirmation', async () => {
     const user = userEvent.setup();
     seedHome([

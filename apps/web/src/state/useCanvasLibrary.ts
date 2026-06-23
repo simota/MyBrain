@@ -7,6 +7,7 @@ import {
   renameCanvasDoc,
   saveCanvasIndex,
   UNTITLED_CANVAS_TITLE,
+  writeCanvasDoc,
   type CanvasIndex,
   type CanvasIndexEntry,
 } from '../data/canvasStore';
@@ -33,6 +34,7 @@ export function useCanvasLibrary() {
     return loaded.activeId === null ? loaded : { ...loaded, activeId: null };
   });
   const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
+  const [restoreStatus, setRestoreStatus] = useState<CanvasSyncStatus>('idle');
 
   // Newest-first so the home screen leads with the most recently touched canvas.
   const canvases = useMemo(
@@ -141,6 +143,45 @@ export function useCanvasLibrary() {
     return true;
   }
 
+  async function restoreRemoteCanvases() {
+    const client = createPersistenceClient();
+    if (!client) {
+      setRestoreStatus('unconfigured');
+      return false;
+    }
+
+    setRestoreStatus('syncing');
+    const result = await client.restoreRemoteMaps();
+    if (result.status !== 'ok') {
+      setRestoreStatus('failed');
+      return false;
+    }
+
+    commitFromCurrent((current) => {
+      const nextById = new Map(current.canvases.map((entry) => [entry.id, entry]));
+      for (const remoteMap of result.maps) {
+        const existing = current.canvases.find((entry) => entry.remoteMapId === remoteMap.remote.mapId);
+        const id = existing?.id ?? `canvas-db-${remoteMap.remote.mapId}`;
+        if (!writeCanvasDoc(id, remoteMap.draft)) continue;
+
+        nextById.set(id, {
+          id,
+          title: remoteMap.title,
+          nodeCount: remoteMap.nodeCount,
+          createdAt: existing?.createdAt ?? remoteMap.updatedAt,
+          updatedAt: remoteMap.updatedAt,
+          remoteProjectId: remoteMap.remote.projectId,
+          remoteMapId: remoteMap.remote.mapId,
+          syncedAt: Date.now(),
+        });
+      }
+
+      return { ...current, canvases: Array.from(nextById.values()) };
+    });
+    setRestoreStatus('synced');
+    return true;
+  }
+
   // Called by the active canvas's document on every autosave (see useIdeaMap onPersist).
   function recordActiveMeta(meta: ActiveCanvasMeta) {
     const id = index.activeId;
@@ -175,7 +216,9 @@ export function useCanvasLibrary() {
     renameCanvas,
     deleteCanvas,
     syncCanvas,
+    restoreRemoteCanvases,
     syncStatusById,
+    restoreStatus,
     recordActiveMeta,
   };
 }

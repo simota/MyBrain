@@ -46,6 +46,54 @@ describe('HttpPersistenceClient', () => {
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps/map-db-1', expect.objectContaining({ method: 'PUT' }));
   });
 
+  test('restores remote map documents into local draft shape', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ maps: [{ id: 'map-db-1' }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        map: {
+          id: 'map-db-1',
+          project_id: 'project-db-1',
+          title: 'DB復元案',
+          mode: 'DEEP_DIVE',
+          selected_node_id: 'node-db-1',
+          selected_prompt_action_id: 'customer_profile',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        nodes: [{
+          id: 'node-db-1',
+          parent_id: null,
+          label: 'DB復元案',
+          type: 'ROOT',
+          state: 'CONFIRMED',
+          description: '',
+          position_x: 50,
+          position_y: 10,
+          created_by: 'USER',
+          confidence: 'UNKNOWN',
+          evidence_level: 'ASSUMPTION',
+        }],
+        edges: [],
+        suggestions: [],
+        node_comments: [],
+      }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
+
+    const result = await client.restoreRemoteMaps();
+
+    expect(result).toMatchObject({
+      status: 'ok',
+      maps: [{
+        remote: { projectId: 'project-db-1', mapId: 'map-db-1' },
+        title: 'DB復元案',
+        draft: { theme: 'DB復元案', selectedNodeId: 'node-db-1' },
+      }],
+    });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps', expect.objectContaining({ method: 'GET' }));
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps/map-db-1', expect.objectContaining({ method: 'GET' }));
+  });
+
   test('stores a non-secret local subject once per browser', () => {
     const first = getLocalPersistenceSubject();
     const second = getLocalPersistenceSubject();

@@ -36,6 +36,8 @@ function App() {
       onDelete={library.deleteCanvas}
       syncStatusById={library.syncStatusById}
       onSync={library.syncCanvas}
+      restoreStatus={library.restoreStatus}
+      onRestore={library.restoreRemoteCanvases}
     />
   );
 }

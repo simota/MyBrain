@@ -164,6 +164,18 @@ export function readCanvasDoc(id: string): unknown | null {
   }
 }
 
+export function writeCanvasDoc(id: string, draft: unknown): boolean {
+  const storage = getStorage();
+  if (!storage) return false;
+
+  try {
+    storage.setItem(canvasDocKey(id), JSON.stringify(draft));
+    return true;
+  } catch (_error: unknown) {
+    return false;
+  }
+}
+
 // Rename rewrites the canvas's stored document so its theme (the central node label) stays the
 // single source of truth for the title — autosave re-derives the index title from the theme, so a
 // rename that only touched the index would be overwritten on the next edit.
