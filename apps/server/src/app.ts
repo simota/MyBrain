@@ -5,6 +5,8 @@ import { createAIProvider } from "./aiProvider.js";
 import { validateAIOutput } from "./aiValidation.js";
 import { problem } from "./errors.js";
 import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
+import { createPrismaPersistenceService, type PersistenceService } from "./persistence/prismaPersistence.js";
+import { ImportLocalDraftRequestSchema } from "./persistenceSchemas.js";
 import {
   AcceptSuggestionRequestSchema,
   ExportMapIdParamSchema,
@@ -26,6 +28,10 @@ type AppEnv = {
   Variables: AppVariables;
 };
 
+interface AppOptions {
+  persistence?: PersistenceService;
+}
+
 async function readJson(c: Context<AppEnv>): Promise<unknown | null> {
   try {
     return await c.req.json();
@@ -38,8 +44,17 @@ function invalidInput(c: Context<AppEnv>): Response {
   return problem(c, 400, "REQUEST_INVALID", "Invalid Request", "The request body did not match the API contract.");
 }
 
+function unauthorized(c: Context<AppEnv>): Response {
+  return problem(c, 401, "AUTH_REQUIRED", "Authentication Required", "A stable subject is required for persistence APIs.");
+}
+
 function invalidAIOutput(c: Context<AppEnv>): Response {
   return problem(c, 502, "AI_OUTPUT_INVALID", "AI Output Invalid", "The AI provider returned data that failed schema validation.");
+}
+
+function externalSubject(c: Context<AppEnv>): string | null {
+  const subject = c.req.header("x-ideamap-subject")?.trim();
+  return subject || null;
 }
 
 function acceptedNode(input: {
@@ -78,6 +93,7 @@ const openApiDocument = {
   paths: {
     "/v1/healthz": { get: { responses: { "200": { description: "healthy" } } } },
     "/v1/maps:generate": { post: { responses: { "200": { description: "generated map" } } } },
+    "/v1/maps:import-local-draft": { post: { responses: { "201": { description: "imported persisted map" } } } },
     "/v1/nodes/{nodeId}/suggestions": { post: { responses: { "200": { description: "suggestions" } } } },
     "/v1/suggestions:accept": { post: { responses: { "200": { description: "confirmed node" } } } },
     "/v1/hypothesis:generate": { post: { responses: { "200": { description: "hypothesis" } } } },
@@ -95,9 +111,15 @@ const openApiDocument = {
   }
 };
 
-export function createApp(provider: AIProvider = createAIProvider()): Hono<AppEnv> {
+export function createApp(provider: AIProvider = createAIProvider(), options: AppOptions = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const aiRouteLimit = rateLimit();
+  let persistence = options.persistence;
+
+  function getPersistence(): PersistenceService {
+    persistence ??= createPrismaPersistenceService();
+    return persistence;
+  }
 
   app.use("*", requestContext);
   app.use("*", safeAccessLog);
@@ -152,6 +174,22 @@ export function createApp(provider: AIProvider = createAIProvider()): Hono<AppEn
     return c.json({
       node: acceptedNode(parsed.data)
     });
+  });
+
+  app.post("/v1/maps:import-local-draft", async (c) => {
+    const subject = externalSubject(c);
+    if (!subject) {
+      return unauthorized(c);
+    }
+
+    const body = await readJson(c);
+    const parsed = ImportLocalDraftRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+
+    const result = await getPersistence().importLocalDraft(subject, parsed.data);
+    return c.json(result, 201);
   });
 
   app.post("/v1/hypothesis:generate", aiRouteLimit, async (c) => {

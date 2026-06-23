@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { createAIProvider, MockAIProvider, type AIProvider, type GenerateMapInput, type HypothesisInput, type SuggestionsInput, type ValidationInput } from "./aiProvider.js";
+import type { PersistenceService, ImportLocalDraftResult } from "./persistence/prismaPersistence.js";
 import type { AISuggestionsResponse, SuggestionCandidate } from "./types.js";
 
 class TooManySuggestionsProvider extends MockAIProvider {
@@ -162,6 +163,76 @@ class InvalidProvider implements AIProvider {
     return { schema_version: "ai.v1" };
   }
 }
+
+class RecordingPersistence implements PersistenceService {
+  calls: Array<{ externalSubjectId: string; title: string }> = [];
+
+  async importLocalDraft(externalSubjectId: string, input: Parameters<PersistenceService["importLocalDraft"]>[1]): Promise<ImportLocalDraftResult> {
+    this.calls.push({ externalSubjectId, title: input.draft.theme });
+    return {
+      project_id: "project-1",
+      map_id: "map-1"
+    };
+  }
+}
+
+const localDraftPayload = {
+  draft: {
+    version: 1,
+    hasStarted: true,
+    theme: "製造業営業AI",
+    mode: "深掘り",
+    nodes: [
+      {
+        id: "root",
+        label: "製造業営業AI",
+        type: "root",
+        state: "confirmed",
+        position: { left: "50%", top: "10%" },
+        createdBy: "user"
+      },
+      {
+        id: "customer-1",
+        label: "中堅製造業の営業責任者",
+        type: "customer",
+        state: "confirmed",
+        position: { left: "55%", top: "35%" },
+        parentId: "root",
+        createdBy: "ai"
+      }
+    ],
+    connections: [
+      {
+        id: "connection-root-customer-1",
+        sourceNodeId: "root",
+        targetNodeId: "customer-1",
+        kind: "custom"
+      }
+    ],
+    ghosts: [
+      {
+        id: "ghost-problem-1",
+        label: "情報が散らばる",
+        type: "problem",
+        reason: "次の深掘り候補。",
+        position: { left: "70%", top: "50%" },
+        parentId: "customer-1"
+      }
+    ],
+    nodeComments: [
+      {
+        id: "local-comment-1",
+        nodeId: "customer-1",
+        body: "次回確認する。",
+        commenterLabel: "Local teammate",
+        createdAtLabel: "now",
+        scope: "local_mock"
+      }
+    ],
+    selectedNodeId: "customer-1",
+    selectedPromptActionId: "customer_profile"
+  }
+};
 
 function hasCandidates(value: unknown): value is { candidates: Array<{ state: string; created_by: string }> } {
   return (
@@ -388,6 +459,50 @@ describe("IdeaMap backend contract", () => {
 
     expect(res.status).toBe(400);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
+    await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
+  });
+
+  it("requires a stable subject before importing a local draft", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps:import-local-draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(localDraftPayload)
+    });
+
+    expect(res.status).toBe(401);
+    expect(persistence.calls).toHaveLength(0);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "AUTH_REQUIRED" });
+  });
+
+  it("imports a valid local draft through the persistence service", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps:import-local-draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify(localDraftPayload)
+    });
+
+    expect(res.status).toBe(201);
+    expect(persistence.calls).toEqual([{ externalSubjectId: "subject-1", title: "製造業営業AI" }]);
+    await expect(res.json()).resolves.toEqual({ project_id: "project-1", map_id: "map-1" });
+  });
+
+  it("rejects invalid local draft imports before invoking persistence", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps:import-local-draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify({
+        draft: {
+          ...localDraftPayload.draft,
+          selectedNodeId: "missing-node"
+        }
+      })
+    });
+
+    expect(res.status).toBe(400);
+    expect(persistence.calls).toHaveLength(0);
     await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
   });
 });
