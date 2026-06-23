@@ -21,6 +21,7 @@
     "apps/server/src/aiValidation.ts",
     "apps/server/src/app.test.ts",
     "apps/server/src/app.ts",
+    "apps/server/src/auth.test.ts",
     "apps/server/src/auth.ts",
     "apps/server/src/db/prisma.ts",
     "apps/server/src/errors.ts",

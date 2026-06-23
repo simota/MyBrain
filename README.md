@@ -112,7 +112,16 @@ IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm --workspace 
 VITE_API_BASE_URL=http://localhost:8787 VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 ```
 
-`VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では auth provider/session getter から token を渡す構成にしてください。
+本番の Auth provider 連携では、provider の JWKS / issuer / audience をサーバーに設定します。Clerk / Auth0 / Supabase Auth などが発行する RS256 JWT の `sub` が DB の `externalSubjectId` になります。
+
+```bash
+IDEAMAP_AUTH_JWKS_URL=https://<provider>/.well-known/jwks.json
+IDEAMAP_AUTH_ISSUER=https://<provider>/
+IDEAMAP_AUTH_AUDIENCE=<api-audience>
+IDEAMAP_AUTH_SUBJECT_CLAIM=sub
+```
+
+`VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では `configurePersistenceAuthTokenProvider(() => getSessionToken())` のように auth provider/session getter から token を渡す構成にしてください。
 
 PostgreSQL + Prisma persistence をローカルで確認する場合:
 

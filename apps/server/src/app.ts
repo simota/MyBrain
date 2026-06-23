@@ -168,7 +168,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   app.get("/openapi.json", (c) => c.json(openApiDocument));
 
   app.get("/v1/projects", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -176,7 +176,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/projects", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -190,7 +190,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.delete("/v1/projects/:projectId", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -206,7 +206,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/projects/:projectId/restore", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -222,7 +222,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/projects:purge-deleted", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -235,7 +235,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/account:delete-data", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -248,7 +248,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.get("/v1/maps", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -259,7 +259,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/maps", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -313,7 +313,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!parsed.success) {
       return invalidInput(c);
     }
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (principal && isUuid(parsed.data.map_id)) {
       const node = await getPersistence().acceptSuggestion(principal.externalSubjectId, parsed.data);
       if (!node) {
@@ -327,7 +327,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/maps:import-local-draft", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -343,7 +343,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.get("/v1/maps/:mapId", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -359,7 +359,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.put("/v1/maps/:mapId", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -383,7 +383,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.delete("/v1/maps/:mapId", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -399,7 +399,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/maps/:mapId/restore", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -415,7 +415,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/maps:purge-deleted", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -428,7 +428,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/maps/:mapId/hypothesis-snapshots", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -449,7 +449,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.get("/v1/maps/:mapId/hypothesis-snapshots", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -465,7 +465,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.post("/v1/maps/:mapId/validation-logs", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -486,7 +486,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.get("/v1/maps/:mapId/validation-logs", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }
@@ -512,7 +512,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!validated.ok) {
       return invalidAIOutput(c);
     }
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (principal && parsed.data.map_id) {
       const saved = await getPersistence().createHypothesisSnapshot(principal.externalSubjectId, parsed.data, validated.value);
       if (!saved) {
@@ -533,7 +533,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!validated.ok) {
       return invalidAIOutput(c);
     }
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (principal && parsed.data.map_id) {
       const saved = await getPersistence().createValidationLogs(principal.externalSubjectId, parsed.data, validated.value);
       if (!saved) {
@@ -548,7 +548,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!parsedMapId.success) {
       return invalidInput(c);
     }
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (principal && isUuid(parsedMapId.data)) {
       const markdown = await getPersistence().exportMarkdown(principal.externalSubjectId, parsedMapId.data);
       if (!markdown) {
@@ -574,7 +574,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   });
 
   app.get("/v1/maps/:mapId/exports", async (c) => {
-    const principal = authResolver(c);
+    const principal = await authResolver(c);
     if (!principal) {
       return unauthorized(c);
     }

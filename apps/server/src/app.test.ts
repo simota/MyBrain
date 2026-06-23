@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { createAIProvider, MockAIProvider, type AIProvider, type GenerateMapInput, type HypothesisInput, type SuggestionsInput, type ValidationInput } from "./aiProvider.js";
 import { createAuthResolver, createSignedAuthToken, type AuthResolver } from "./auth.js";
@@ -419,6 +420,32 @@ function signedAuthHeader(sub: string, exp = Math.floor(Date.now() / 1000) + 360
   return `Bearer ${createSignedAuthToken({ sub, exp }, authTokenSecret)}`;
 }
 
+function encodedJson(value: unknown): string {
+  return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+}
+
+function signedJwt(input: { privateKey: KeyObject; kid: string; payload: Record<string, unknown> }): string {
+  const header = encodedJson({ alg: "RS256", kid: input.kid, typ: "JWT" });
+  const payload = encodedJson(input.payload);
+  const signer = createSign("RSA-SHA256");
+  signer.update(`${header}.${payload}`);
+  signer.end();
+  return `${header}.${payload}.${signer.sign(input.privateKey).toString("base64url")}`;
+}
+
+function oidcFixture() {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  return {
+    privateKey,
+    publicJwk: {
+      ...publicKey.export({ format: "jwk" }),
+      alg: "RS256",
+      kid: "app-test-key-1",
+      use: "sig"
+    }
+  };
+}
+
 const localDraftPayload = {
   draft: {
     version: 1,
@@ -527,6 +554,44 @@ describe("IdeaMap backend contract", () => {
 
     expect(res.status).toBe(200);
     expect(persistence.projectCalls).toEqual(["list:auth0|user-1"]);
+    await expect(res.json()).resolves.toEqual({ projects: [persistence.project] });
+  });
+
+  it("authenticates persistence APIs with a provider OIDC JWT", async () => {
+    const persistence = new RecordingPersistence();
+    const { privateKey, publicJwk } = oidcFixture();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ keys: [publicJwk] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      })
+    );
+    const token = signedJwt({
+      privateKey,
+      kid: "app-test-key-1",
+      payload: {
+        iss: "https://auth.example.test/",
+        aud: "ideamap-api",
+        sub: "clerk|user-1",
+        iat: Math.floor(Date.now() / 1000) - 10,
+        exp: Math.floor(Date.now() / 1000) + 3600
+      }
+    });
+    const res = await createApp(new MockAIProvider(), {
+      authResolver: createAuthResolver({
+        NODE_ENV: "production",
+        IDEAMAP_AUTH_JWKS_URL: "https://auth.example.test/.well-known/jwks.json",
+        IDEAMAP_AUTH_ISSUER: "https://auth.example.test/",
+        IDEAMAP_AUTH_AUDIENCE: "ideamap-api"
+      }, { fetch: fetchMock }),
+      persistence
+    }).request("/v1/projects", {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(persistence.projectCalls).toEqual(["list:clerk|user-1"]);
     await expect(res.json()).resolves.toEqual({ projects: [persistence.project] });
   });
 
