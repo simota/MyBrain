@@ -1,0 +1,298 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum NodeType {
+  ROOT
+  IDEA
+  CUSTOMER
+  PROBLEM
+  SOLUTION
+  REVENUE
+  COMPETITOR
+  RISK
+  MVP
+  LEARNING
+}
+
+enum NodeState {
+  CONFIRMED
+  EDITED
+  HYPOTHESIS
+  VALIDATING
+  LEARNED
+  REJECTED
+  FOCUSED
+}
+
+enum EdgeType {
+  HIERARCHY
+  RELATION
+  ALTERNATIVE
+  RISK
+  VALIDATION
+}
+
+enum EdgeState {
+  SUGGESTION
+  CONFIRMED
+}
+
+enum CreatedBy {
+  USER
+  AI
+}
+
+enum Confidence {
+  UNKNOWN
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum EvidenceLevel {
+  NONE
+  ASSUMPTION
+  INTERVIEW
+  LANDING_PAGE
+  PAID_COMMITMENT
+}
+
+enum MapMode {
+  DIVERGENCE
+  DEEP_DIVE
+  EVALUATION
+  VALIDATION
+}
+
+enum SuggestionStatus {
+  SHOWN
+  ACCEPTED
+  EDITED
+  DISMISSED
+  REGENERATED
+}
+
+enum ValidationMethod {
+  INTERVIEW
+  LP
+  MOCK
+  MANUAL_SERVICE
+  MVP
+}
+
+enum NextDecision {
+  CONTINUE
+  PIVOT
+  REJECT
+  REFINE
+}
+
+enum ExportFormat {
+  MARKDOWN
+}
+
+model User {
+  id                String    @id @default(uuid()) @db.Uuid
+  externalSubjectId String    @unique @map("external_subject_id")
+  email             String?   @unique
+  displayName       String?   @map("display_name")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
+
+  projects Project[]
+
+  @@map("users")
+}
+
+model Project {
+  id        String    @id @default(uuid()) @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  title     String
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  owner User  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  maps  Map[]
+
+  @@index([ownerId])
+  @@index([deletedAt])
+  @@map("projects")
+}
+
+model Map {
+  id             String    @id @default(uuid()) @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  title          String
+  mode           MapMode   @default(DIVERGENCE)
+  selectedNodeId String?   @map("selected_node_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  project             Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  nodes               Node[]
+  edges               Edge[]
+  aiSuggestions       AiSuggestion[]
+  validationLogs      ValidationLog[]
+  hypothesisSnapshots HypothesisSnapshot[]
+  exports             Export[]
+
+  @@index([projectId])
+  @@index([projectId, updatedAt])
+  @@index([deletedAt])
+  @@map("maps")
+}
+
+model Node {
+  id            String        @id @default(uuid()) @db.Uuid
+  mapId         String        @map("map_id") @db.Uuid
+  parentId      String?       @map("parent_id") @db.Uuid
+  label         String
+  type          NodeType
+  state         NodeState     @default(CONFIRMED)
+  description   String        @default("")
+  positionX     Float         @default(0) @map("position_x")
+  positionY     Float         @default(0) @map("position_y")
+  collapsed     Boolean       @default(false)
+  confidence    Confidence    @default(UNKNOWN)
+  evidenceLevel EvidenceLevel @default(ASSUMPTION) @map("evidence_level")
+  createdBy     CreatedBy     @default(USER) @map("created_by")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+  deletedAt     DateTime?     @map("deleted_at")
+
+  map                 Map                  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  parent              Node?                @relation("NodeChildren", fields: [parentId], references: [id], onDelete: SetNull)
+  children            Node[]               @relation("NodeChildren")
+  outgoingEdges       Edge[]               @relation("EdgeSource")
+  incomingEdges       Edge[]               @relation("EdgeTarget")
+  aiSuggestions       AiSuggestion[]
+  acceptedSuggestions AiSuggestion[]       @relation("AcceptedAiSuggestion")
+  validationLogs      ValidationLog[]
+  hypothesisSnapshots HypothesisSnapshot[]
+  comments            NodeComment[]
+
+  @@index([mapId])
+  @@index([mapId, parentId])
+  @@index([mapId, state])
+  @@index([deletedAt])
+  @@map("nodes")
+}
+
+model Edge {
+  id           String    @id @default(uuid()) @db.Uuid
+  mapId        String    @map("map_id") @db.Uuid
+  sourceNodeId String    @map("source_node_id") @db.Uuid
+  targetNodeId String    @map("target_node_id") @db.Uuid
+  type         EdgeType
+  state        EdgeState @default(CONFIRMED)
+  createdBy    CreatedBy @default(USER) @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  map        Map  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  sourceNode Node @relation("EdgeSource", fields: [sourceNodeId], references: [id], onDelete: Cascade)
+  targetNode Node @relation("EdgeTarget", fields: [targetNodeId], references: [id], onDelete: Cascade)
+
+  @@index([mapId])
+  @@index([sourceNodeId])
+  @@index([targetNodeId])
+  @@map("edges")
+}
+
+model AiSuggestion {
+  id                     String           @id @default(uuid()) @db.Uuid
+  mapId                  String           @map("map_id") @db.Uuid
+  sourceNodeId           String?          @map("source_node_id") @db.Uuid
+  action                 String
+  suggestedNodesJson     Json             @map("suggested_nodes_json")
+  suggestedQuestionsJson Json             @map("suggested_questions_json")
+  status                 SuggestionStatus @default(SHOWN)
+  acceptedNodeId         String?          @map("accepted_node_id") @db.Uuid
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @updatedAt @map("updated_at")
+
+  map          Map   @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  sourceNode   Node? @relation(fields: [sourceNodeId], references: [id], onDelete: SetNull)
+  acceptedNode Node? @relation("AcceptedAiSuggestion", fields: [acceptedNodeId], references: [id], onDelete: SetNull)
+
+  @@index([mapId])
+  @@index([sourceNodeId])
+  @@index([status])
+  @@map("ai_suggestions")
+}
+
+model ValidationLog {
+  id            String           @id @default(uuid()) @db.Uuid
+  mapId         String           @map("map_id") @db.Uuid
+  nodeId        String?          @map("node_id") @db.Uuid
+  method        ValidationMethod
+  target        String
+  question      String
+  successSignal String           @map("success_signal")
+  resultSummary String?          @map("result_summary")
+  nextDecision  NextDecision?    @map("next_decision")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  map  Map   @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  node Node? @relation(fields: [nodeId], references: [id], onDelete: SetNull)
+
+  @@index([mapId])
+  @@index([nodeId])
+  @@map("validation_logs")
+}
+
+model HypothesisSnapshot {
+  id                String     @id @default(uuid()) @db.Uuid
+  mapId             String     @map("map_id") @db.Uuid
+  nodeId            String?    @map("node_id") @db.Uuid
+  who               String
+  problem           String
+  solution          String
+  revenue           String
+  validation        String
+  confidence        Confidence @default(UNKNOWN)
+  openQuestionsJson Json       @map("open_questions_json")
+  createdAt         DateTime   @default(now()) @map("created_at")
+
+  map  Map   @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  node Node? @relation(fields: [nodeId], references: [id], onDelete: SetNull)
+
+  @@index([mapId])
+  @@index([nodeId])
+  @@map("hypothesis_snapshots")
+}
+
+model NodeComment {
+  id        String    @id @default(uuid()) @db.Uuid
+  nodeId    String    @map("node_id") @db.Uuid
+  body      String
+  createdBy CreatedBy @default(USER) @map("created_by")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  node Node @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([nodeId])
+  @@map("node_comments")
+}
+
+model Export {
+  id           String       @id @default(uuid()) @db.Uuid
+  mapId        String       @map("map_id") @db.Uuid
+  format       ExportFormat @default(MARKDOWN)
+  metadataJson Json         @map("metadata_json")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  map Map @relation(fields: [mapId], references: [id], onDelete: Cascade)
+
+  @@index([mapId])
+  @@map("exports")
+}
