@@ -37,6 +37,7 @@ export interface IdeaNode {
   type: NodeType;
   state: NodeState;
   description: string;
+  rich_content_json?: unknown;
   position_x: number;
   position_y: number;
   collapsed: boolean;

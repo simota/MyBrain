@@ -501,6 +501,40 @@ describe('App behavior', () => {
     expect(detailRegion).toHaveTextContent('右パネルから更新した詳細');
   });
 
+  test('adds and edits rich node blocks from the thinking panel', async () => {
+    const user = await renderStartedApp();
+
+    await user.selectOptions(screen.getByLabelText('ブロック'), 'hypothesis');
+    await user.type(screen.getByLabelText('内容'), 'FAQ対応時間を半減できる');
+    await user.click(screen.getByRole('button', { name: 'ブロックを追加' }));
+
+    expect(screen.getByText('仮説を編集')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('FAQ対応時間を半減できる')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('仮説を編集'));
+    await user.type(screen.getByLabelText('仮説を編集'), '一次回答を自動化できる');
+    await user.click(screen.getByRole('button', { name: '更新' }));
+
+    expect(localStorage.getItem(CANVAS_DOC_KEY)).toContain('一次回答を自動化できる');
+  });
+
+  test('switches the right panel between detail, mini, and closed states', async () => {
+    const user = await renderStartedApp();
+
+    expect(screen.getByRole('region', { name: '選択ノードの詳細' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'ミニパネルにする' }));
+    expect(screen.queryByRole('region', { name: '選択ノードの詳細' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '詳細パネルを開く' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'サイドパネルを閉じる' }));
+    expect(screen.getByRole('button', { name: 'サイドパネルを開く' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'サイドパネルを開く' }));
+    await user.click(screen.getByRole('button', { name: '詳細パネルを開く' }));
+    expect(screen.getByRole('region', { name: '選択ノードの詳細' })).toBeInTheDocument();
+  });
+
   test('records local validation learnings without interview records', async () => {
     const user = await renderStartedApp();
 
@@ -745,7 +779,7 @@ describe('App behavior', () => {
 
     expect(nextAction).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('30分で確認する質問')).toBeInTheDocument();
-    expect(screen.getByText('検証アクション')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '検証アクション' })).toBeInTheDocument();
     expect(screen.getByText(/MVP:/)).toBeInTheDocument();
     expect(screen.getByText(/LP:/)).toBeInTheDocument();
     expect(screen.getByText('成功条件')).toBeInTheDocument();

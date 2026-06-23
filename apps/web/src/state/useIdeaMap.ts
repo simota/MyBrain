@@ -5,7 +5,27 @@ import { initialGhosts, initialNodes, makeRootNode } from '../data/seed';
 import { computeAutoLayout } from '../domain/autoLayout';
 import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
-import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment, NodePosition } from '../domain/types';
+import {
+  ALLOWED_RICH_IMAGE_TYPES,
+  createImageRichBlock,
+  createRichBlock,
+  LOCAL_RICH_OBJECT_STORAGE_PREFIX,
+  MAX_RICH_IMAGE_BYTES,
+  normalizeRichContent,
+  richContentToMarkdown,
+  updateRichBlockFromText,
+} from '../domain/richContent';
+import type {
+  GhostSuggestion,
+  IdeaNode,
+  MindMapConnection,
+  Mode,
+  NodeComment,
+  NodePosition,
+  RichAsset,
+  RichBlock,
+  RichBlockType,
+} from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
 import {
   createPersistenceClient,
@@ -75,6 +95,8 @@ interface ValidationLogEntry {
   createdAt: string;
 }
 
+export type RichImageUploadResult = { status: 'ok' } | { status: 'invalid'; reason: 'type' | 'size' } | { status: 'failed' };
+
 // Cap on retained history depth — deep enough to cover a real editing session, bounded so a long
 // session can't grow memory without limit.
 const MAX_HISTORY_DEPTH = 60;
@@ -129,6 +151,27 @@ function getLocalStorage() {
   } catch (_error: unknown) {
     return null;
   }
+}
+
+function storeObjectStorageImage(objectKey: string, dataUrl: string) {
+  const storage = getLocalStorage();
+  try {
+    storage?.setItem(`${LOCAL_RICH_OBJECT_STORAGE_PREFIX}${objectKey}`, dataUrl);
+  } catch (_error: unknown) {
+    // Object storage writes are best-effort in the local adapter. The map draft keeps only refs.
+  }
+}
+
+function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener('load', () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Image read failed'));
+    });
+    reader.addEventListener('error', () => reject(reader.error ?? new Error('Image read failed')));
+    reader.readAsDataURL(file);
+  });
 }
 
 function readLocalDraft(storageKey: string): IdeaMapDraft | null {
@@ -219,6 +262,7 @@ function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
 function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedNode: IdeaNode; hypothesis: ReturnType<typeof buildHypothesis> }) {
   const confirmedNodes = input.nodes.filter((node) => node.state !== 'rejected');
   const childNodes = input.nodes.filter((node) => node.parentId === input.selectedNode.id);
+  const selectedRichMarkdown = richContentToMarkdown(input.selectedNode.richContent);
 
   return [
     `# ${input.theme}`,
@@ -231,6 +275,7 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
     '',
     `## 選択中の枝: ${input.selectedNode.label}`,
     ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- 子ノードはまだありません。']),
+    ...(selectedRichMarkdown ? ['', '## 選択ノード本文', selectedRichMarkdown] : []),
     '',
     '## 未検証の問い',
     ...input.hypothesis.openQuestions.map((question) => `- ${question}`),
@@ -279,6 +324,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const latestAiRequestId = useRef(0);
   const manualNodeSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).map((node) => node.id), 'user-node-'));
   const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
+  const richBlockSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).flatMap((node) => node.richContent?.blocks.map((block) => block.id) ?? []), 'rich-block-'));
+  const richAssetSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).flatMap((node) => node.richContent?.assets.map((asset) => asset.id) ?? []), 'rich-asset-'));
   const inFlightAiRequest = useRef<{ nodeId: string; actionId: PromptActionId } | null>(null);
   const remoteSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const remoteSaveSequence = useRef(0);
@@ -329,6 +376,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
   const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
   const selectedNodeValidationLogs = validationLogs.filter((log) => log.nodeId === selectedNode.id).slice(0, 5);
+  const selectedNodeRichContent = useMemo(() => normalizeRichContent(selectedNode.richContent), [selectedNode.richContent]);
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
   const markdownDraft = useMemo(() => buildMarkdownDraft({ theme, nodes, selectedNode, hypothesis }), [hypothesis, nodes, selectedNode, theme]);
 
@@ -703,6 +751,95 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     return true;
   }
 
+  function updateNodeRichContent(nodeId: string, updater: (content: ReturnType<typeof normalizeRichContent>) => ReturnType<typeof normalizeRichContent>) {
+    if (!nodes.some((node) => node.id === nodeId)) return false;
+
+    invalidatePendingAiRequest();
+    setNodes((current) =>
+      current.map((node) => {
+        if (node.id !== nodeId) return node;
+        const nextContent = updater(normalizeRichContent(node.richContent));
+        const richContent = { ...nextContent, updatedAt: new Date().toISOString() };
+        return { ...node, richContent, state: node.id === 'root' ? node.state : 'edited' };
+      }),
+    );
+    return true;
+  }
+
+  function addRichBlock(nodeId: string, type: Exclude<RichBlockType, 'image'>, rawValue: string) {
+    const value = rawValue.trim();
+    if (!value) return false;
+
+    richBlockSequence.current += 1;
+    const block = createRichBlock(type, value, `rich-block-${richBlockSequence.current}`);
+    return updateNodeRichContent(nodeId, (content) => ({ ...content, blocks: [...content.blocks, block] }));
+  }
+
+  function updateRichBlock(nodeId: string, blockId: string, rawValue: string) {
+    const value = rawValue.trim();
+    if (!value) return false;
+
+    return updateNodeRichContent(nodeId, (content) => ({
+      ...content,
+      blocks: content.blocks.map((block) => (block.id === blockId ? updateRichBlockFromText(block, value) : block)),
+    }));
+  }
+
+  function deleteRichBlock(nodeId: string, blockId: string) {
+    return updateNodeRichContent(nodeId, (content) => {
+      const removed = content.blocks.find((block) => block.id === blockId);
+      const remainingBlocks = content.blocks.filter((block) => block.id !== blockId);
+      const usedAssetIds = new Set(remainingBlocks.flatMap((block) => (block.type === 'image' ? [block.assetId] : [])));
+      return {
+        ...content,
+        blocks: remainingBlocks,
+        assets: removed?.type === 'image' ? content.assets.filter((asset) => usedAssetIds.has(asset.id)) : content.assets,
+      };
+    });
+  }
+
+  async function uploadRichImageBlock(nodeId: string, file: File): Promise<RichImageUploadResult> {
+    if (!ALLOWED_RICH_IMAGE_TYPES.includes(file.type as (typeof ALLOWED_RICH_IMAGE_TYPES)[number])) {
+      return { status: 'invalid', reason: 'type' };
+    }
+    if (file.size > MAX_RICH_IMAGE_BYTES) {
+      return { status: 'invalid', reason: 'size' };
+    }
+    if (!nodes.some((node) => node.id === nodeId)) return { status: 'failed' };
+
+    richAssetSequence.current += 1;
+    richBlockSequence.current += 1;
+    const assetId = `rich-asset-${richAssetSequence.current}`;
+    const objectKey = `maps/${storageKey}/nodes/${nodeId}/${assetId}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      // #TODO(agent): Replace the local adapter with the production object-storage upload API after provider selection.
+      storeObjectStorageImage(objectKey, dataUrl);
+    } catch (_error: unknown) {
+      return { status: 'failed' };
+    }
+
+    const asset: RichAsset = {
+      id: assetId,
+      type: 'image',
+      objectKey,
+      displayUrl: `ideamap-object://${objectKey}`,
+      mimeType: file.type,
+      size: file.size,
+      displayName: file.name,
+      createdAt: new Date().toISOString(),
+    };
+    const block: RichBlock = createImageRichBlock({ id: `rich-block-${richBlockSequence.current}`, asset });
+
+    const updated = updateNodeRichContent(nodeId, (content) => ({
+      ...content,
+      blocks: [...content.blocks, block],
+      assets: [...content.assets, asset],
+    }));
+    return updated ? { status: 'ok' } : { status: 'failed' };
+  }
+
   function deleteNode(nodeId: string) {
     const targetNode = nodes.find((node) => node.id === nodeId);
     if (!targetNode || targetNode.id === 'root') return false;
@@ -1022,6 +1159,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     selectedNodeId,
     selectedNodeComments,
     selectedNodeValidationLogs,
+    selectedNodeRichContent,
     visibleGhosts,
     acceptedCount: acceptedNodes.length,
     hypothesis,
@@ -1047,6 +1185,10 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     editNode,
     editSelectedNode,
     editNodeDescription,
+    addRichBlock,
+    updateRichBlock,
+    deleteRichBlock,
+    uploadRichImageBlock,
     deleteSelectedNode,
     deleteNode,
     moveNode,

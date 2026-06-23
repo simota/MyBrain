@@ -21,6 +21,31 @@ const validDraft: LocalIdeaMapDraft = {
       type: "customer",
       state: "edited",
       description: "見積もり前の情報整理に時間がかかる。",
+      richContent: {
+        blocks: [
+          { id: "rich-block-1", type: "hypothesis", text: "見積もり準備を短縮できる" },
+          {
+            id: "rich-block-2",
+            type: "image",
+            assetId: "rich-asset-1",
+            altText: "現状フロー",
+            displayName: "flow.png"
+          }
+        ],
+        assets: [
+          {
+            id: "rich-asset-1",
+            type: "image",
+            objectKey: "maps/map-1/nodes/customer-1/rich-asset-1-flow.png",
+            displayUrl: "ideamap-object://maps/map-1/nodes/customer-1/rich-asset-1-flow.png",
+            mimeType: "image/png",
+            size: 128,
+            displayName: "flow.png",
+            createdAt: "2026-06-23T00:00:00.000Z"
+          }
+        ],
+        updatedAt: "2026-06-23T00:00:00.000Z"
+      },
       position: { right: "25%", bottom: "40%" },
       parentId: "root",
       createdBy: "ai",
@@ -75,6 +100,9 @@ describe("persistence draft schemas", () => {
       selectedPromptActionId: "customer_profile"
     });
     expect(mapped.nodes).toHaveLength(2);
+    expect(mapped.nodes.find((node) => node.localId === "customer-1")?.richContentJson).toEqual(expect.objectContaining({
+      blocks: expect.arrayContaining([{ id: "rich-block-1", type: "hypothesis", text: "見積もり準備を短縮できる" }])
+    }));
     expect(mapped.nodes.some((node) => node.localId === "ghost-problem-1")).toBe(false);
     expect(mapped.suggestions).toHaveLength(1);
     expect(mapped.suggestions[0]).toMatchObject({
@@ -106,6 +134,46 @@ describe("persistence draft schemas", () => {
       ...validDraft,
       connections: [{ id: "bad", sourceNodeId: "root", targetNodeId: "missing", kind: "custom" }],
       nodeComments: [{ ...validDraft.nodeComments[0], nodeId: "missing" }]
+    });
+
+    expect(parsed.success).toBe(false);
+  });
+
+  it("rejects unsafe rich content HTML", () => {
+    const parsed = LocalIdeaMapDraftSchema.safeParse({
+      ...validDraft,
+      nodes: validDraft.nodes.map((node) =>
+        node.id === "customer-1"
+          ? {
+            ...node,
+            richContent: {
+              blocks: [{ id: "rich-block-bad", type: "paragraph", text: "<script>alert(1)</script>" }],
+              assets: [],
+              updatedAt: "2026-06-23T00:00:00.000Z"
+            }
+          }
+          : node
+      )
+    });
+
+    expect(parsed.success).toBe(false);
+  });
+
+  it("rejects image blocks whose asset reference is missing", () => {
+    const parsed = LocalIdeaMapDraftSchema.safeParse({
+      ...validDraft,
+      nodes: validDraft.nodes.map((node) =>
+        node.id === "customer-1"
+          ? {
+            ...node,
+            richContent: {
+              blocks: [{ id: "rich-block-image", type: "image", assetId: "missing", altText: "", displayName: "missing.png" }],
+              assets: [],
+              updatedAt: "2026-06-23T00:00:00.000Z"
+            }
+          }
+          : node
+      )
     });
 
     expect(parsed.success).toBe(false);

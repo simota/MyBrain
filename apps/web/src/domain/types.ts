@@ -31,6 +31,7 @@ export interface IdeaNode {
   type: NodeType;
   state: Exclude<NodeState, 'suggestion'>;
   description?: string;
+  richContent?: NodeRichContent;
   position: NodePosition;
   parentId?: string;
   createdBy: CreatedBy;
@@ -65,6 +66,48 @@ export interface HypothesisSnapshot {
   validation: string;
   confidence: Confidence;
   openQuestions: string[];
+}
+
+export type RichBlockType =
+  | 'paragraph'
+  | 'heading'
+  | 'bullet_list'
+  | 'checklist'
+  | 'simple_table'
+  | 'image'
+  | 'link_quote'
+  | 'hypothesis'
+  | 'evidence'
+  | 'validation_action';
+
+export interface RichListItem {
+  id: string;
+  text: string;
+  checked?: boolean;
+}
+
+export type RichBlock =
+  | { id: string; type: 'paragraph' | 'heading' | 'hypothesis' | 'evidence' | 'validation_action'; text: string }
+  | { id: string; type: 'bullet_list' | 'checklist'; items: RichListItem[] }
+  | { id: string; type: 'simple_table'; rows: string[][] }
+  | { id: string; type: 'image'; assetId: string; altText: string; displayName: string }
+  | { id: string; type: 'link_quote'; url: string; quote: string; note?: string };
+
+export interface RichAsset {
+  id: string;
+  type: 'image';
+  objectKey: string;
+  displayUrl: string;
+  mimeType: string;
+  size: number;
+  displayName: string;
+  createdAt: string;
+}
+
+export interface NodeRichContent {
+  blocks: RichBlock[];
+  assets: RichAsset[];
+  updatedAt: string;
 }
 
 export interface NodeComment {

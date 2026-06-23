@@ -149,6 +149,48 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.find((node) => node.id === 'sales')?.description).toBeUndefined();
   });
 
+  test('stores rich content separately from description in the map draft', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('AI BtoB SaaS');
+    });
+    act(() => {
+      expect(result.current.editNodeDescription('root', '説明フィールド')).toBe(true);
+    });
+    act(() => {
+      expect(result.current.addRichBlock('root', 'hypothesis', 'FAQ対応時間を半減できる')).toBe(true);
+      expect(result.current.addRichBlock('root', 'bullet_list', '顧客\n課題')).toBe(true);
+    });
+
+    const node = result.current.nodes.find((item) => item.id === 'root');
+    expect(node?.description).toBe('説明フィールド');
+    expect(node?.richContent?.blocks).toHaveLength(2);
+    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('FAQ対応時間を半減できる');
+  });
+
+  test('updates and deletes rich content blocks without changing description', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.editNodeDescription('faq', '既存説明');
+      result.current.addRichBlock('faq', 'paragraph', '最初の本文');
+    });
+    const blockId = result.current.nodes.find((node) => node.id === 'faq')?.richContent?.blocks[0]?.id;
+    expect(blockId).toBeTruthy();
+
+    act(() => {
+      expect(result.current.updateRichBlock('faq', blockId as string, '更新した本文')).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'faq')?.description).toBe('既存説明');
+    expect(result.current.markdownDraft).toContain('更新した本文');
+
+    act(() => {
+      expect(result.current.deleteRichBlock('faq', blockId as string)).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'faq')?.richContent?.blocks).toHaveLength(0);
+  });
+
   test('editNodeDescription rejects an unknown node id but allows the root node', () => {
     const { result } = renderHook(() => useIdeaMap());
 
@@ -573,6 +615,19 @@ describe('useIdeaMap', () => {
     expect(result.current.markdownDraft).toContain('## マップ概要');
     expect(result.current.markdownDraft).toContain('教育現場の業務改善AI');
     expect(result.current.markdownDraft).toContain('## 次の検証アクション');
+  });
+
+  test('includes rich blocks in the Markdown draft', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.addRichBlock('faq', 'evidence', '3社がFAQ工数を課題に挙げた');
+      result.current.addRichBlock('faq', 'simple_table', '項目 | 値\n削減時間 | 30%');
+    });
+
+    expect(result.current.markdownDraft).toContain('## 選択ノード本文');
+    expect(result.current.markdownDraft).toContain('### 根拠');
+    expect(result.current.markdownDraft).toContain('| 項目 | 値 |');
   });
 
   test('clamps visible ghosts to MAX_VISIBLE_GHOSTS', async () => {

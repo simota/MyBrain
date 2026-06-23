@@ -52,6 +52,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
   // Right-column (Thinking Panel) collapse is ephemeral UI state, like fullscreen — collapsing it
   // hands its grid track to the canvas; a reopen affordance floats at the canvas's right edge.
   const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [panelState, setPanelState] = useState<'mini' | 'detail'>('detail');
 
   useEffect(() => {
     preloadAutoLayoutWasm();
@@ -343,9 +344,15 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               exportHistory={ideaMap.exportHistory}
               remoteSaveStatus={ideaMap.remoteSaveStatus}
               markdownDraft={ideaMap.markdownDraft}
+              panelState={panelState}
+              richContent={ideaMap.selectedNodeRichContent}
               onAddNode={ideaMap.addChildNode}
               onEditNode={ideaMap.editSelectedNode}
               onEditNodeDescription={ideaMap.editNodeDescription}
+              onAddRichBlock={ideaMap.addRichBlock}
+              onUpdateRichBlock={ideaMap.updateRichBlock}
+              onDeleteRichBlock={ideaMap.deleteRichBlock}
+              onUploadRichImageBlock={ideaMap.uploadRichImageBlock}
               onDeleteNode={ideaMap.deleteSelectedNode}
               onAddNodeComment={ideaMap.addNodeComment}
               onAddValidationLog={ideaMap.addValidationLog}
@@ -353,6 +360,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               onLoadExportHistory={ideaMap.loadExportHistory}
               onCopyMarkdown={ideaMap.copyMarkdownToClipboard}
               onCollapse={() => setPanelCollapsed(true)}
+              onTogglePanelState={() => setPanelState((current) => (current === 'detail' ? 'mini' : 'detail'))}
             />
           )}
       </main>

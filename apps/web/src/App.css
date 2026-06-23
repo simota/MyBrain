@@ -1584,9 +1584,23 @@ button {
   gap: var(--space-2);
 }
 
+.panel-title-actions {
+  flex: none;
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
 .thinking-panel h1 {
   margin: 0 0 var(--space-2);
   font-size: var(--text-3xl);
+}
+
+.thinking-panel.mini {
+  align-content: start;
+}
+
+.thinking-panel.mini h1 {
+  font-size: var(--text-xl);
 }
 
 .panel-collapse {
@@ -1782,6 +1796,113 @@ button {
 .delete-node-action:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.rich-editor {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.rich-block-add,
+.rich-image-upload {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+}
+
+.rich-block-add label,
+.rich-image-upload label {
+  color: #334155;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-extrabold);
+}
+
+.rich-block-add select,
+.rich-block-add textarea,
+.rich-image-upload input,
+.rich-block textarea,
+.rich-block input {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.rich-block-add textarea,
+.rich-block textarea {
+  resize: vertical;
+}
+
+.rich-block-add button,
+.rich-block header button {
+  min-height: 38px;
+  padding: var(--space-2) var(--space-3);
+  font-weight: var(--weight-extrabold);
+  border-radius: var(--radius-md);
+}
+
+.rich-block-add button {
+  justify-self: start;
+  color: var(--color-surface);
+  background: var(--color-primary);
+  border: 0;
+}
+
+.rich-block-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.rich-block {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.rich-block header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rich-block header strong {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.rich-block header button {
+  color: #b91c1c;
+  background: #fff7f7;
+  border: 1px solid #fecaca;
+}
+
+.rich-image-block {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.rich-image-block img {
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  background: #f8fafc;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.rich-image-block span {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
 }
 
 .evaluation-list {

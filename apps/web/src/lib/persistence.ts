@@ -291,6 +291,7 @@ function toLocalDraft(value: unknown): RestoredRemoteMap | null {
       type: nodeType(item.type),
       state: nodeState(item.state),
       ...(description ? { description } : {}),
+      ...(isRecord(item.rich_content_json) ? { richContent: item.rich_content_json as unknown as IdeaNode['richContent'] } : {}),
       position: { left: toPercent(item.position_x), top: toPercent(item.position_y) },
       ...(parentId ? { parentId } : {}),
       createdBy: createdBy(item.created_by),

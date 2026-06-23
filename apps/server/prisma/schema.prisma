@@ -167,6 +167,7 @@ model Node {
   type          NodeType
   state         NodeState     @default(CONFIRMED)
   description   String        @default("")
+  richContentJson Json?       @map("rich_content_json")
   positionX     Float         @default(0) @map("position_x")
   positionY     Float         @default(0) @map("position_y")
   collapsed     Boolean       @default(false)
