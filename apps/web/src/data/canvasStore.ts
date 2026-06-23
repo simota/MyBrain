@@ -14,6 +14,9 @@ export interface CanvasIndexEntry {
   nodeCount: number;
   createdAt: number;
   updatedAt: number;
+  remoteProjectId?: string;
+  remoteMapId?: string;
+  syncedAt?: number;
 }
 
 export interface CanvasIndex {
@@ -59,10 +62,20 @@ function parseIndex(raw: string | null): CanvasIndex | null {
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.canvases)) return null;
 
-    const canvases = parsed.canvases.filter(
-      (entry): entry is CanvasIndexEntry =>
-        isRecord(entry) && typeof entry.id === 'string' && typeof entry.title === 'string',
-    );
+    const canvases = parsed.canvases.flatMap((entry) => {
+      if (!isRecord(entry) || typeof entry.id !== 'string' || typeof entry.title !== 'string') return [];
+      const output: CanvasIndexEntry = {
+        id: entry.id,
+        title: entry.title,
+        nodeCount: typeof entry.nodeCount === 'number' ? entry.nodeCount : 0,
+        createdAt: typeof entry.createdAt === 'number' ? entry.createdAt : Date.now(),
+        updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : Date.now(),
+      };
+      if (typeof entry.remoteProjectId === 'string') output.remoteProjectId = entry.remoteProjectId;
+      if (typeof entry.remoteMapId === 'string') output.remoteMapId = entry.remoteMapId;
+      if (typeof entry.syncedAt === 'number') output.syncedAt = entry.syncedAt;
+      return [output];
+    });
     const activeId = typeof parsed.activeId === 'string' && canvases.some((c) => c.id === parsed.activeId)
       ? parsed.activeId
       : null;
@@ -136,6 +149,18 @@ export function removeCanvasDoc(id: string): void {
     storage.removeItem(canvasDocKey(id));
   } catch (_error: unknown) {
     // ignore
+  }
+}
+
+export function readCanvasDoc(id: string): unknown | null {
+  const storage = getStorage();
+  if (!storage) return null;
+
+  try {
+    const raw = storage.getItem(canvasDocKey(id));
+    return raw ? JSON.parse(raw) : null;
+  } catch (_error: unknown) {
+    return null;
   }
 }
 

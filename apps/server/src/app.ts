@@ -7,7 +7,13 @@ import { validateAIOutput } from "./aiValidation.js";
 import { problem } from "./errors.js";
 import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
 import { createPrismaPersistenceService, type PersistenceService } from "./persistence/prismaPersistence.js";
-import { ImportLocalDraftRequestSchema } from "./persistenceSchemas.js";
+import {
+  CreateMapRequestSchema,
+  CreateProjectRequestSchema,
+  ImportLocalDraftRequestSchema,
+  PersistedResourceIdSchema,
+  SaveMapRequestSchema
+} from "./persistenceSchemas.js";
 import {
   AcceptSuggestionRequestSchema,
   ExportMapIdParamSchema,
@@ -50,6 +56,10 @@ function unauthorized(c: Context<AppEnv>): Response {
   return problem(c, 401, "AUTH_REQUIRED", "Authentication Required", "A stable subject is required for persistence APIs.");
 }
 
+function notFound(c: Context<AppEnv>): Response {
+  return problem(c, 404, "NOT_FOUND", "Not Found", "The requested resource was not found.");
+}
+
 function invalidAIOutput(c: Context<AppEnv>): Response {
   return problem(c, 502, "AI_OUTPUT_INVALID", "AI Output Invalid", "The AI provider returned data that failed schema validation.");
 }
@@ -89,8 +99,11 @@ const openApiDocument = {
   },
   paths: {
     "/v1/healthz": { get: { responses: { "200": { description: "healthy" } } } },
+    "/v1/projects": { get: { responses: { "200": { description: "project list" } } }, post: { responses: { "201": { description: "created project" } } } },
+    "/v1/maps": { get: { responses: { "200": { description: "map list" } } }, post: { responses: { "201": { description: "created map" } } } },
     "/v1/maps:generate": { post: { responses: { "200": { description: "generated map" } } } },
     "/v1/maps:import-local-draft": { post: { responses: { "201": { description: "imported persisted map" } } } },
+    "/v1/maps/{mapId}": { get: { responses: { "200": { description: "complete map document" } } }, put: { responses: { "200": { description: "saved map document" } } }, delete: { responses: { "204": { description: "soft deleted map" } } } },
     "/v1/nodes/{nodeId}/suggestions": { post: { responses: { "200": { description: "suggestions" } } } },
     "/v1/suggestions:accept": { post: { responses: { "200": { description: "confirmed node" } } } },
     "/v1/hypothesis:generate": { post: { responses: { "200": { description: "hypothesis" } } } },
@@ -130,6 +143,54 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   );
 
   app.get("/openapi.json", (c) => c.json(openApiDocument));
+
+  app.get("/v1/projects", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    return c.json({ projects: await getPersistence().listProjects(principal.externalSubjectId) });
+  });
+
+  app.post("/v1/projects", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const body = await readJson(c);
+    const parsed = CreateProjectRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const project = await getPersistence().createProject(principal.externalSubjectId, parsed.data);
+    return c.json({ project }, 201);
+  });
+
+  app.get("/v1/maps", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const projectId = c.req.query("project_id")?.trim();
+    return c.json({ maps: await getPersistence().listMaps(principal.externalSubjectId, projectId || undefined) });
+  });
+
+  app.post("/v1/maps", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const body = await readJson(c);
+    const parsed = CreateMapRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const map = await getPersistence().createMap(principal.externalSubjectId, parsed.data);
+    if (!map) {
+      return notFound(c);
+    }
+    return c.json({ map }, 201);
+  });
 
   app.post("/v1/maps:generate", aiRouteLimit, async (c) => {
     const body = await readJson(c);
@@ -188,6 +249,59 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
 
     const result = await getPersistence().importLocalDraft(principal.externalSubjectId, parsed.data);
     return c.json(result, 201);
+  });
+
+  app.get("/v1/maps/:mapId", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const parsedMapId = PersistedResourceIdSchema.safeParse(c.req.param("mapId"));
+    if (!parsedMapId.success) {
+      return invalidInput(c);
+    }
+    const map = await getPersistence().getMap(principal.externalSubjectId, parsedMapId.data);
+    if (!map) {
+      return notFound(c);
+    }
+    return c.json(map);
+  });
+
+  app.put("/v1/maps/:mapId", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const parsedMapId = PersistedResourceIdSchema.safeParse(c.req.param("mapId"));
+    if (!parsedMapId.success) {
+      return invalidInput(c);
+    }
+    const body = await readJson(c);
+    const parsed = SaveMapRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const map = await getPersistence().saveMap(principal.externalSubjectId, parsedMapId.data, parsed.data);
+    if (!map) {
+      return notFound(c);
+    }
+    return c.json(map);
+  });
+
+  app.delete("/v1/maps/:mapId", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const parsedMapId = PersistedResourceIdSchema.safeParse(c.req.param("mapId"));
+    if (!parsedMapId.success) {
+      return invalidInput(c);
+    }
+    const deleted = await getPersistence().deleteMap(principal.externalSubjectId, parsedMapId.data);
+    if (!deleted) {
+      return notFound(c);
+    }
+    return c.body(null, 204);
   });
 
   app.post("/v1/hypothesis:generate", aiRouteLimit, async (c) => {

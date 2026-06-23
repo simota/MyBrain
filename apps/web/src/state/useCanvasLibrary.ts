@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   loadCanvasIndex,
   makeCanvasId,
+  readCanvasDoc,
   removeCanvasDoc,
   renameCanvasDoc,
   saveCanvasIndex,
@@ -9,6 +10,7 @@ import {
   type CanvasIndex,
   type CanvasIndexEntry,
 } from '../data/canvasStore';
+import { createPersistenceClient } from '../lib/persistence';
 
 // Metadata reported by the active canvas's document whenever it autosaves, so the index stays in
 // sync without the home screen ever loading a full document.
@@ -17,6 +19,8 @@ export interface ActiveCanvasMeta {
   nodeCount: number;
   updatedAt: number;
 }
+
+export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'unconfigured';
 
 // Owns the list of local canvases and which one is active. The active canvas's document itself is
 // owned by useIdeaMap (keyed by canvasDocKey); this hook only tracks the lightweight index.
@@ -28,6 +32,7 @@ export function useCanvasLibrary() {
     const loaded = loadCanvasIndex();
     return loaded.activeId === null ? loaded : { ...loaded, activeId: null };
   });
+  const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
 
   // Newest-first so the home screen leads with the most recently touched canvas.
   const canvases = useMemo(
@@ -39,6 +44,14 @@ export function useCanvasLibrary() {
   function commit(next: CanvasIndex) {
     setIndex(next);
     saveCanvasIndex(next);
+  }
+
+  function commitFromCurrent(updater: (current: CanvasIndex) => CanvasIndex) {
+    setIndex((current) => {
+      const next = updater(current);
+      saveCanvasIndex(next);
+      return next;
+    });
   }
 
   function createCanvas(): string {
@@ -89,6 +102,45 @@ export function useCanvasLibrary() {
     });
   }
 
+  async function syncCanvas(id: string) {
+    const entry = index.canvases.find((item) => item.id === id);
+    if (!entry) return false;
+
+    const client = createPersistenceClient();
+    if (!client) {
+      setSyncStatusById((current) => ({ ...current, [id]: 'unconfigured' }));
+      return false;
+    }
+
+    const draft = readCanvasDoc(id);
+    if (!draft) {
+      setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
+      return false;
+    }
+
+    setSyncStatusById((current) => ({ ...current, [id]: 'syncing' }));
+    const result = entry.remoteMapId
+      ? await client.saveMap({ mapId: entry.remoteMapId, projectId: entry.remoteProjectId, draft })
+      : await client.importLocalDraft({ draft, projectTitle: entry.title });
+
+    if (result.status !== 'ok') {
+      setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
+      return false;
+    }
+
+    const syncedAt = Date.now();
+    commitFromCurrent((current) => ({
+      ...current,
+      canvases: current.canvases.map((item) =>
+        item.id === id
+          ? { ...item, remoteProjectId: result.remote.projectId, remoteMapId: result.remote.mapId, syncedAt }
+          : item,
+      ),
+    }));
+    setSyncStatusById((current) => ({ ...current, [id]: 'synced' }));
+    return true;
+  }
+
   // Called by the active canvas's document on every autosave (see useIdeaMap onPersist).
   function recordActiveMeta(meta: ActiveCanvasMeta) {
     const id = index.activeId;
@@ -122,6 +174,8 @@ export function useCanvasLibrary() {
     goHome,
     renameCanvas,
     deleteCanvas,
+    syncCanvas,
+    syncStatusById,
     recordActiveMeta,
   };
 }

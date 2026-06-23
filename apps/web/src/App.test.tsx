@@ -1003,6 +1003,8 @@ describe('App behavior', () => {
 describe('Canvas home CRUD', () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   function seedDoc(id: string, theme: string) {
@@ -1086,6 +1088,37 @@ describe('Canvas home CRUD', () => {
     expect(screen.queryByRole('button', { name: /元タイトル を開く/ })).not.toBeInTheDocument();
     expect(localStorage.getItem('ideamap.canvas-index.v1')).toContain('新タイトル');
     expect(localStorage.getItem('ideamap.canvas.c-1.v1')).toContain('新タイトル');
+  });
+
+  test('syncs a local canvas to the DB persistence API from the home list', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8787');
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    seedHome([{ id: 'c-1', title: '同期する案', updatedAt: 1000 }]);
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'DB同期' }));
+
+    expect(await screen.findByText('DB: 同期済み')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps:import-local-draft', expect.any(Object));
+    expect(localStorage.getItem('ideamap.canvas-index.v1')).toContain('map-db-1');
+  });
+
+  test('shows an API setup status instead of mutating local canvases when DB sync is unconfigured', async () => {
+    const user = userEvent.setup();
+    seedHome([{ id: 'c-1', title: '未設定案', updatedAt: 1000 }]);
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'DB同期' }));
+
+    expect(screen.getByText('DB: API未設定')).toBeInTheDocument();
+    expect(localStorage.getItem('ideamap.canvas-index.v1')).not.toContain('remoteMapId');
   });
 
   test('deletes a canvas from the home list after confirmation', async () => {

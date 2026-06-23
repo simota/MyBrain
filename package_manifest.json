@@ -75,6 +75,8 @@
     "apps/web/src/domain/types.ts",
     "apps/web/src/lib/ai.ts",
     "apps/web/src/lib/ai.test.ts",
+    "apps/web/src/lib/persistence.ts",
+    "apps/web/src/lib/persistence.test.ts",
     "apps/web/src/lib/schema.test.ts",
     "apps/web/src/lib/schema.ts",
     "apps/web/src/main.tsx",

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { CanvasIndexEntry } from '../../data/canvasStore';
+import type { CanvasSyncStatus } from '../../state/useCanvasLibrary';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
 
@@ -11,6 +12,8 @@ interface CanvasHomeProps {
   onOpen: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
+  syncStatusById: Record<string, CanvasSyncStatus>;
+  onSync: (id: string) => void;
 }
 
 function formatUpdatedAt(updatedAt: number) {
@@ -21,7 +24,17 @@ function formatUpdatedAt(updatedAt: number) {
   }
 }
 
-export function CanvasHome({ canvases, theme, onChangeTheme, onCreate, onOpen, onRename, onDelete }: CanvasHomeProps) {
+export function CanvasHome({
+  canvases,
+  theme,
+  onChangeTheme,
+  onCreate,
+  onOpen,
+  onRename,
+  onDelete,
+  syncStatusById,
+  onSync,
+}: CanvasHomeProps) {
   return (
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
       <header className="top-bar">
@@ -55,7 +68,14 @@ export function CanvasHome({ canvases, theme, onChangeTheme, onCreate, onOpen, o
           <ul className="canvas-home-grid" aria-label="キャンバスカード一覧">
             {canvases.map((canvas) => (
               <li key={canvas.id}>
-                <CanvasCard canvas={canvas} onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
+                <CanvasCard
+                  canvas={canvas}
+                  syncStatus={syncStatusById[canvas.id] ?? (canvas.remoteMapId ? 'synced' : 'idle')}
+                  onOpen={onOpen}
+                  onRename={onRename}
+                  onDelete={onDelete}
+                  onSync={onSync}
+                />
               </li>
             ))}
           </ul>
@@ -70,11 +90,15 @@ function CanvasCard({
   onOpen,
   onRename,
   onDelete,
+  onSync,
+  syncStatus,
 }: {
   canvas: CanvasIndexEntry;
   onOpen: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
+  onSync: (id: string) => void;
+  syncStatus: CanvasSyncStatus;
 }) {
   // A card is either viewing, renaming (inline input), or confirming a delete — only one at a time.
   const [editMode, setEditMode] = useState<'view' | 'rename' | 'confirm-delete'>('view');
@@ -126,6 +150,7 @@ function CanvasCard({
         <span className="canvas-card-meta">
           {canvas.nodeCount}ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}
         </span>
+        <span className="canvas-card-meta">DB: {syncStatusLabel(syncStatus)}</span>
       </button>
 
       {editMode === 'confirm-delete' ? (
@@ -143,6 +168,14 @@ function CanvasCard({
           <button
             type="button"
             className="secondary-action"
+            disabled={syncStatus === 'syncing'}
+            onClick={() => onSync(canvas.id)}
+          >
+            {canvas.remoteMapId ? 'DB再同期' : 'DB同期'}
+          </button>
+          <button
+            type="button"
+            className="secondary-action"
             onClick={() => {
               setDraftTitle(canvas.title);
               setEditMode('rename');
@@ -157,4 +190,19 @@ function CanvasCard({
       )}
     </article>
   );
+}
+
+function syncStatusLabel(status: CanvasSyncStatus) {
+  switch (status) {
+    case 'syncing':
+      return '同期中';
+    case 'synced':
+      return '同期済み';
+    case 'failed':
+      return '同期失敗';
+    case 'unconfigured':
+      return 'API未設定';
+    case 'idle':
+      return '未同期';
+  }
 }

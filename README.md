@@ -99,6 +99,12 @@ API確認URL:
 http://localhost:8787/v1/healthz
 ```
 
+web から AI/API/DB 同期を使う場合は、Vite 側に API URL を渡して起動してください。
+
+```bash
+VITE_API_BASE_URL=http://localhost:8787 npm run dev
+```
+
 PostgreSQL + Prisma persistence をローカルで確認する場合:
 
 ```bash

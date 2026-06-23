@@ -40,6 +40,8 @@ const confidenceValues = ["unknown", "low", "medium", "high"] as const;
 const evidenceLevelValues = ["none", "assumption", "interview", "landing_page", "paid_commitment"] as const;
 const createdByValues = ["user", "ai"] as const;
 
+export const PersistedResourceIdSchema = z.string().trim().uuid();
+
 const cssCoordinateSchema = z.union([z.string().trim().min(1).max(32), z.number().finite()]);
 
 export const LocalNodePositionSchema = z
@@ -160,8 +162,32 @@ export const ImportLocalDraftRequestSchema = z
   })
   .strict();
 
+export const CreateProjectRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    description: z.string().trim().max(1000).optional()
+  })
+  .strict();
+
+export const CreateMapRequestSchema = z
+  .object({
+    project_id: PersistedResourceIdSchema,
+    title: z.string().trim().min(1).max(200),
+    mode: z.enum(modeValues).optional()
+  })
+  .strict();
+
+export const SaveMapRequestSchema = z
+  .object({
+    draft: LocalIdeaMapDraftSchema
+  })
+  .strict();
+
 export type LocalIdeaMapDraft = z.infer<typeof LocalIdeaMapDraftSchema>;
 export type ImportLocalDraftRequest = z.infer<typeof ImportLocalDraftRequestSchema>;
+export type CreateProjectRequest = z.infer<typeof CreateProjectRequestSchema>;
+export type CreateMapRequest = z.infer<typeof CreateMapRequestSchema>;
+export type SaveMapRequest = z.infer<typeof SaveMapRequestSchema>;
 export type DbMapMode = "DIVERGENCE" | "DEEP_DIVE" | "EVALUATION" | "VALIDATION";
 
 export interface PersistenceNodeDraft {
@@ -224,6 +250,10 @@ const modeToDbMode: Record<LocalIdeaMapDraft["mode"], DbMapMode> = {
   評価: "EVALUATION",
   検証: "VALIDATION"
 };
+
+export function toDbMapMode(mode: LocalIdeaMapDraft["mode"]): DbMapMode {
+  return modeToDbMode[mode];
+}
 
 function coordinateValue(value: string | number | undefined): number | null {
   if (value === undefined) return null;
