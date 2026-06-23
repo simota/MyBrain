@@ -114,6 +114,8 @@
     "docs/18_product_roadmap.md",
     "docs/19_v0_1_alpha_retest_readiness_kit.md",
     "docs/20_v0_1_alpha_retest_evidence_log.md",
+    "docs/21_v0_2_scope_reconciliation.md",
+    "docs/specs/postgresql_prisma_persistence.md",
     "docs/research/alpha_retest_facilitator_packet.md",
     "docs/research/alpha_retest_privacy_checklist.md",
     "docs/architecture/decisions/0002-monorepo-restructure-at-v0.2.md",
