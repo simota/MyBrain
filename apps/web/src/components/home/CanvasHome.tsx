@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { CanvasIndexEntry } from '../../data/canvasStore';
 import type { CanvasSyncStatus } from '../../state/useCanvasLibrary';
+import type { DeletedRemoteMap } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
 
@@ -16,6 +17,10 @@ interface CanvasHomeProps {
   onSync: (id: string) => void;
   restoreStatus: CanvasSyncStatus;
   onRestore: () => void;
+  deletedRemoteMaps: DeletedRemoteMap[];
+  onLoadDeletedRemoteMaps: () => void;
+  onRestoreDeletedRemoteMap: (mapId: string) => void;
+  onPurgeDeletedRemoteMaps: () => void;
 }
 
 function formatUpdatedAt(updatedAt: number) {
@@ -38,6 +43,10 @@ export function CanvasHome({
   onSync,
   restoreStatus,
   onRestore,
+  deletedRemoteMaps,
+  onLoadDeletedRemoteMaps,
+  onRestoreDeletedRemoteMap,
+  onPurgeDeletedRemoteMaps,
 }: CanvasHomeProps) {
   return (
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
@@ -62,6 +71,12 @@ export function CanvasHome({
           <div className="canvas-home-actions">
             <button type="button" className="secondary-action" disabled={restoreStatus === 'syncing'} onClick={onRestore}>
               DBから復元
+            </button>
+            <button type="button" className="secondary-action" disabled={restoreStatus === 'syncing'} onClick={onLoadDeletedRemoteMaps}>
+              削除済みDB
+            </button>
+            <button type="button" className="secondary-action danger" disabled={restoreStatus === 'syncing' || deletedRemoteMaps.length === 0} onClick={onPurgeDeletedRemoteMaps}>
+              30日超をpurge
             </button>
             <span className="canvas-home-sync-status">DB復元: {syncStatusLabel(restoreStatus)}</span>
             <button type="button" className="primary-action" onClick={onCreate}>
@@ -90,6 +105,28 @@ export function CanvasHome({
             ))}
           </ul>
         )}
+        {deletedRemoteMaps.length > 0 ? (
+          <section className="canvas-home-deleted" aria-label="削除済みDBキャンバス">
+            <h2 className="canvas-home-subtitle">削除済みDB</h2>
+            <ul className="canvas-home-grid">
+              {deletedRemoteMaps.map((map) => (
+                <li key={map.remote.mapId}>
+                  <article className="canvas-card">
+                    <span className="canvas-card-open">
+                      <span className="canvas-card-name">{map.title}</span>
+                      <span className="canvas-card-meta">更新 {formatUpdatedAt(map.updatedAt)}</span>
+                    </span>
+                    <div className="canvas-card-actions">
+                      <button type="button" className="secondary-action" onClick={() => onRestoreDeletedRemoteMap(map.remote.mapId)}>
+                        復元
+                      </button>
+                    </div>
+                  </article>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </main>
     </div>
   );
@@ -210,6 +247,8 @@ function syncStatusLabel(status: CanvasSyncStatus) {
       return '同期済み';
     case 'failed':
       return '同期失敗';
+    case 'conflict':
+      return '競合';
     case 'unconfigured':
       return 'API未設定';
     case 'idle':

@@ -31,6 +31,26 @@ describe('HttpPersistenceClient', () => {
     );
   });
 
+  test('sends a stable import id for idempotent local draft imports', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1', revision: 1 }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
+
+    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業AI', importId: 'local-canvas-1' });
+
+    expect(result).toEqual({ status: 'ok', remote: { projectId: 'project-db-1', mapId: 'map-db-1', revision: 1 } });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      draft: { version: 1 },
+      projectTitle: '製造業AI',
+      import_id: 'local-canvas-1',
+    });
+  });
+
   test('uses bearer auth instead of the fallback subject header when a token is available', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1' }), {
@@ -107,6 +127,123 @@ describe('HttpPersistenceClient', () => {
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps/map-db-1/exports', expect.objectContaining({ method: 'GET' }));
   });
 
+  test('lists persisted validation logs with local node ids', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        logs: [{
+          id: 'log-1',
+          map_id: 'map-db-1',
+          node_id: 'node-db-1',
+          node_local_id: 'root',
+          target: '製造業AI',
+          result_summary: '課題の強さを確認',
+          created_at: '2026-01-01T00:00:00.000Z',
+        }],
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
+
+    const result = await client.listValidationLogs({ mapId: 'map-db-1' });
+
+    expect(result).toEqual({
+      status: 'ok',
+      logs: [{
+        id: 'log-1',
+        mapId: 'map-db-1',
+        nodeId: 'node-db-1',
+        nodeLocalId: 'root',
+        body: '課題の強さを確認',
+        target: '製造業AI',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }],
+    });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps/map-db-1/validation-logs', expect.objectContaining({ method: 'GET' }));
+  });
+
+  test('lists persisted hypothesis snapshots for panel history', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        snapshots: [{
+          id: 'snapshot-1',
+          map_id: 'map-db-1',
+          node_id: 'node-db-1',
+          node_local_id: 'root',
+          who: '営業責任者',
+          problem: '問い合わせ対応が重い',
+          solution: '一次回答を自動化する',
+          revenue: '月額',
+          validation: '5社ヒアリング',
+          confidence: 'MEDIUM',
+          open_questions_json: ['予算はあるか'],
+          created_at: '2026-01-01T00:00:00.000Z',
+        }],
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
+
+    const result = await client.listHypothesisSnapshots({ mapId: 'map-db-1' });
+
+    expect(result).toEqual({
+      status: 'ok',
+      snapshots: [{
+        id: 'snapshot-1',
+        mapId: 'map-db-1',
+        nodeId: 'node-db-1',
+        nodeLocalId: 'root',
+        revenue: '月額',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        hypothesis: {
+          who: '営業責任者',
+          problem: '問い合わせ対応が重い',
+          solution: '一次回答を自動化する',
+          validation: '5社ヒアリング',
+          confidence: 'medium',
+          openQuestions: ['予算はあるか'],
+        },
+      }],
+    });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps/map-db-1/hypothesis-snapshots', expect.objectContaining({ method: 'GET' }));
+  });
+
+  test('lists deleted remote maps through the deleted scope', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        maps: [{
+          id: 'map-db-1',
+          project_id: 'project-db-1',
+          title: '削除済み案',
+          revision: 4,
+          updated_at: '2026-01-01T00:00:00.000Z',
+        }],
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
+
+    const result = await client.listDeletedMaps();
+
+    expect(result).toEqual({
+      status: 'ok',
+      maps: [{
+        remote: { projectId: 'project-db-1', mapId: 'map-db-1', revision: 4 },
+        title: '削除済み案',
+        updatedAt: Date.parse('2026-01-01T00:00:00.000Z'),
+      }],
+    });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps?deleted=only', expect.objectContaining({ method: 'GET' }));
+  });
+
   test('restores remote map documents into local draft shape', async () => {
     const fetchMock = vi
       .fn()
@@ -165,18 +302,18 @@ describe('HttpPersistenceClient', () => {
     expect(second).toBe(first);
   });
 
-  test('reads the browser auth token from local storage before dev env fallback', () => {
+  test('reads the browser auth token from local storage before dev env fallback', async () => {
     vi.stubEnv('VITE_IDEAMAP_DEV_AUTH_TOKEN', 'env-token');
     localStorage.setItem('ideamap.auth-token.v1', ' stored-token ');
 
-    expect(getBrowserAuthToken()).toBe('stored-token');
+    await expect(getBrowserAuthToken()).resolves.toBe('stored-token');
   });
 
-  test('reads a configured session token provider before browser storage', () => {
+  test('reads a configured session token provider before browser storage', async () => {
     localStorage.setItem('ideamap.auth-token.v1', 'stored-token');
     configurePersistenceAuthTokenProvider(() => 'session-token');
 
-    expect(getBrowserAuthToken()).toBe('session-token');
+    await expect(getBrowserAuthToken()).resolves.toBe('session-token');
 
     configurePersistenceAuthTokenProvider(null);
   });

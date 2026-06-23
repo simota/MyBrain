@@ -67,7 +67,9 @@ interface ThinkingPanelProps {
   visibleGhosts: GhostSuggestion[];
   selectedNodeComments: NodeComment[];
   selectedNodeValidationLogs: string[];
+  hypothesisHistory: Array<{ id: string; nodeLocalId: string | null; hypothesis: HypothesisSnapshot; createdAt: string }>;
   exportHistory: Array<{ id: string; title: string; format: string; createdAt: string }>;
+  remoteSaveStatus: 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
   markdownDraft: string;
   onAddNode: (label: string) => boolean;
   onEditNode: (label: string) => boolean;
@@ -90,7 +92,9 @@ export function ThinkingPanel({
   visibleGhosts,
   selectedNodeComments,
   selectedNodeValidationLogs,
+  hypothesisHistory,
   exportHistory,
+  remoteSaveStatus,
   markdownDraft,
   onAddNode,
   onEditNode,
@@ -141,6 +145,7 @@ export function ThinkingPanel({
     `クラスタ: 顧客、課題、解決策、収益モデルの4視点で枝を並べ直す。`,
     `退避候補: 根拠が弱い案は削除せず、検証後に戻せる保留扱いにする。`,
   ];
+  const selectedHypothesisHistory = hypothesisHistory.filter((item) => item.nodeLocalId === selectedNode.id).slice(0, 5);
 
   useEffect(() => {
     setIsValidationPlanOpen(false);
@@ -445,8 +450,28 @@ export function ThinkingPanel({
             <strong>ブラウザ内に自動保存中</strong>
             <span>対象: {selectedNode.label} を含む現在のマップ</span>
             <span>状態: リロード後にこの端末で復元されます</span>
+            <span>DB: {remoteSaveStatusLabel(remoteSaveStatus)}</span>
           </div>
-          <p className="panel-note">保存先はこのブラウザのローカルストレージです。同期、アカウント連携、外部保存は行いません。</p>
+          {remoteSaveStatus === 'conflict' ? (
+            <p className="panel-note">DB保存が競合しました。キャンバス一覧でDB再同期するか、DBから復元して最新版を確認してください。</p>
+          ) : (
+            <p className="panel-note">ローカル保存は常に維持されます。DB連携済みの場合のみサーバーにも同期します。</p>
+          )}
+        </section>
+
+        <section className="panel-section">
+          <h2>仮説履歴</h2>
+          {selectedHypothesisHistory.length > 0 ? (
+            <ul className="local-suggestion-list">
+              {selectedHypothesisHistory.map((item) => (
+                <li key={item.id}>
+                  {item.hypothesis.who}: {item.hypothesis.problem}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="panel-note">このノードのDB仮説履歴はまだありません。</p>
+          )}
         </section>
 
         <section className="panel-section">
@@ -506,4 +531,21 @@ export function ThinkingPanel({
       </details>
     </aside>
   );
+}
+
+function remoteSaveStatusLabel(status: ThinkingPanelProps['remoteSaveStatus']) {
+  switch (status) {
+    case 'saving':
+      return '保存中';
+    case 'synced':
+      return '同期済み';
+    case 'conflict':
+      return '競合';
+    case 'failed':
+      return '同期失敗';
+    case 'unconfigured':
+      return 'API未設定';
+    case 'idle':
+      return '未接続';
+  }
 }

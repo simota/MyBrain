@@ -12,7 +12,7 @@ import {
   type CanvasIndexEntry,
 } from '../data/canvasStore';
 import { createPersistenceClient } from '../lib/persistence';
-import type { RemoteMapRef } from '../lib/persistence';
+import type { DeletedRemoteMap, RemoteMapRef } from '../lib/persistence';
 
 // Metadata reported by the active canvas's document whenever it autosaves, so the index stays in
 // sync without the home screen ever loading a full document.
@@ -22,7 +22,7 @@ export interface ActiveCanvasMeta {
   updatedAt: number;
 }
 
-export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'unconfigured';
+export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'conflict' | 'unconfigured';
 
 // Owns the list of local canvases and which one is active. The active canvas's document itself is
 // owned by useIdeaMap (keyed by canvasDocKey); this hook only tracks the lightweight index.
@@ -36,6 +36,7 @@ export function useCanvasLibrary() {
   });
   const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
   const [restoreStatus, setRestoreStatus] = useState<CanvasSyncStatus>('idle');
+  const [deletedRemoteMaps, setDeletedRemoteMaps] = useState<DeletedRemoteMap[]>([]);
 
   // Newest-first so the home screen leads with the most recently touched canvas.
   const canvases = useMemo(
@@ -97,6 +98,7 @@ export function useCanvasLibrary() {
   }
 
   function deleteCanvas(id: string) {
+    const entry = index.canvases.find((item) => item.id === id);
     removeCanvasDoc(id);
     const remaining = index.canvases.filter((entry) => entry.id !== id);
     commit({
@@ -104,6 +106,12 @@ export function useCanvasLibrary() {
       activeId: index.activeId === id ? null : index.activeId,
       canvases: remaining,
     });
+    if (entry?.remoteMapId) {
+      const client = createPersistenceClient();
+      void client?.deleteMap({ mapId: entry.remoteMapId }).then((result) => {
+        if (result.status !== 'ok') setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
+      });
+    }
   }
 
   async function syncCanvas(id: string) {
@@ -125,8 +133,12 @@ export function useCanvasLibrary() {
     setSyncStatusById((current) => ({ ...current, [id]: 'syncing' }));
     const result = entry.remoteMapId
       ? await client.saveMap({ mapId: entry.remoteMapId, projectId: entry.remoteProjectId, expectedRevision: entry.remoteRevision, draft })
-      : await client.importLocalDraft({ draft, projectTitle: entry.title });
+      : await client.importLocalDraft({ draft, projectTitle: entry.title, importId: id });
 
+    if (result.status === 'conflict') {
+      setSyncStatusById((current) => ({ ...current, [id]: 'conflict' }));
+      return false;
+    }
     if (result.status !== 'ok') {
       setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
       return false;
@@ -181,6 +193,58 @@ export function useCanvasLibrary() {
 
       return { ...current, canvases: Array.from(nextById.values()) };
     });
+    setRestoreStatus('synced');
+    return true;
+  }
+
+  async function loadDeletedRemoteMaps() {
+    const client = createPersistenceClient();
+    if (!client) {
+      setRestoreStatus('unconfigured');
+      return false;
+    }
+    setRestoreStatus('syncing');
+    const result = await client.listDeletedMaps();
+    if (result.status !== 'ok') {
+      setRestoreStatus('failed');
+      return false;
+    }
+    setDeletedRemoteMaps(result.maps);
+    setRestoreStatus('synced');
+    return true;
+  }
+
+  async function restoreDeletedRemoteMap(mapId: string) {
+    const client = createPersistenceClient();
+    if (!client) {
+      setRestoreStatus('unconfigured');
+      return false;
+    }
+    setRestoreStatus('syncing');
+    const result = await client.restoreMap({ mapId });
+    if (result.status !== 'ok') {
+      setRestoreStatus('failed');
+      return false;
+    }
+    setDeletedRemoteMaps((current) => current.filter((item) => item.remote.mapId !== mapId));
+    const restored = await restoreRemoteCanvases();
+    setRestoreStatus(restored ? 'synced' : 'failed');
+    return restored;
+  }
+
+  async function purgeDeletedRemoteMaps() {
+    const client = createPersistenceClient();
+    if (!client) {
+      setRestoreStatus('unconfigured');
+      return false;
+    }
+    setRestoreStatus('syncing');
+    const result = await client.purgeDeletedMaps({});
+    if (result.status !== 'ok') {
+      setRestoreStatus('failed');
+      return false;
+    }
+    setDeletedRemoteMaps([]);
     setRestoreStatus('synced');
     return true;
   }
@@ -241,8 +305,12 @@ export function useCanvasLibrary() {
     deleteCanvas,
     syncCanvas,
     restoreRemoteCanvases,
+    loadDeletedRemoteMaps,
+    restoreDeletedRemoteMap,
+    purgeDeletedRemoteMaps,
     syncStatusById,
     restoreStatus,
+    deletedRemoteMaps,
     recordActiveMeta,
     recordActiveRemote,
   };

@@ -111,19 +111,21 @@ model User {
 }
 
 model Project {
-  id          String    @id @default(uuid()) @db.Uuid
-  ownerId     String    @map("owner_id") @db.Uuid
-  title       String
-  description String?
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
-  deletedAt   DateTime? @map("deleted_at")
+  id             String    @id @default(uuid()) @db.Uuid
+  ownerId        String    @map("owner_id") @db.Uuid
+  importClientId String?   @map("import_client_id")
+  title          String
+  description    String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
 
   owner   User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   maps    Map[]
   exports Export[]
 
   @@index([ownerId])
+  @@unique([ownerId, importClientId])
   @@index([ownerId, updatedAt])
   @@index([deletedAt])
   @@map("projects")
@@ -234,6 +236,7 @@ model AiSuggestion {
   acceptedNodeId         String?          @map("accepted_node_id") @db.Uuid
   createdAt              DateTime         @default(now()) @map("created_at")
   updatedAt              DateTime         @updatedAt @map("updated_at")
+  deletedAt              DateTime?        @map("deleted_at")
 
   map          Map   @relation(fields: [mapId], references: [id], onDelete: Cascade)
   sourceNode   Node? @relation(fields: [sourceNodeId], references: [id], onDelete: SetNull)
@@ -244,6 +247,7 @@ model AiSuggestion {
   @@index([mapId, sourceNodeId, status])
   @@index([sourceNodeId])
   @@index([status])
+  @@index([deletedAt])
   @@map("ai_suggestions")
 }
 

@@ -158,7 +158,8 @@ export const LocalIdeaMapDraftSchema = z
 export const ImportLocalDraftRequestSchema = z
   .object({
     draft: LocalIdeaMapDraftSchema,
-    projectTitle: z.string().trim().min(1).max(200).optional()
+    projectTitle: z.string().trim().min(1).max(200).optional(),
+    import_id: z.string().trim().min(1).max(160).optional()
   })
   .strict();
 

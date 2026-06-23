@@ -307,6 +307,43 @@ class RecordingPersistence implements PersistenceService {
     return mapId !== missingMapId;
   }
 
+  async listValidationLogs(externalSubjectId: string, mapId: string): ReturnType<PersistenceService["listValidationLogs"]> {
+    this.projectCalls.push(`validationLogs:${externalSubjectId}:${mapId}`);
+    if (mapId === missingMapId) return null;
+    return [{
+      id: "validation-log-1",
+      map_id: mapId,
+      node_id: "node-1",
+      node_local_id: "root",
+      method: "MANUAL_SERVICE",
+      target: "製造業営業AI",
+      question: "Local validation note",
+      success_signal: "Learning captured",
+      result_summary: "初回ヒアリングで課題を確認",
+      next_decision: null,
+      created_at: "2026-01-01T00:00:00.000Z"
+    }];
+  }
+
+  async listHypothesisSnapshots(externalSubjectId: string, mapId: string): ReturnType<PersistenceService["listHypothesisSnapshots"]> {
+    this.projectCalls.push(`hypothesisSnapshots:${externalSubjectId}:${mapId}`);
+    if (mapId === missingMapId) return null;
+    return [{
+      id: "hypothesis-1",
+      map_id: mapId,
+      node_id: "node-1",
+      node_local_id: "root",
+      who: "営業部門",
+      problem: "問い合わせ対応が重い",
+      solution: "FAQ AIで一次回答する",
+      revenue: "未設定",
+      validation: "5社ヒアリング",
+      confidence: "MEDIUM",
+      open_questions_json: ["支払い条件は何か"],
+      created_at: "2026-01-01T00:00:00.000Z"
+    }];
+  }
+
   async exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null> {
     this.projectCalls.push(`export:${externalSubjectId}:${mapId}`);
     if (mapId === missingMapId) return null;
@@ -339,6 +376,26 @@ class RecordingPersistence implements PersistenceService {
   async purgeDeletedMaps(externalSubjectId: string, input: Parameters<PersistenceService["purgeDeletedMaps"]>[1]): ReturnType<PersistenceService["purgeDeletedMaps"]> {
     this.projectCalls.push(`purgeMaps:${externalSubjectId}:${input.before ?? "default"}`);
     return { purged_maps: 1 };
+  }
+
+  async deleteProject(externalSubjectId: string, projectId: string): Promise<boolean> {
+    this.projectCalls.push(`deleteProject:${externalSubjectId}:${projectId}`);
+    return projectId !== missingProjectId;
+  }
+
+  async restoreProject(externalSubjectId: string, projectId: string): Promise<boolean> {
+    this.projectCalls.push(`restoreProject:${externalSubjectId}:${projectId}`);
+    return projectId !== missingProjectId;
+  }
+
+  async purgeDeletedProjects(externalSubjectId: string, input: Parameters<PersistenceService["purgeDeletedProjects"]>[1]): ReturnType<PersistenceService["purgeDeletedProjects"]> {
+    this.projectCalls.push(`purgeProjects:${externalSubjectId}:${input.before ?? "default"}`);
+    return { purged_projects: 1 };
+  }
+
+  async deleteAccountData(externalSubjectId: string, _input: Parameters<PersistenceService["deleteAccountData"]>[1]): ReturnType<PersistenceService["deleteAccountData"]> {
+    this.projectCalls.push(`deleteAccount:${externalSubjectId}`);
+    return { deleted: true };
   }
 
   async importLocalDraft(externalSubjectId: string, input: Parameters<PersistenceService["importLocalDraft"]>[1]): Promise<ImportLocalDraftResult> {
@@ -675,6 +732,59 @@ describe("IdeaMap backend contract", () => {
     await expect(res.json()).resolves.toMatchObject({ error_code: "NOT_FOUND" });
   });
 
+  it("restores maps and exposes deleted map listing scope", async () => {
+    const persistence = new RecordingPersistence();
+    const app = createApp(new MockAIProvider(), { persistence });
+    const listRes = await app.request("/v1/maps?deleted=only", {
+      headers: { "x-ideamap-subject": "subject-1" }
+    });
+    const restoreRes = await app.request(`/v1/maps/${persistedMapId}/restore`, {
+      method: "POST",
+      headers: { "x-ideamap-subject": "subject-1" }
+    });
+
+    expect(listRes.status).toBe(200);
+    expect(restoreRes.status).toBe(204);
+    expect(persistence.projectCalls).toEqual([
+      "maps:subject-1:all",
+      `restoreMap:subject-1:${persistedMapId}`
+    ]);
+  });
+
+  it("applies project and account deletion policies behind explicit endpoints", async () => {
+    const persistence = new RecordingPersistence();
+    const app = createApp(new MockAIProvider(), { persistence });
+    const projectDeleteRes = await app.request(`/v1/projects/${persistedProjectId}`, {
+      method: "DELETE",
+      headers: { "x-ideamap-subject": "subject-1" }
+    });
+    const projectRestoreRes = await app.request(`/v1/projects/${persistedProjectId}/restore`, {
+      method: "POST",
+      headers: { "x-ideamap-subject": "subject-1" }
+    });
+    const projectPurgeRes = await app.request("/v1/projects:purge-deleted", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify({ confirm: "purge-deleted-projects" })
+    });
+    const accountDeleteRes = await app.request("/v1/account:delete-data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify({ confirm: "delete-my-account-data" })
+    });
+
+    expect(projectDeleteRes.status).toBe(204);
+    expect(projectRestoreRes.status).toBe(204);
+    expect(projectPurgeRes.status).toBe(200);
+    expect(accountDeleteRes.status).toBe(200);
+    expect(persistence.projectCalls).toEqual([
+      `deleteProject:subject-1:${persistedProjectId}`,
+      `restoreProject:subject-1:${persistedProjectId}`,
+      "purgeProjects:subject-1:default",
+      "deleteAccount:subject-1"
+    ]);
+  });
+
   it("returns only AI-created suggestion candidates on suggestions route", async () => {
     const res = await createApp().request("/v1/nodes/node-1/suggestions", {
       method: "POST",
@@ -964,6 +1074,26 @@ describe("IdeaMap backend contract", () => {
     expect(persistence.projectCalls).toEqual([
       `hypothesis:subject-1:${persistedMapId}:A narrow early adopter segment`,
       `validation:subject-1:${persistedMapId}:1`
+    ]);
+  });
+
+  it("lists persisted validation logs and hypothesis snapshots", async () => {
+    const persistence = new RecordingPersistence();
+    const app = createApp(new MockAIProvider(), { persistence });
+    const logsRes = await app.request(`/v1/maps/${persistedMapId}/validation-logs`, {
+      headers: { "x-ideamap-subject": "subject-1" }
+    });
+    const snapshotsRes = await app.request(`/v1/maps/${persistedMapId}/hypothesis-snapshots`, {
+      headers: { "x-ideamap-subject": "subject-1" }
+    });
+
+    expect(logsRes.status).toBe(200);
+    expect(snapshotsRes.status).toBe(200);
+    await expect(logsRes.json()).resolves.toMatchObject({ logs: [{ node_local_id: "root" }] });
+    await expect(snapshotsRes.json()).resolves.toMatchObject({ snapshots: [{ node_local_id: "root" }] });
+    expect(persistence.projectCalls).toEqual([
+      `validationLogs:subject-1:${persistedMapId}`,
+      `hypothesisSnapshots:subject-1:${persistedMapId}`
     ]);
   });
 

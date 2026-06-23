@@ -7,9 +7,16 @@ import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
 import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment, NodePosition } from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
-import { createPersistenceClient, type ExportHistoryEntry, type PersistenceClient, type RemoteMapRef } from '../lib/persistence';
+import {
+  createPersistenceClient,
+  type ExportHistoryEntry,
+  type HypothesisHistoryEntry,
+  type PersistenceClient,
+  type RemoteMapRef,
+} from '../lib/persistence';
 
 export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
+export type RemoteSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
 
 const LOCAL_DRAFT_STORAGE_KEY = 'ideamap.local-draft.v1';
 
@@ -65,6 +72,7 @@ interface ValidationLogEntry {
   id: string;
   nodeId: string;
   body: string;
+  createdAt: string;
 }
 
 // Cap on retained history depth — deep enough to cover a real editing session, bounded so a long
@@ -253,6 +261,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const [nodeComments, setNodeComments] = useState<NodeComment[]>(restoredDraft?.nodeComments ?? []);
   const [validationLogs, setValidationLogs] = useState<ValidationLogEntry[]>([]);
   const [exportHistory, setExportHistory] = useState<ExportHistoryEntry[]>([]);
+  const [hypothesisHistory, setHypothesisHistory] = useState<HypothesisHistoryEntry[]>([]);
+  const [remoteSaveStatus, setRemoteSaveStatus] = useState<RemoteSaveStatus>(options.remoteMapId && !persistenceClient ? 'unconfigured' : 'idle');
   const [selectedNodeId, setSelectedNodeId] = useState(restoredDraft?.selectedNodeId ?? 'faq');
   // The id of a just-created node that should open straight into label editing (create-then-name in
   // one motion, the mind-map norm). Set by node-creating actions, consumed once by the canvas after
@@ -273,6 +283,21 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   useEffect(() => {
     remoteRevisionRef.current = options.remoteRevision;
   }, [options.remoteRevision]);
+
+  useEffect(() => {
+    if (!options.remoteMapId) {
+      setRemoteSaveStatus('idle');
+      return;
+    }
+    if (!persistenceClient) {
+      setRemoteSaveStatus('unconfigured');
+      return;
+    }
+
+    void loadRemotePersistenceHistory(options.remoteMapId, persistenceClient).catch((_error: unknown) => {
+      setRemoteSaveStatus('failed');
+    });
+  }, [options.remoteMapId, persistenceClient]);
 
   // Undo/redo stacks. `present` is the last committed snapshot; user edits push it onto `past`,
   // undo/redo shuttle snapshots between `past`/`future`. Held in refs (not state) because the stacks
@@ -356,6 +381,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     if (remoteSaveTimer.current) clearTimeout(remoteSaveTimer.current);
     const sequence = remoteSaveSequence.current + 1;
     remoteSaveSequence.current = sequence;
+    setRemoteSaveStatus('saving');
     remoteSaveTimer.current = setTimeout(() => {
       void persistenceClient.saveMap({
         mapId: options.remoteMapId as string,
@@ -366,9 +392,15 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
         if (sequence !== remoteSaveSequence.current) return;
         if (result.status === 'ok') {
           remoteRevisionRef.current = result.remote.revision;
+          setRemoteSaveStatus('synced');
           onRemotePersistRef.current?.(result.remote);
+        } else if (result.status === 'conflict') {
+          setRemoteSaveStatus('conflict');
+        } else {
+          setRemoteSaveStatus('failed');
         }
       }).catch((_error: unknown) => {
+        if (sequence === remoteSaveSequence.current) setRemoteSaveStatus('failed');
         // Remote autosave is best-effort; explicit DB sync remains available from the home screen.
       });
     }, 700);
@@ -808,6 +840,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
         id: `validation-log-${Date.now().toString(36)}-${current.length + 1}`,
         nodeId: selectedNode.id,
         body,
+        createdAt: new Date().toISOString(),
       },
       ...current,
     ]);
@@ -844,6 +877,23 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     if (result.status !== 'ok') return false;
     setExportHistory(result.exports);
     return true;
+  }
+
+  async function loadRemotePersistenceHistory(mapId: string, client: PersistenceClient) {
+    const [logsResult, snapshotsResult, exportsResult] = await Promise.all([
+      client.listValidationLogs({ mapId }),
+      client.listHypothesisSnapshots({ mapId }),
+      client.listExports({ mapId }),
+    ]);
+
+    if (logsResult.status === 'ok') {
+      setValidationLogs(logsResult.logs.flatMap((log): ValidationLogEntry[] => {
+        if (!log.nodeLocalId || !log.body) return [];
+        return [{ id: log.id, nodeId: log.nodeLocalId, body: log.body, createdAt: log.createdAt }];
+      }));
+    }
+    if (snapshotsResult.status === 'ok') setHypothesisHistory(snapshotsResult.snapshots);
+    if (exportsResult.status === 'ok') setExportHistory(exportsResult.exports);
   }
 
   function acceptGhost(ghost: GhostSuggestion, edited = false, editedLabel?: string) {
@@ -971,7 +1021,9 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     visibleGhosts,
     acceptedCount: acceptedNodes.length,
     hypothesis,
+    hypothesisHistory,
     exportHistory,
+    remoteSaveStatus,
     markdownDraft,
     aiRequestStatus,
     selectedPromptAction,

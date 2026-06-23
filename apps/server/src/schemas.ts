@@ -138,9 +138,24 @@ export const PurgeDeletedMapsRequestSchema = z
   })
   .strict();
 
+export const PurgeDeletedProjectsRequestSchema = z
+  .object({
+    confirm: z.literal("purge-deleted-projects"),
+    before: z.string().trim().datetime().optional()
+  })
+  .strict();
+
+export const DeleteAccountDataRequestSchema = z
+  .object({
+    confirm: z.literal("delete-my-account-data")
+  })
+  .strict();
+
 export type ManualHypothesisSnapshotRequest = z.infer<typeof ManualHypothesisSnapshotRequestSchema>;
 export type ManualValidationLogRequest = z.infer<typeof ManualValidationLogRequestSchema>;
 export type PurgeDeletedMapsRequest = z.infer<typeof PurgeDeletedMapsRequestSchema>;
+export type PurgeDeletedProjectsRequest = z.infer<typeof PurgeDeletedProjectsRequestSchema>;
+export type DeleteAccountDataRequest = z.infer<typeof DeleteAccountDataRequestSchema>;
 
 const stringSchema = { type: "string", minLength: 1, maxLength: 500 } as const;
 const suggestionCandidateIdSchema = { type: "string", minLength: 1, maxLength: 120 } as const;

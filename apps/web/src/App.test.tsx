@@ -535,7 +535,7 @@ describe('App behavior', () => {
     await user.click(screen.getByRole('button', { name: '製造業向けAI を開く' }));
 
     expect(screen.getAllByRole('heading', { level: 1, name: '製造業営業AI' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/保存先はこのブラウザのローカルストレージです。/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/ローカル保存は常に維持されます。/).length).toBeGreaterThan(0);
   });
 
   test('generates and copies Markdown output locally', async () => {

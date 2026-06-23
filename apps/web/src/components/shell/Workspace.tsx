@@ -339,7 +339,9 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               visibleGhosts={ideaMap.visibleGhosts}
               selectedNodeComments={ideaMap.selectedNodeComments}
               selectedNodeValidationLogs={ideaMap.selectedNodeValidationLogs}
+              hypothesisHistory={ideaMap.hypothesisHistory}
               exportHistory={ideaMap.exportHistory}
+              remoteSaveStatus={ideaMap.remoteSaveStatus}
               markdownDraft={ideaMap.markdownDraft}
               onAddNode={ideaMap.addChildNode}
               onEditNode={ideaMap.editSelectedNode}
