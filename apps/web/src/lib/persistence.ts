@@ -10,6 +10,7 @@ export interface RemoteMapRef {
 
 export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'unavailable' };
 export type PersistenceRestoreResult = { status: 'ok'; maps: RestoredRemoteMap[] } | { status: 'unavailable' };
+export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailable' };
 
 export interface LocalIdeaMapDraft {
   version: 1;
@@ -35,6 +36,7 @@ export interface RestoredRemoteMap {
 export interface PersistenceClient {
   importLocalDraft(input: { draft: unknown; projectTitle: string }): Promise<PersistenceSyncResult>;
   saveMap(input: { mapId: string; draft: unknown; projectId?: string }): Promise<PersistenceSyncResult>;
+  exportMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
   restoreRemoteMaps(): Promise<PersistenceRestoreResult>;
 }
 
@@ -262,6 +264,13 @@ export class HttpPersistenceClient implements PersistenceClient {
 
     const remote = savedMapRef(await response.json(), input.projectId);
     return remote ? { status: 'ok', remote } : { status: 'unavailable' };
+  }
+
+  async exportMap(input: { mapId: string }): Promise<PersistenceMutationResult> {
+    const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}/export`, {
+      method: 'GET',
+    });
+    return response.ok ? { status: 'ok' } : { status: 'unavailable' };
   }
 
   async restoreRemoteMaps(): Promise<PersistenceRestoreResult> {

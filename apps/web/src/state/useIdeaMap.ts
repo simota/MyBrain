@@ -7,6 +7,7 @@ import { buildHypothesis } from '../domain/hypothesis';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
 import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment, NodePosition } from '../domain/types';
 import { createAiClient, type AiClient } from '../lib/ai';
+import { createPersistenceClient, type PersistenceClient } from '../lib/persistence';
 
 export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
 
@@ -26,6 +27,9 @@ interface UseIdeaMapOptions {
   storageKey?: string;
   // Notified on each autosave so the canvas index can track title / node count / recency.
   onPersist?: (meta: PersistedCanvasMeta) => void;
+  remoteProjectId?: string;
+  remoteMapId?: string;
+  persistenceClient?: PersistenceClient | null;
 }
 
 interface IdeaMapDraft {
@@ -218,6 +222,10 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
 
 export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseIdeaMapOptions = {}) {
   const storageKey = options.storageKey ?? LOCAL_DRAFT_STORAGE_KEY;
+  const persistenceClient = useMemo(
+    () => options.persistenceClient ?? createPersistenceClient(),
+    [options.persistenceClient],
+  );
   // Held in a ref so a fresh onPersist identity each render does not re-trigger the autosave effect.
   const onPersistRef = useRef(options.onPersist);
   onPersistRef.current = options.onPersist;
@@ -246,6 +254,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const manualNodeSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).map((node) => node.id), 'user-node-'));
   const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
   const inFlightAiRequest = useRef<{ nodeId: string; actionId: PromptActionId } | null>(null);
+  const remoteSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remoteSaveSequence = useRef(0);
 
   // Undo/redo stacks. `present` is the last committed snapshot; user edits push it onto `past`,
   // undo/redo shuttle snapshots between `past`/`future`. Held in refs (not state) because the stacks
@@ -303,9 +313,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
       updatedAt: Date.now(),
     });
 
-    const storage = getLocalStorage();
-    if (!storage) return;
-
     const draft: IdeaMapDraft = {
       version: 1,
       hasStarted,
@@ -319,12 +326,48 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
       selectedPromptActionId,
     };
 
+    const storage = getLocalStorage();
     try {
-      storage.setItem(storageKey, JSON.stringify(draft));
+      storage?.setItem(storageKey, JSON.stringify(draft));
     } catch (_error: unknown) {
       // Local autosave is best-effort; UI state must remain usable if storage is unavailable.
     }
-  }, [connections, ghosts, hasStarted, mode, nodeComments, nodes, selectedNode.id, selectedPromptActionId, storageKey, theme]);
+
+    if (!options.remoteMapId || !persistenceClient) return;
+
+    if (remoteSaveTimer.current) clearTimeout(remoteSaveTimer.current);
+    const sequence = remoteSaveSequence.current + 1;
+    remoteSaveSequence.current = sequence;
+    remoteSaveTimer.current = setTimeout(() => {
+      void persistenceClient.saveMap({
+        mapId: options.remoteMapId as string,
+        projectId: options.remoteProjectId,
+        draft,
+      }).then((_result) => {
+        if (sequence !== remoteSaveSequence.current) return;
+      }).catch((_error: unknown) => {
+        // Remote autosave is best-effort; explicit DB sync remains available from the home screen.
+      });
+    }, 700);
+
+    return () => {
+      if (remoteSaveTimer.current) clearTimeout(remoteSaveTimer.current);
+    };
+  }, [
+    connections,
+    ghosts,
+    hasStarted,
+    mode,
+    nodeComments,
+    nodes,
+    options.remoteMapId,
+    options.remoteProjectId,
+    persistenceClient,
+    selectedNode.id,
+    selectedPromptActionId,
+    storageKey,
+    theme,
+  ]);
 
   // Record document edits onto the undo stack. Deps are the document fields only — selection-only
   // changes (selectedNodeId/selectedPromptActionId) must not create history entries. The first run
@@ -830,6 +873,11 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     if (!navigator.clipboard?.writeText) return false;
 
     try {
+      if (options.remoteMapId && persistenceClient) {
+        void persistenceClient.exportMap({ mapId: options.remoteMapId }).catch((_error: unknown) => {
+          // Export history is best-effort; clipboard export remains the primary user action.
+        });
+      }
       await navigator.clipboard.writeText(markdownDraft);
       return true;
     } catch (_error: unknown) {

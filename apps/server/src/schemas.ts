@@ -70,6 +70,8 @@ export const SuggestionsRequestSchema = z.object({
 
 export const SuggestionNodeIdParamSchema = z.string().trim().min(1).max(120);
 export const ExportMapIdParamSchema = z.string().trim().min(1).max(120);
+export const OptionalPersistedMapIdSchema = z.string().trim().uuid().optional();
+export const OptionalPersistedNodeIdSchema = z.string().trim().uuid().nullable().optional();
 
 export const AcceptSuggestionRequestSchema = z.object({
   suggestion: z.object({
@@ -89,11 +91,15 @@ export const AcceptSuggestionRequestSchema = z.object({
 });
 
 export const HypothesisRequestSchema = z.object({
-  map: z.record(z.string(), z.unknown())
+  map: z.record(z.string(), z.unknown()),
+  map_id: OptionalPersistedMapIdSchema,
+  node_id: OptionalPersistedNodeIdSchema
 });
 
 export const ValidationRequestSchema = z.object({
-  hypothesis: z.record(z.string(), z.unknown())
+  hypothesis: z.record(z.string(), z.unknown()),
+  map_id: OptionalPersistedMapIdSchema,
+  node_id: OptionalPersistedNodeIdSchema
 });
 
 const stringSchema = { type: "string", minLength: 1, maxLength: 500 } as const;

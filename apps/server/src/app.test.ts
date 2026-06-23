@@ -242,6 +242,53 @@ class RecordingPersistence implements PersistenceService {
     };
   }
 
+  async acceptSuggestion(externalSubjectId: string, input: Parameters<PersistenceService["acceptSuggestion"]>[1]) {
+    this.projectCalls.push(`acceptSuggestion:${externalSubjectId}:${input.map_id}:${input.suggestion.label}`);
+    if (input.map_id === missingMapId) return null;
+    const now = "2026-01-01T00:00:00.000Z";
+    return {
+      id: "accepted-db-node",
+      map_id: input.map_id,
+      parent_id: input.parent_id ?? null,
+      label: input.suggestion.label,
+      type: input.suggestion.type,
+      state: "confirmed" as const,
+      description: "",
+      position_x: input.position_x,
+      position_y: input.position_y,
+      collapsed: false,
+      confidence: input.suggestion.confidence,
+      evidence_level: input.suggestion.evidence_level,
+      created_by: "user" as const,
+      created_at: now,
+      updated_at: now
+    };
+  }
+
+  async createHypothesisSnapshot(
+    externalSubjectId: string,
+    input: Parameters<PersistenceService["createHypothesisSnapshot"]>[1],
+    output: Parameters<PersistenceService["createHypothesisSnapshot"]>[2]
+  ): Promise<boolean> {
+    this.projectCalls.push(`hypothesis:${externalSubjectId}:${input.map_id ?? "none"}:${output.hypothesis.who}`);
+    return input.map_id !== missingMapId;
+  }
+
+  async createValidationLogs(
+    externalSubjectId: string,
+    input: Parameters<PersistenceService["createValidationLogs"]>[1],
+    output: Parameters<PersistenceService["createValidationLogs"]>[2]
+  ): Promise<boolean> {
+    this.projectCalls.push(`validation:${externalSubjectId}:${input.map_id ?? "none"}:${output.actions.length}`);
+    return input.map_id !== missingMapId;
+  }
+
+  async exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null> {
+    this.projectCalls.push(`export:${externalSubjectId}:${mapId}`);
+    if (mapId === missingMapId) return null;
+    return [`# ${this.map.title}`, "", `Map: ${mapId}`].join("\n");
+  }
+
   async deleteMap(externalSubjectId: string, mapId: string): Promise<boolean> {
     this.projectCalls.push(`deleteMap:${externalSubjectId}:${mapId}`);
     return mapId !== missingMapId;
@@ -641,6 +688,60 @@ describe("IdeaMap backend contract", () => {
     });
   });
 
+  it("persists accepted suggestions for authenticated persisted maps", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/suggestions:accept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify({
+        map_id: persistedMapId,
+        parent_id: null,
+        position_x: 32,
+        position_y: 48,
+        suggestion: {
+          id: "suggestion-db-1",
+          label: "Persisted accepted branch",
+          type: "problem",
+          state: "suggestion",
+          reason: "Authenticated persisted maps should record the accept action.",
+          confidence: "low",
+          evidence_level: "assumption",
+          created_by: "ai"
+        }
+      })
+    });
+
+    expect(res.status).toBe(200);
+    expect(persistence.projectCalls).toEqual([`acceptSuggestion:subject-1:${persistedMapId}:Persisted accepted branch`]);
+    await expect(res.json()).resolves.toMatchObject({
+      node: { id: "accepted-db-node", map_id: persistedMapId, label: "Persisted accepted branch" }
+    });
+  });
+
+  it("returns not found when accepting a suggestion into an inaccessible persisted map", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/suggestions:accept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify({
+        map_id: missingMapId,
+        suggestion: {
+          id: "suggestion-db-1",
+          label: "Missing accepted branch",
+          type: "problem",
+          state: "suggestion",
+          reason: "The map is not accessible.",
+          confidence: "low",
+          evidence_level: "assumption",
+          created_by: "ai"
+        }
+      })
+    });
+
+    expect(res.status).toBe(404);
+    expect(persistence.projectCalls).toEqual([`acceptSuggestion:subject-1:${missingMapId}:Missing accepted branch`]);
+  });
+
   it("rejects accept payloads that are not AI-created suggestions", async () => {
     for (const suggestion of [
       {
@@ -703,6 +804,40 @@ describe("IdeaMap backend contract", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/markdown");
     await expect(res.text()).resolves.toContain("Map: map-1");
+  });
+
+  it("records markdown exports for authenticated persisted maps", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { persistence }).request(`/v1/maps/${persistedMapId}/export`, {
+      headers: { "x-ideamap-subject": "subject-1" }
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/markdown");
+    expect(persistence.projectCalls).toEqual([`export:subject-1:${persistedMapId}`]);
+    await expect(res.text()).resolves.toContain(`Map: ${persistedMapId}`);
+  });
+
+  it("persists generated hypothesis and validation actions when a persisted map id is supplied", async () => {
+    const persistence = new RecordingPersistence();
+    const app = createApp(new MockAIProvider(), { persistence });
+    const hypothesisRes = await app.request("/v1/hypothesis:generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify({ map_id: persistedMapId, map: { title: "保存対象" } })
+    });
+    const validationRes = await app.request("/v1/validation:generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify({ map_id: persistedMapId, hypothesis: { who: "early adopters" } })
+    });
+
+    expect(hypothesisRes.status).toBe(200);
+    expect(validationRes.status).toBe(200);
+    expect(persistence.projectCalls).toEqual([
+      `hypothesis:subject-1:${persistedMapId}:A narrow early adopter segment`,
+      `validation:subject-1:${persistedMapId}:1`
+    ]);
   });
 
   it.each(["%20", "x".repeat(121)])("rejects invalid export map id %s", async (mapId) => {

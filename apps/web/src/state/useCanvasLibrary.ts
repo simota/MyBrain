@@ -42,6 +42,7 @@ export function useCanvasLibrary() {
     [index.canvases],
   );
   const activeCanvasId = index.activeId;
+  const activeCanvas = activeCanvasId ? index.canvases.find((entry) => entry.id === activeCanvasId) ?? null : null;
 
   function commit(next: CanvasIndex) {
     setIndex(next);
@@ -210,6 +211,7 @@ export function useCanvasLibrary() {
   return {
     canvases,
     activeCanvasId,
+    activeCanvas,
     createCanvas,
     openCanvas,
     goHome,

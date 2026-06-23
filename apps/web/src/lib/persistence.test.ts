@@ -46,6 +46,17 @@ describe('HttpPersistenceClient', () => {
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps/map-db-1', expect.objectContaining({ method: 'PUT' }));
   });
 
+  test('records markdown exports for an existing remote map', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('# export', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
+
+    const result = await client.exportMap({ mapId: 'map-db-1' });
+
+    expect(result).toEqual({ status: 'ok' });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps/map-db-1/export', expect.objectContaining({ method: 'GET' }));
+  });
+
   test('restores remote map documents into local draft shape', async () => {
     const fetchMock = vi
       .fn()

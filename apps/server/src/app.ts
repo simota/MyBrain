@@ -64,6 +64,10 @@ function invalidAIOutput(c: Context<AppEnv>): Response {
   return problem(c, 502, "AI_OUTPUT_INVALID", "AI Output Invalid", "The AI provider returned data that failed schema validation.");
 }
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function acceptedNode(input: {
   suggestion: { id: string; label: string; type: Exclude<IdeaNode["type"], "root"> };
   map_id: string;
@@ -230,6 +234,14 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!parsed.success) {
       return invalidInput(c);
     }
+    const principal = authResolver(c);
+    if (principal && isUuid(parsed.data.map_id)) {
+      const node = await getPersistence().acceptSuggestion(principal.externalSubjectId, parsed.data);
+      if (!node) {
+        return notFound(c);
+      }
+      return c.json({ node });
+    }
     return c.json({
       node: acceptedNode(parsed.data)
     });
@@ -315,6 +327,13 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!validated.ok) {
       return invalidAIOutput(c);
     }
+    const principal = authResolver(c);
+    if (principal && parsed.data.map_id) {
+      const saved = await getPersistence().createHypothesisSnapshot(principal.externalSubjectId, parsed.data, validated.value);
+      if (!saved) {
+        return notFound(c);
+      }
+    }
     return c.json(validated.value);
   });
 
@@ -329,13 +348,29 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!validated.ok) {
       return invalidAIOutput(c);
     }
+    const principal = authResolver(c);
+    if (principal && parsed.data.map_id) {
+      const saved = await getPersistence().createValidationLogs(principal.externalSubjectId, parsed.data, validated.value);
+      if (!saved) {
+        return notFound(c);
+      }
+    }
     return c.json(validated.value);
   });
 
-  app.get("/v1/maps/:mapId/export", (c) => {
+  app.get("/v1/maps/:mapId/export", async (c) => {
     const parsedMapId = ExportMapIdParamSchema.safeParse(c.req.param("mapId"));
     if (!parsedMapId.success) {
       return invalidInput(c);
+    }
+    const principal = authResolver(c);
+    if (principal && isUuid(parsedMapId.data)) {
+      const markdown = await getPersistence().exportMarkdown(principal.externalSubjectId, parsedMapId.data);
+      if (!markdown) {
+        return notFound(c);
+      }
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(markdown);
     }
     c.header("Content-Type", "text/markdown; charset=utf-8");
     return c.body(

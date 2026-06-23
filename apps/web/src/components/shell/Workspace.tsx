@@ -30,14 +30,16 @@ const arrowKeyToDirection: Record<string, 'up' | 'down' | 'left' | 'right'> = {
 interface WorkspaceProps {
   // localStorage slot for this canvas's document; remount via `key` swaps documents cleanly.
   storageKey: string;
+  remoteProjectId?: string;
+  remoteMapId?: string;
   onPersist: (meta: PersistedCanvasMeta) => void;
   onBackToHome: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
 }
 
-export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChangeTheme }: WorkspaceProps) {
-  const ideaMap = useIdeaMap(undefined, { storageKey, onPersist });
+export function Workspace({ storageKey, remoteProjectId, remoteMapId, onPersist, onBackToHome, theme, onChangeTheme }: WorkspaceProps) {
+  const ideaMap = useIdeaMap(undefined, { storageKey, remoteProjectId, remoteMapId, onPersist });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is

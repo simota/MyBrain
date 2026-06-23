@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { MAX_VISIBLE_GHOSTS } from '../data/constants';
 import type { GhostSuggestion } from '../domain/types';
 import type { AiClient } from '../lib/ai';
@@ -379,6 +379,56 @@ describe('useIdeaMap', () => {
     expect(second.result.current.hasStarted).toBe(true);
     expect(second.result.current.theme).toBe('製造業向けAI');
     expect(second.result.current.selectedNode).toMatchObject({ id: 'user-node-1', label: '製造業営業AI' });
+  });
+
+  test('debounces remote autosave for DB-linked maps', async () => {
+    vi.useFakeTimers();
+    const saveMap = vi.fn().mockResolvedValue({ status: 'ok', remote: { projectId: 'project-db-1', mapId: 'map-db-1' } });
+    const persistenceClient = {
+      importLocalDraft: vi.fn(),
+      saveMap,
+      exportMap: vi.fn(),
+      restoreRemoteMaps: vi.fn(),
+    };
+
+    try {
+      const { result, unmount } = renderHook(() =>
+        useIdeaMap(undefined, {
+          remoteProjectId: 'project-db-1',
+          remoteMapId: 'map-db-1',
+          persistenceClient,
+        }),
+      );
+
+      act(() => {
+        result.current.startTheme('製造業向けAI');
+      });
+      act(() => {
+        result.current.addChildNode('製造業営業AI');
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(699);
+        await Promise.resolve();
+      });
+      expect(saveMap).not.toHaveBeenCalled();
+
+      await act(async () => {
+        vi.advanceTimersByTime(1);
+        await Promise.resolve();
+      });
+
+      expect(saveMap).toHaveBeenCalledTimes(1);
+      expect(saveMap).toHaveBeenCalledWith(expect.objectContaining({
+        mapId: 'map-db-1',
+        projectId: 'project-db-1',
+        draft: expect.objectContaining({ theme: '製造業向けAI' }),
+      }));
+
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('moves a known node and ignores unknown node movement', () => {
