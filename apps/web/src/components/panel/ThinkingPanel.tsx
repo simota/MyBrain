@@ -66,11 +66,16 @@ interface ThinkingPanelProps {
   childNodes: IdeaNode[];
   visibleGhosts: GhostSuggestion[];
   selectedNodeComments: NodeComment[];
+  selectedNodeValidationLogs: string[];
+  exportHistory: Array<{ id: string; title: string; format: string; createdAt: string }>;
   markdownDraft: string;
   onAddNode: (label: string) => boolean;
   onEditNode: (label: string) => boolean;
   onDeleteNode: () => boolean;
   onAddNodeComment: (body: string) => boolean;
+  onAddValidationLog: (body: string) => boolean;
+  onSaveHypothesisSnapshot: () => Promise<boolean>;
+  onLoadExportHistory: () => Promise<boolean>;
   onCopyMarkdown: () => Promise<boolean>;
   // Collapse the panel into the canvas (a reopen affordance lives in the workspace). Optional so the
   // panel still renders standalone without a toggle.
@@ -84,11 +89,16 @@ export function ThinkingPanel({
   childNodes,
   visibleGhosts,
   selectedNodeComments,
+  selectedNodeValidationLogs,
+  exportHistory,
   markdownDraft,
   onAddNode,
   onEditNode,
   onDeleteNode,
   onAddNodeComment,
+  onAddValidationLog,
+  onSaveHypothesisSnapshot,
+  onLoadExportHistory,
   onCopyMarkdown,
   onCollapse,
 }: ThinkingPanelProps) {
@@ -97,11 +107,12 @@ export function ThinkingPanel({
   const [isSubmapOpen, setIsSubmapOpen] = useState(false);
   const [isMarkdownOpen, setIsMarkdownOpen] = useState(false);
   const [markdownCopyStatus, setMarkdownCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [hypothesisSaveStatus, setHypothesisSaveStatus] = useState<'idle' | 'saved' | 'failed'>('idle');
+  const [exportHistoryStatus, setExportHistoryStatus] = useState<'idle' | 'loaded' | 'failed'>('idle');
   const [newNodeLabel, setNewNodeLabel] = useState('');
   const [editNodeLabel, setEditNodeLabel] = useState(selectedNode.label);
   const [commentText, setCommentText] = useState('');
   const [validationLogText, setValidationLogText] = useState('');
-  const [validationLogs, setValidationLogs] = useState<string[]>([]);
   const validationPlanId = 'validation-plan';
   // Mode shapes which surface is brought to the front. The detailed tools stay available inside the
   // <details> for every mode; modes only promote the matching surface above it.
@@ -137,10 +148,11 @@ export function ThinkingPanel({
     setIsSubmapOpen(false);
     setIsMarkdownOpen(false);
     setMarkdownCopyStatus('idle');
+    setHypothesisSaveStatus('idle');
+    setExportHistoryStatus('idle');
     setNewNodeLabel('');
     setEditNodeLabel(selectedNode.label);
     setCommentText('');
-    setValidationLogs([]);
   }, [selectedNode.id]);
 
   function handleAddNode(event: FormEvent<HTMLFormElement>) {
@@ -158,8 +170,7 @@ export function ThinkingPanel({
     const text = validationLogText.trim();
     if (!text) return;
 
-    setValidationLogs((current) => [text, ...current].slice(0, 5));
-    setValidationLogText('');
+    if (onAddValidationLog(text)) setValidationLogText('');
   }
 
   function handleCommentSubmit(event: FormEvent<HTMLFormElement>) {
@@ -170,6 +181,17 @@ export function ThinkingPanel({
   async function handleCopyMarkdown() {
     const copied = await onCopyMarkdown();
     setMarkdownCopyStatus(copied ? 'copied' : 'failed');
+  }
+
+  async function handleSaveHypothesisSnapshot() {
+    setHypothesisSaveStatus('idle');
+    const saved = await onSaveHypothesisSnapshot();
+    setHypothesisSaveStatus(saved ? 'saved' : 'failed');
+  }
+
+  async function handleLoadExportHistory() {
+    const loaded = await onLoadExportHistory();
+    setExportHistoryStatus(loaded ? 'loaded' : 'failed');
   }
 
   return (
@@ -202,6 +224,12 @@ export function ThinkingPanel({
           {hypothesis.who}では、{hypothesis.problem}。{hypothesis.solution}ことで、
           質問対応工数と新人教育コストを削減できるのではないか。最初の検証として、{hypothesis.validation}。
         </p>
+        <button className="panel-toggle" type="button" onClick={handleSaveHypothesisSnapshot}>
+          仮説を保存
+        </button>
+        {hypothesisSaveStatus !== 'idle' ? (
+          <p className="panel-note">{hypothesisSaveStatus === 'saved' ? '仮説snapshotをDBに保存しました。' : 'DB未接続または保存に失敗しました。'}</p>
+        ) : null}
       </section>
 
       {isDivergeMode ? (
@@ -244,7 +272,7 @@ export function ThinkingPanel({
           <ValidationLogSection
             inputId="validate-mode-log-text"
             validationLogText={validationLogText}
-            validationLogs={validationLogs}
+            validationLogs={selectedNodeValidationLogs}
             onLogTextChange={setValidationLogText}
             onLogSubmit={handleValidationLogSubmit}
           />
@@ -371,7 +399,7 @@ export function ThinkingPanel({
           <ValidationLogSection
             inputId="validation-log-text"
             validationLogText={validationLogText}
-            validationLogs={validationLogs}
+            validationLogs={selectedNodeValidationLogs}
             onLogTextChange={setValidationLogText}
             onLogSubmit={handleValidationLogSubmit}
           />
@@ -452,6 +480,21 @@ export function ThinkingPanel({
                     ? 'クリップボードへコピーできませんでした。プレビュー本文を選択してコピーしてください。'
                     : '外部保存、実参加者証跡、Notion連携は含みません。'}
               </p>
+              <button type="button" onClick={handleLoadExportHistory}>
+                出力履歴を更新
+              </button>
+              {exportHistoryStatus === 'failed' ? <p className="panel-note">DB未接続または履歴取得に失敗しました。</p> : null}
+              {exportHistory.length > 0 ? (
+                <ul className="local-suggestion-list">
+                  {exportHistory.map((item) => (
+                    <li key={item.id}>
+                      {item.title} / {item.format} / {item.createdAt}
+                    </li>
+                  ))}
+                </ul>
+              ) : exportHistoryStatus === 'loaded' ? (
+                <p className="panel-note">出力履歴はまだありません。</p>
+              ) : null}
             </div>
           ) : null}
         </section>

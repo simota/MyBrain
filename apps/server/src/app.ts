@@ -19,6 +19,10 @@ import {
   ExportMapIdParamSchema,
   GenerateMapRequestSchema,
   HypothesisRequestSchema,
+  ManualHypothesisSnapshotRequestSchema,
+  ManualValidationLogRequestSchema,
+  PersistedMapIdSchema,
+  PurgeDeletedMapsRequestSchema,
   SuggestionNodeIdParamSchema,
   SuggestionsRequestSchema,
   ValidationRequestSchema,
@@ -58,6 +62,10 @@ function unauthorized(c: Context<AppEnv>): Response {
 
 function notFound(c: Context<AppEnv>): Response {
   return problem(c, 404, "NOT_FOUND", "Not Found", "The requested resource was not found.");
+}
+
+function conflict(c: Context<AppEnv>): Response {
+  return problem(c, 409, "REVISION_CONFLICT", "Revision Conflict", "The map was updated elsewhere. Reload before saving again.");
 }
 
 function invalidAIOutput(c: Context<AppEnv>): Response {
@@ -113,6 +121,11 @@ const openApiDocument = {
     "/v1/hypothesis:generate": { post: { responses: { "200": { description: "hypothesis" } } } },
     "/v1/validation:generate": { post: { responses: { "200": { description: "validation actions" } } } },
     "/v1/maps/{mapId}/export": { get: { responses: { "200": { description: "markdown export" } } } },
+    "/v1/maps/{mapId}/exports": { get: { responses: { "200": { description: "export history" } } } },
+    "/v1/maps/{mapId}/hypothesis-snapshots": { post: { responses: { "201": { description: "created hypothesis snapshot" } } } },
+    "/v1/maps/{mapId}/validation-logs": { post: { responses: { "201": { description: "created validation log" } } } },
+    "/v1/maps/{mapId}/restore": { post: { responses: { "204": { description: "restored map" } } } },
+    "/v1/maps:purge-deleted": { post: { responses: { "200": { description: "purged soft-deleted maps" } } } },
     "/openapi.json": { get: { responses: { "200": { description: "OpenAPI document" } } } }
   },
   components: {
@@ -293,11 +306,14 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!parsed.success) {
       return invalidInput(c);
     }
-    const map = await getPersistence().saveMap(principal.externalSubjectId, parsedMapId.data, parsed.data);
-    if (!map) {
+    const result = await getPersistence().saveMap(principal.externalSubjectId, parsedMapId.data, parsed.data);
+    if (result.status === "not_found") {
       return notFound(c);
     }
-    return c.json(map);
+    if (result.status === "conflict") {
+      return conflict(c);
+    }
+    return c.json(result.document);
   });
 
   app.delete("/v1/maps/:mapId", async (c) => {
@@ -314,6 +330,77 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
       return notFound(c);
     }
     return c.body(null, 204);
+  });
+
+  app.post("/v1/maps/:mapId/restore", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const parsedMapId = PersistedMapIdSchema.safeParse(c.req.param("mapId"));
+    if (!parsedMapId.success) {
+      return invalidInput(c);
+    }
+    const restored = await getPersistence().restoreMap(principal.externalSubjectId, parsedMapId.data);
+    if (!restored) {
+      return notFound(c);
+    }
+    return c.body(null, 204);
+  });
+
+  app.post("/v1/maps:purge-deleted", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const body = await readJson(c);
+    const parsed = PurgeDeletedMapsRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    return c.json(await getPersistence().purgeDeletedMaps(principal.externalSubjectId, parsed.data));
+  });
+
+  app.post("/v1/maps/:mapId/hypothesis-snapshots", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const parsedMapId = PersistedMapIdSchema.safeParse(c.req.param("mapId"));
+    if (!parsedMapId.success) {
+      return invalidInput(c);
+    }
+    const body = await readJson(c);
+    const parsed = ManualHypothesisSnapshotRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const saved = await getPersistence().createManualHypothesisSnapshot(principal.externalSubjectId, parsedMapId.data, parsed.data);
+    if (!saved) {
+      return notFound(c);
+    }
+    return c.body(null, 201);
+  });
+
+  app.post("/v1/maps/:mapId/validation-logs", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const parsedMapId = PersistedMapIdSchema.safeParse(c.req.param("mapId"));
+    if (!parsedMapId.success) {
+      return invalidInput(c);
+    }
+    const body = await readJson(c);
+    const parsed = ManualValidationLogRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return invalidInput(c);
+    }
+    const saved = await getPersistence().createManualValidationLog(principal.externalSubjectId, parsedMapId.data, parsed.data);
+    if (!saved) {
+      return notFound(c);
+    }
+    return c.body(null, 201);
   });
 
   app.post("/v1/hypothesis:generate", aiRouteLimit, async (c) => {
@@ -386,6 +473,22 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
         "- Generate or accept map nodes before producing a full report."
       ].join("\n")
     );
+  });
+
+  app.get("/v1/maps/:mapId/exports", async (c) => {
+    const principal = authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    const parsedMapId = PersistedMapIdSchema.safeParse(c.req.param("mapId"));
+    if (!parsedMapId.success) {
+      return invalidInput(c);
+    }
+    const exports = await getPersistence().listExports(principal.externalSubjectId, parsedMapId.data);
+    if (!exports) {
+      return notFound(c);
+    }
+    return c.json({ exports });
   });
 
   app.notFound((c) => problem(c, 404, "NOT_FOUND", "Not Found", "The requested endpoint was not found."));

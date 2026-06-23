@@ -11,10 +11,12 @@ import {
 } from "../persistenceSchemas.js";
 import type { AcceptSuggestionInput, HypothesisInput, ValidationInput } from "../aiProvider.js";
 import type { AIHypothesisResponse, AIValidationResponse, IdeaNode } from "../types.js";
+import type { ManualHypothesisSnapshotRequest, ManualValidationLogRequest, PurgeDeletedMapsRequest } from "../schemas.js";
 
 export interface ImportLocalDraftResult {
   project_id: string;
   map_id: string;
+  revision: number;
 }
 
 export interface ProjectSummary {
@@ -32,8 +34,27 @@ export interface MapSummary {
   mode: string;
   selected_node_id: string | null;
   selected_prompt_action_id: string;
+  revision: number;
   created_at: string;
   updated_at: string;
+}
+
+export type SaveMapResult =
+  | { status: "ok"; document: PersistedMapDocument }
+  | { status: "conflict"; document: PersistedMapDocument | null }
+  | { status: "not_found" };
+
+export interface ExportSummary {
+  id: string;
+  map_id: string;
+  format: string;
+  title: string;
+  metadata_json: Prisma.JsonValue;
+  created_at: string;
+}
+
+export interface PurgeDeletedMapsResult {
+  purged_maps: number;
 }
 
 export interface PersistedMapDocument {
@@ -42,6 +63,7 @@ export interface PersistedMapDocument {
   };
   nodes: Array<{
     id: string;
+    local_id: string | null;
     parent_id: string | null;
     label: string;
     type: string;
@@ -58,6 +80,7 @@ export interface PersistedMapDocument {
   }>;
   edges: Array<{
     id: string;
+    local_id: string | null;
     source_node_id: string;
     target_node_id: string;
     type: string;
@@ -66,6 +89,7 @@ export interface PersistedMapDocument {
   }>;
   suggestions: Array<{
     id: string;
+    local_id: string | null;
     source_node_id: string | null;
     action: string;
     status: string;
@@ -75,6 +99,7 @@ export interface PersistedMapDocument {
   }>;
   node_comments: Array<{
     id: string;
+    local_id: string | null;
     node_id: string;
     body: string;
     commenter_label: string | null;
@@ -90,12 +115,17 @@ export interface PersistenceService {
   listMaps(externalSubjectId: string, projectId?: string): Promise<MapSummary[]>;
   createMap(externalSubjectId: string, input: CreateMapRequest): Promise<MapSummary | null>;
   getMap(externalSubjectId: string, mapId: string): Promise<PersistedMapDocument | null>;
-  saveMap(externalSubjectId: string, mapId: string, input: SaveMapRequest): Promise<PersistedMapDocument | null>;
+  saveMap(externalSubjectId: string, mapId: string, input: SaveMapRequest): Promise<SaveMapResult>;
   acceptSuggestion(externalSubjectId: string, input: AcceptSuggestionInput): Promise<IdeaNode | null>;
   createHypothesisSnapshot(externalSubjectId: string, input: HypothesisInput, output: AIHypothesisResponse): Promise<boolean>;
+  createManualHypothesisSnapshot(externalSubjectId: string, mapId: string, input: ManualHypothesisSnapshotRequest): Promise<boolean>;
   createValidationLogs(externalSubjectId: string, input: ValidationInput, output: AIValidationResponse): Promise<boolean>;
+  createManualValidationLog(externalSubjectId: string, mapId: string, input: ManualValidationLogRequest): Promise<boolean>;
   exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null>;
+  listExports(externalSubjectId: string, mapId: string): Promise<ExportSummary[] | null>;
   deleteMap(externalSubjectId: string, mapId: string): Promise<boolean>;
+  restoreMap(externalSubjectId: string, mapId: string): Promise<boolean>;
+  purgeDeletedMaps(externalSubjectId: string, input: PurgeDeletedMapsRequest): Promise<PurgeDeletedMapsResult>;
   importLocalDraft(externalSubjectId: string, input: ImportLocalDraftRequest): Promise<ImportLocalDraftResult>;
 }
 
@@ -164,9 +194,8 @@ export class PrismaPersistenceService implements PersistenceService {
     return this.loadOwnedMapDocument(externalSubjectId, mapId);
   }
 
-  async saveMap(externalSubjectId: string, mapId: string, input: SaveMapRequest): Promise<PersistedMapDocument | null> {
+  async saveMap(externalSubjectId: string, mapId: string, input: SaveMapRequest): Promise<SaveMapResult> {
     const document = toPersistenceMapDocument(input.draft);
-    const nodeIds = new Map(document.nodes.map((node) => [node.localId, randomUUID()]));
     const existing = await this.client.map.findFirst({
       where: {
         id: mapId,
@@ -177,41 +206,97 @@ export class PrismaPersistenceService implements PersistenceService {
         }
       }
     });
-    if (!existing) return null;
+    if (!existing) return { status: "not_found" };
+    if (input.expected_revision !== undefined && input.expected_revision !== existing.revision) {
+      return { status: "conflict", document: await this.loadOwnedMapDocument(externalSubjectId, mapId) };
+    }
 
+    const existingNodes = await this.client.node.findMany({
+      where: { mapId, localId: { not: null } },
+      select: { id: true, localId: true }
+    });
+    const existingNodeIdsByLocalId = new Map(existingNodes.flatMap((node) => (node.localId ? [[node.localId, node.id]] : [])));
+    const nodeIds = new Map(
+      document.nodes.map((node) => [node.localId, existingNodeIdsByLocalId.get(node.localId) ?? randomUUID()])
+    );
+
+    let revisionConflict = false;
     await this.client.$transaction(async (tx) => {
-      await tx.nodeComment.deleteMany({ where: { node: { mapId } } });
-      await tx.aiSuggestion.deleteMany({ where: { mapId } });
-      await tx.edge.deleteMany({ where: { mapId } });
-      await tx.node.deleteMany({ where: { mapId } });
-
-      await tx.map.update({
-        where: { id: mapId },
+      const updatedMap = await tx.map.updateMany({
+        where: {
+          id: mapId,
+          deletedAt: null,
+          revision: existing.revision
+        },
         data: {
           title: document.title,
           mode: document.mode,
           selectedNodeId: null,
           selectedPromptActionId: document.selectedPromptActionId,
-          viewportJson: document.viewportJson === null ? Prisma.JsonNull : document.viewportJson
+          viewportJson: document.viewportJson === null ? Prisma.JsonNull : document.viewportJson,
+          revision: { increment: 1 }
         }
       });
+      if (updatedMap.count === 0) {
+        revisionConflict = true;
+        return;
+      }
 
-      await tx.node.createMany({
-        data: document.nodes.map((node) => ({
-          id: requiredMappedNodeId(nodeIds, node.localId),
+      await tx.nodeComment.deleteMany({ where: { node: { mapId } } });
+      await tx.aiSuggestion.deleteMany({ where: { mapId } });
+      await tx.edge.deleteMany({ where: { mapId } });
+
+      for (const node of document.nodes) {
+        const id = requiredMappedNodeId(nodeIds, node.localId);
+        await tx.node.upsert({
+          where: { id },
+          create: {
+            id,
+            mapId,
+            localId: node.localId,
+            parentId: null,
+            label: node.label,
+            type: node.type,
+            state: node.state,
+            description: node.description,
+            positionX: node.positionX,
+            positionY: node.positionY,
+            collapsed: node.collapsed,
+            confidence: node.confidence,
+            evidenceLevel: node.evidenceLevel,
+            createdBy: node.createdBy,
+            deletedAt: null
+          },
+          update: {
+            localId: node.localId,
+            parentId: null,
+            label: node.label,
+            type: node.type,
+            state: node.state,
+            description: node.description,
+            positionX: node.positionX,
+            positionY: node.positionY,
+            collapsed: node.collapsed,
+            confidence: node.confidence,
+            evidenceLevel: node.evidenceLevel,
+            createdBy: node.createdBy,
+            deletedAt: null
+          }
+        });
+      }
+
+      for (const node of document.nodes) {
+        await tx.node.update({
+          where: { id: requiredMappedNodeId(nodeIds, node.localId) },
+          data: { parentId: node.parentLocalId ? nodeIds.get(node.parentLocalId) ?? null : null }
+        });
+      }
+
+      await tx.node.deleteMany({
+        where: {
           mapId,
-          parentId: node.parentLocalId ? nodeIds.get(node.parentLocalId) ?? null : null,
-          label: node.label,
-          type: node.type,
-          state: node.state,
-          description: node.description,
-          positionX: node.positionX,
-          positionY: node.positionY,
-          collapsed: node.collapsed,
-          confidence: node.confidence,
-          evidenceLevel: node.evidenceLevel,
-          createdBy: node.createdBy
-        }))
+          id: { notIn: [...nodeIds.values()] }
+        }
       });
 
       const selectedNodeId = nodeIds.get(document.selectedNodeLocalId);
@@ -226,6 +311,7 @@ export class PrismaPersistenceService implements PersistenceService {
         await tx.edge.createMany({
           data: document.edges.map((edge) => ({
             mapId,
+            localId: edge.localId,
             sourceNodeId: requiredMappedNodeId(nodeIds, edge.sourceNodeLocalId),
             targetNodeId: requiredMappedNodeId(nodeIds, edge.targetNodeLocalId),
             type: edge.type,
@@ -239,7 +325,12 @@ export class PrismaPersistenceService implements PersistenceService {
       await createComments(tx, nodeIds, document.nodeComments);
     });
 
-    return this.loadOwnedMapDocument(externalSubjectId, mapId);
+    if (revisionConflict) {
+      return { status: "conflict", document: await this.loadOwnedMapDocument(externalSubjectId, mapId) };
+    }
+
+    const saved = await this.loadOwnedMapDocument(externalSubjectId, mapId);
+    return saved ? { status: "ok", document: saved } : { status: "not_found" };
   }
 
   async acceptSuggestion(externalSubjectId: string, input: AcceptSuggestionInput): Promise<IdeaNode | null> {
@@ -335,6 +426,45 @@ export class PrismaPersistenceService implements PersistenceService {
     return true;
   }
 
+  async createManualHypothesisSnapshot(externalSubjectId: string, mapId: string, input: ManualHypothesisSnapshotRequest): Promise<boolean> {
+    if (!(await this.loadOwnedMap(externalSubjectId, mapId))) return false;
+
+    const nodeId = await this.resolveMapNodeId(mapId, input.node_id, input.local_node_id);
+    await this.client.hypothesisSnapshot.create({
+      data: {
+        mapId,
+        nodeId,
+        who: input.hypothesis.who,
+        problem: input.hypothesis.problem,
+        solution: input.hypothesis.solution,
+        revenue: input.hypothesis.revenue,
+        validation: input.hypothesis.validation,
+        confidence: upper(input.hypothesis.confidence),
+        openQuestionsJson: input.hypothesis.open_questions as Prisma.InputJsonValue
+      }
+    });
+    return true;
+  }
+
+  async createManualValidationLog(externalSubjectId: string, mapId: string, input: ManualValidationLogRequest): Promise<boolean> {
+    if (!(await this.loadOwnedMap(externalSubjectId, mapId))) return false;
+
+    const nodeId = await this.resolveMapNodeId(mapId, input.node_id, input.local_node_id);
+    await this.client.validationLog.create({
+      data: {
+        mapId,
+        nodeId,
+        method: "MANUAL_SERVICE",
+        target: input.target,
+        question: input.question,
+        successSignal: input.success_signal,
+        resultSummary: input.result_summary,
+        nextDecision: input.next_decision ?? null
+      }
+    });
+    return true;
+  }
+
   async exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null> {
     const document = await this.loadOwnedMapDocument(externalSubjectId, mapId);
     if (!document) return null;
@@ -386,6 +516,76 @@ export class PrismaPersistenceService implements PersistenceService {
     return true;
   }
 
+  async listExports(externalSubjectId: string, mapId: string): Promise<ExportSummary[] | null> {
+    if (!(await this.loadOwnedMap(externalSubjectId, mapId))) return null;
+
+    const exports = await this.client.export.findMany({
+      where: { mapId, deletedAt: null },
+      orderBy: { createdAt: "desc" }
+    });
+    return exports.map((item) => ({
+      id: item.id,
+      map_id: item.mapId,
+      format: item.format,
+      title: item.title,
+      metadata_json: item.metadataJson,
+      created_at: item.createdAt.toISOString()
+    }));
+  }
+
+  async restoreMap(externalSubjectId: string, mapId: string): Promise<boolean> {
+    const map = await this.client.map.findFirst({
+      where: {
+        id: mapId,
+        deletedAt: { not: null },
+        project: {
+          deletedAt: null,
+          owner: { externalSubjectId, deletedAt: null }
+        }
+      },
+      select: { id: true }
+    });
+    if (!map) return false;
+
+    await this.client.$transaction(async (tx) => {
+      await tx.map.update({ where: { id: map.id }, data: { deletedAt: null } });
+      await tx.node.updateMany({ where: { mapId }, data: { deletedAt: null } });
+      await tx.edge.updateMany({ where: { mapId }, data: { deletedAt: null } });
+      await tx.validationLog.updateMany({ where: { mapId }, data: { deletedAt: null } });
+      await tx.hypothesisSnapshot.updateMany({ where: { mapId }, data: { deletedAt: null } });
+      await tx.export.updateMany({ where: { mapId }, data: { deletedAt: null } });
+      await tx.nodeComment.updateMany({ where: { node: { mapId } }, data: { deletedAt: null } });
+    });
+    return true;
+  }
+
+  async purgeDeletedMaps(externalSubjectId: string, input: PurgeDeletedMapsRequest): Promise<PurgeDeletedMapsResult> {
+    const before = input.before ? new Date(input.before) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const maps = await this.client.map.findMany({
+      where: {
+        deletedAt: { not: null, lte: before },
+        project: {
+          owner: { externalSubjectId, deletedAt: null }
+        }
+      },
+      select: { id: true }
+    });
+    const mapIds = maps.map((map) => map.id);
+    if (mapIds.length === 0) return { purged_maps: 0 };
+
+    await this.client.$transaction(async (tx) => {
+      await tx.nodeComment.deleteMany({ where: { node: { mapId: { in: mapIds } } } });
+      await tx.validationLog.deleteMany({ where: { mapId: { in: mapIds } } });
+      await tx.hypothesisSnapshot.deleteMany({ where: { mapId: { in: mapIds } } });
+      await tx.export.deleteMany({ where: { mapId: { in: mapIds } } });
+      await tx.aiSuggestion.deleteMany({ where: { mapId: { in: mapIds } } });
+      await tx.edge.deleteMany({ where: { mapId: { in: mapIds } } });
+      await tx.node.deleteMany({ where: { mapId: { in: mapIds } } });
+      await tx.map.deleteMany({ where: { id: { in: mapIds } } });
+    });
+    return { purged_maps: mapIds.length };
+  }
+
   async importLocalDraft(externalSubjectId: string, input: ImportLocalDraftRequest): Promise<ImportLocalDraftResult> {
     const document = toPersistenceMapDocument(input.draft);
     const nodeIds = new Map(document.nodes.map((node) => [node.localId, randomUUID()]));
@@ -414,6 +614,7 @@ export class PrismaPersistenceService implements PersistenceService {
         data: document.nodes.map((node) => ({
           id: nodeIds.get(node.localId) ?? randomUUID(),
           mapId: map.id,
+          localId: node.localId,
           parentId: node.parentLocalId ? nodeIds.get(node.parentLocalId) ?? null : null,
           label: node.label,
           type: node.type,
@@ -440,6 +641,7 @@ export class PrismaPersistenceService implements PersistenceService {
         await tx.edge.createMany({
           data: document.edges.map((edge) => ({
             mapId: map.id,
+            localId: edge.localId,
             sourceNodeId: requiredMappedNodeId(nodeIds, edge.sourceNodeLocalId),
             targetNodeId: requiredMappedNodeId(nodeIds, edge.targetNodeLocalId),
             type: edge.type,
@@ -454,7 +656,8 @@ export class PrismaPersistenceService implements PersistenceService {
 
       return {
         project_id: project.id,
-        map_id: map.id
+        map_id: map.id,
+        revision: map.revision
       };
     });
   }
@@ -500,6 +703,7 @@ export class PrismaPersistenceService implements PersistenceService {
       },
       nodes: map.nodes.map((node) => ({
         id: node.id,
+        local_id: node.localId,
         parent_id: node.parentId,
         label: node.label,
         type: node.type,
@@ -516,6 +720,7 @@ export class PrismaPersistenceService implements PersistenceService {
       })),
       edges: map.edges.map((edge) => ({
         id: edge.id,
+        local_id: edge.localId,
         source_node_id: edge.sourceNodeId,
         target_node_id: edge.targetNodeId,
         type: edge.type,
@@ -524,6 +729,7 @@ export class PrismaPersistenceService implements PersistenceService {
       })),
       suggestions: map.aiSuggestions.map((suggestion) => ({
         id: suggestion.id,
+        local_id: suggestion.localId,
         source_node_id: suggestion.sourceNodeId,
         action: suggestion.action,
         status: suggestion.status,
@@ -533,6 +739,7 @@ export class PrismaPersistenceService implements PersistenceService {
       })),
       node_comments: comments.map((comment) => ({
         id: comment.id,
+        local_id: comment.localId,
         node_id: comment.nodeId,
         body: comment.body,
         commenter_label: comment.commenterLabel,
@@ -567,6 +774,21 @@ export class PrismaPersistenceService implements PersistenceService {
     });
     return node !== null;
   }
+
+  private async resolveMapNodeId(mapId: string, nodeId?: string | null, localNodeId?: string): Promise<string | null> {
+    if (nodeId && (await this.nodeBelongsToMap(mapId, nodeId))) return nodeId;
+    if (!localNodeId) return null;
+
+    const node = await this.client.node.findFirst({
+      where: {
+        mapId,
+        localId: localNodeId,
+        deletedAt: null
+      },
+      select: { id: true }
+    });
+    return node?.id ?? null;
+  }
 }
 
 export function createPrismaPersistenceService(): PersistenceService {
@@ -599,6 +821,7 @@ function mapSummary(map: PrismaMap): MapSummary {
     mode: map.mode,
     selected_node_id: map.selectedNodeId,
     selected_prompt_action_id: map.selectedPromptActionId,
+    revision: map.revision,
     created_at: map.createdAt.toISOString(),
     updated_at: map.updatedAt.toISOString()
   };
@@ -682,6 +905,7 @@ async function createSuggestions(
   await tx.aiSuggestion.createMany({
     data: suggestions.map((suggestion) => ({
       mapId,
+      localId: suggestion.localId,
       sourceNodeId: nodeIds.get(suggestion.sourceNodeLocalId) ?? null,
       action: suggestion.action,
       schemaVersion: suggestion.schemaVersion,
@@ -701,6 +925,7 @@ async function createComments(
   await tx.nodeComment.createMany({
     data: comments.map((comment) => ({
       nodeId: requiredMappedNodeId(nodeIds, comment.nodeLocalId),
+      localId: comment.localId,
       body: comment.body,
       commenterLabel: comment.commenterLabel,
       scope: comment.scope,

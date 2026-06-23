@@ -179,7 +179,8 @@ export const CreateMapRequestSchema = z
 
 export const SaveMapRequestSchema = z
   .object({
-    draft: LocalIdeaMapDraftSchema
+    draft: LocalIdeaMapDraftSchema,
+    expected_revision: z.number().int().positive().optional()
   })
   .strict();
 

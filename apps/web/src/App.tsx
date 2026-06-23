@@ -19,7 +19,9 @@ function App() {
         storageKey={canvasDocKey(library.activeCanvasId)}
         remoteProjectId={library.activeCanvas?.remoteProjectId}
         remoteMapId={library.activeCanvas?.remoteMapId}
+        remoteRevision={library.activeCanvas?.remoteRevision}
         onPersist={library.recordActiveMeta}
+        onRemotePersist={library.recordActiveRemote}
         onBackToHome={library.goHome}
         theme={theme}
         onChangeTheme={setTheme}

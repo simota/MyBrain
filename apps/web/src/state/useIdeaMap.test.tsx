@@ -387,7 +387,12 @@ describe('useIdeaMap', () => {
     const persistenceClient = {
       importLocalDraft: vi.fn(),
       saveMap,
+      saveHypothesisSnapshot: vi.fn(),
+      recordValidationLog: vi.fn(),
       exportMap: vi.fn(),
+      listExports: vi.fn(),
+      restoreMap: vi.fn(),
+      purgeDeletedMaps: vi.fn(),
       restoreRemoteMaps: vi.fn(),
     };
 

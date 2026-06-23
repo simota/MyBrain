@@ -134,6 +134,7 @@ model Map {
   projectId              String    @map("project_id") @db.Uuid
   title                  String
   mode                   MapMode   @default(DIVERGENCE)
+  revision               Int       @default(1)
   viewportJson           Json?     @map("viewport_json")
   selectedNodeId         String?   @map("selected_node_id") @db.Uuid
   selectedPromptActionId String    @default("customer_profile") @map("selected_prompt_action_id")
@@ -158,6 +159,7 @@ model Map {
 model Node {
   id            String        @id @default(uuid()) @db.Uuid
   mapId         String        @map("map_id") @db.Uuid
+  localId       String?       @map("local_id")
   parentId      String?       @map("parent_id") @db.Uuid
   label         String
   type          NodeType
@@ -185,6 +187,7 @@ model Node {
   comments            NodeComment[]
 
   @@index([mapId])
+  @@unique([mapId, localId])
   @@index([mapId, parentId])
   @@index([mapId, state])
   @@index([deletedAt])
@@ -194,6 +197,7 @@ model Node {
 model Edge {
   id           String    @id @default(uuid()) @db.Uuid
   mapId        String    @map("map_id") @db.Uuid
+  localId      String?   @map("local_id")
   sourceNodeId String    @map("source_node_id") @db.Uuid
   targetNodeId String    @map("target_node_id") @db.Uuid
   type         EdgeType
@@ -208,6 +212,7 @@ model Edge {
   targetNode Node @relation("EdgeTarget", fields: [targetNodeId], references: [id], onDelete: Cascade)
 
   @@index([mapId])
+  @@unique([mapId, localId])
   @@index([mapId, sourceNodeId])
   @@index([mapId, targetNodeId])
   @@index([sourceNodeId])
@@ -219,6 +224,7 @@ model Edge {
 model AiSuggestion {
   id                     String           @id @default(uuid()) @db.Uuid
   mapId                  String           @map("map_id") @db.Uuid
+  localId                String?          @map("local_id")
   sourceNodeId           String?          @map("source_node_id") @db.Uuid
   action                 String
   suggestedNodesJson     Json             @map("suggested_nodes_json")
@@ -234,6 +240,7 @@ model AiSuggestion {
   acceptedNode Node? @relation("AcceptedAiSuggestion", fields: [acceptedNodeId], references: [id], onDelete: SetNull)
 
   @@index([mapId])
+  @@unique([mapId, localId])
   @@index([mapId, sourceNodeId, status])
   @@index([sourceNodeId])
   @@index([status])
@@ -291,6 +298,7 @@ model HypothesisSnapshot {
 model NodeComment {
   id             String    @id @default(uuid()) @db.Uuid
   nodeId         String    @map("node_id") @db.Uuid
+  localId        String?   @map("local_id")
   body           String
   commenterLabel String?   @map("commenter_label")
   scope          String?
@@ -302,6 +310,7 @@ model NodeComment {
   node Node @relation(fields: [nodeId], references: [id], onDelete: Cascade)
 
   @@index([nodeId])
+  @@unique([nodeId, localId])
   @@index([deletedAt])
   @@map("node_comments")
 }

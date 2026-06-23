@@ -12,6 +12,7 @@ import {
   type CanvasIndexEntry,
 } from '../data/canvasStore';
 import { createPersistenceClient } from '../lib/persistence';
+import type { RemoteMapRef } from '../lib/persistence';
 
 // Metadata reported by the active canvas's document whenever it autosaves, so the index stays in
 // sync without the home screen ever loading a full document.
@@ -123,7 +124,7 @@ export function useCanvasLibrary() {
 
     setSyncStatusById((current) => ({ ...current, [id]: 'syncing' }));
     const result = entry.remoteMapId
-      ? await client.saveMap({ mapId: entry.remoteMapId, projectId: entry.remoteProjectId, draft })
+      ? await client.saveMap({ mapId: entry.remoteMapId, projectId: entry.remoteProjectId, expectedRevision: entry.remoteRevision, draft })
       : await client.importLocalDraft({ draft, projectTitle: entry.title });
 
     if (result.status !== 'ok') {
@@ -136,7 +137,7 @@ export function useCanvasLibrary() {
       ...current,
       canvases: current.canvases.map((item) =>
         item.id === id
-          ? { ...item, remoteProjectId: result.remote.projectId, remoteMapId: result.remote.mapId, syncedAt }
+          ? { ...item, remoteProjectId: result.remote.projectId, remoteMapId: result.remote.mapId, remoteRevision: result.remote.revision, syncedAt }
           : item,
       ),
     }));
@@ -173,6 +174,7 @@ export function useCanvasLibrary() {
           updatedAt: remoteMap.updatedAt,
           remoteProjectId: remoteMap.remote.projectId,
           remoteMapId: remoteMap.remote.mapId,
+          remoteRevision: remoteMap.remote.revision,
           syncedAt: Date.now(),
         });
       }
@@ -208,6 +210,26 @@ export function useCanvasLibrary() {
     });
   }
 
+  function recordActiveRemote(remote: RemoteMapRef) {
+    const id = index.activeId;
+    if (!id) return;
+
+    commitFromCurrent((current) => ({
+      ...current,
+      canvases: current.canvases.map((entry) =>
+        entry.id === id
+          ? {
+            ...entry,
+            remoteProjectId: remote.projectId,
+            remoteMapId: remote.mapId,
+            remoteRevision: remote.revision,
+            syncedAt: Date.now(),
+          }
+          : entry,
+      ),
+    }));
+  }
+
   return {
     canvases,
     activeCanvasId,
@@ -222,5 +244,6 @@ export function useCanvasLibrary() {
     syncStatusById,
     restoreStatus,
     recordActiveMeta,
+    recordActiveRemote,
   };
 }

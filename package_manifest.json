@@ -13,6 +13,7 @@
     "apps/server/.gitignore",
     "apps/server/package.json",
     "apps/server/prisma/migrations/20260623000000_init_persistence/migration.sql",
+    "apps/server/prisma/migrations/20260623010000_add_map_revision_and_local_ids/migration.sql",
     "apps/server/prisma.config.ts",
     "apps/server/prisma/schema.prisma",
     "apps/server/src/aiProvider.ts",

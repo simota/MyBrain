@@ -194,6 +194,7 @@ class RecordingPersistence implements PersistenceService {
     mode: "DEEP_DIVE",
     selected_node_id: "node-1",
     selected_prompt_action_id: "customer_profile",
+    revision: 1,
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z"
   };
@@ -231,15 +232,19 @@ class RecordingPersistence implements PersistenceService {
     };
   }
 
-  async saveMap(externalSubjectId: string, mapId: string, input: Parameters<PersistenceService["saveMap"]>[2]): Promise<PersistedMapDocument | null> {
+  async saveMap(externalSubjectId: string, mapId: string, input: Parameters<PersistenceService["saveMap"]>[2]): ReturnType<PersistenceService["saveMap"]> {
     this.projectCalls.push(`saveMap:${externalSubjectId}:${mapId}:${input.draft.theme}`);
-    if (mapId === missingMapId) return null;
+    if (mapId === missingMapId) return { status: "not_found" };
+    if (input.expected_revision === 999) return { status: "conflict", document: null };
     return {
+      status: "ok",
+      document: {
       map: { ...this.map, id: mapId, title: input.draft.theme, viewport_json: null },
       nodes: [],
       edges: [],
       suggestions: [],
       node_comments: []
+      }
     };
   }
 
@@ -284,6 +289,24 @@ class RecordingPersistence implements PersistenceService {
     return input.map_id !== missingMapId;
   }
 
+  async createManualHypothesisSnapshot(
+    externalSubjectId: string,
+    mapId: string,
+    input: Parameters<PersistenceService["createManualHypothesisSnapshot"]>[2]
+  ): Promise<boolean> {
+    this.projectCalls.push(`manualHypothesis:${externalSubjectId}:${mapId}:${input.hypothesis.who}`);
+    return mapId !== missingMapId;
+  }
+
+  async createManualValidationLog(
+    externalSubjectId: string,
+    mapId: string,
+    input: Parameters<PersistenceService["createManualValidationLog"]>[2]
+  ): Promise<boolean> {
+    this.projectCalls.push(`manualValidation:${externalSubjectId}:${mapId}:${input.result_summary}`);
+    return mapId !== missingMapId;
+  }
+
   async exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null> {
     this.projectCalls.push(`export:${externalSubjectId}:${mapId}`);
     if (mapId === missingMapId) return null;
@@ -295,11 +318,35 @@ class RecordingPersistence implements PersistenceService {
     return mapId !== missingMapId;
   }
 
+  async listExports(externalSubjectId: string, mapId: string): ReturnType<PersistenceService["listExports"]> {
+    this.projectCalls.push(`exports:${externalSubjectId}:${mapId}`);
+    if (mapId === missingMapId) return null;
+    return [{
+      id: "export-1",
+      map_id: mapId,
+      format: "MARKDOWN",
+      title: this.map.title,
+      metadata_json: {},
+      created_at: "2026-01-01T00:00:00.000Z"
+    }];
+  }
+
+  async restoreMap(externalSubjectId: string, mapId: string): Promise<boolean> {
+    this.projectCalls.push(`restoreMap:${externalSubjectId}:${mapId}`);
+    return mapId !== missingMapId;
+  }
+
+  async purgeDeletedMaps(externalSubjectId: string, input: Parameters<PersistenceService["purgeDeletedMaps"]>[1]): ReturnType<PersistenceService["purgeDeletedMaps"]> {
+    this.projectCalls.push(`purgeMaps:${externalSubjectId}:${input.before ?? "default"}`);
+    return { purged_maps: 1 };
+  }
+
   async importLocalDraft(externalSubjectId: string, input: Parameters<PersistenceService["importLocalDraft"]>[1]): Promise<ImportLocalDraftResult> {
     this.calls.push({ externalSubjectId, title: input.draft.theme });
     return {
       project_id: "project-1",
-      map_id: "map-1"
+      map_id: "map-1",
+      revision: 1
     };
   }
 }
@@ -571,6 +618,19 @@ describe("IdeaMap backend contract", () => {
     expect(res.status).toBe(200);
     expect(persistence.projectCalls).toEqual([`saveMap:subject-1:${persistedMapId}:製造業営業AI`]);
     await expect(res.json()).resolves.toMatchObject({ map: { id: persistedMapId, title: "製造業営業AI" } });
+  });
+
+  it("returns revision conflict when saving a stale persisted map document", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { persistence }).request(`/v1/maps/${persistedMapId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
+      body: JSON.stringify({ ...localDraftPayload, expected_revision: 999 })
+    });
+
+    expect(res.status).toBe(409);
+    expect(persistence.projectCalls).toEqual([`saveMap:subject-1:${persistedMapId}:製造業営業AI`]);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "REVISION_CONFLICT" });
   });
 
   it("returns not found when reading or saving an inaccessible map", async () => {
@@ -938,7 +998,7 @@ describe("IdeaMap backend contract", () => {
 
     expect(res.status).toBe(201);
     expect(persistence.calls).toEqual([{ externalSubjectId: "subject-1", title: "製造業営業AI" }]);
-    await expect(res.json()).resolves.toEqual({ project_id: "project-1", map_id: "map-1" });
+    await expect(res.json()).resolves.toEqual({ project_id: "project-1", map_id: "map-1", revision: 1 });
   });
 
   it("imports through an injected auth resolver without depending on a provider-specific header", async () => {

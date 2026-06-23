@@ -5,6 +5,7 @@ import { ThinkingPanel } from '../panel/ThinkingPanel';
 import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
 import { type PersistedCanvasMeta, useIdeaMap } from '../../state/useIdeaMap';
+import type { RemoteMapRef } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
@@ -32,14 +33,16 @@ interface WorkspaceProps {
   storageKey: string;
   remoteProjectId?: string;
   remoteMapId?: string;
+  remoteRevision?: number;
   onPersist: (meta: PersistedCanvasMeta) => void;
+  onRemotePersist: (remote: RemoteMapRef) => void;
   onBackToHome: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
 }
 
-export function Workspace({ storageKey, remoteProjectId, remoteMapId, onPersist, onBackToHome, theme, onChangeTheme }: WorkspaceProps) {
-  const ideaMap = useIdeaMap(undefined, { storageKey, remoteProjectId, remoteMapId, onPersist });
+export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevision, onPersist, onRemotePersist, onBackToHome, theme, onChangeTheme }: WorkspaceProps) {
+  const ideaMap = useIdeaMap(undefined, { storageKey, remoteProjectId, remoteMapId, remoteRevision, onPersist, onRemotePersist });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is
@@ -335,11 +338,16 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, onPersist,
               childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
               visibleGhosts={ideaMap.visibleGhosts}
               selectedNodeComments={ideaMap.selectedNodeComments}
+              selectedNodeValidationLogs={ideaMap.selectedNodeValidationLogs}
+              exportHistory={ideaMap.exportHistory}
               markdownDraft={ideaMap.markdownDraft}
               onAddNode={ideaMap.addChildNode}
               onEditNode={ideaMap.editSelectedNode}
               onDeleteNode={ideaMap.deleteSelectedNode}
               onAddNodeComment={ideaMap.addNodeComment}
+              onAddValidationLog={ideaMap.addValidationLog}
+              onSaveHypothesisSnapshot={ideaMap.saveHypothesisSnapshot}
+              onLoadExportHistory={ideaMap.loadExportHistory}
               onCopyMarkdown={ideaMap.copyMarkdownToClipboard}
               onCollapse={() => setPanelCollapsed(true)}
             />

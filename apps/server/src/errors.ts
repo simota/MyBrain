@@ -12,7 +12,7 @@ export interface ProblemDetails {
 
 export function problem(
   c: Context,
-  status: 400 | 401 | 403 | 404 | 429 | 500 | 502,
+  status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502,
   errorCode: string,
   title: string,
   detail: string
