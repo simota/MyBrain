@@ -1,8 +1,7 @@
-import { computeNodeDepths } from './depth';
 import type { IdeaNode, NodePosition } from './types';
 import wasmUrl from '../wasm/canvas_layout.wasm?url';
 
-const RECORD_FIELDS = 4;
+const RECORD_FIELDS = 3;
 const OUTPUT_FIELDS = 2;
 const BYTES_PER_I32 = 4;
 
@@ -15,6 +14,15 @@ interface AutoLayoutWasmExports {
 
 let wasmExports: AutoLayoutWasmExports | null = null;
 let loadPromise: Promise<boolean> | null = null;
+// One scratch buffer per Wasm instance avoids alloc/dealloc churn on repeated layout runs.
+const layoutBuffers = new WeakMap<AutoLayoutWasmExports, LayoutBuffer>();
+
+interface LayoutBuffer {
+  inputPtr: number;
+  inputBytes: number;
+  outputPtr: number;
+  outputBytes: number;
+}
 
 export function isAutoLayoutWasmReady() {
   return wasmExports !== null;
@@ -60,43 +68,71 @@ export function computeAutoLayoutWithWasmExports(nodes: IdeaNode[], exports: Aut
 
   const inputBytes = nodes.length * RECORD_FIELDS * BYTES_PER_I32;
   const outputBytes = nodes.length * OUTPUT_FIELDS * BYTES_PER_I32;
-  const inputPtr = exports.alloc(inputBytes);
-  const outputPtr = exports.alloc(outputBytes);
+  const buffer = reserveLayoutBuffer(exports, inputBytes, outputBytes);
 
   try {
     const memory = new DataView(exports.memory.buffer);
-    writeInput(memory, inputPtr, nodes);
+    writeInput(memory, buffer.inputPtr, nodes);
 
-    const status = exports.compute_auto_layout(inputPtr, nodes.length, outputPtr);
+    const status = exports.compute_auto_layout(buffer.inputPtr, nodes.length, buffer.outputPtr);
     if (status !== 0) return null;
 
     const positions = new Map<string, NodePosition>();
     for (let index = 0; index < nodes.length; index += 1) {
-      const x = memory.getInt32(outputPtr + (index * OUTPUT_FIELDS) * BYTES_PER_I32, true);
-      const y = memory.getInt32(outputPtr + (index * OUTPUT_FIELDS + 1) * BYTES_PER_I32, true);
+      const x = memory.getInt32(buffer.outputPtr + (index * OUTPUT_FIELDS) * BYTES_PER_I32, true);
+      const y = memory.getInt32(buffer.outputPtr + (index * OUTPUT_FIELDS + 1) * BYTES_PER_I32, true);
       positions.set(nodes[index].id, { left: `${x}%`, top: `${y}%` });
     }
     return positions;
   } catch {
     return null;
-  } finally {
-    exports.dealloc(inputPtr, inputBytes);
-    exports.dealloc(outputPtr, outputBytes);
   }
 }
 
-function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[]) {
-  const depths = computeNodeDepths(nodes);
-  const indexById = new Map(nodes.map((node, index) => [node.id, index]));
+function reserveLayoutBuffer(exports: AutoLayoutWasmExports, inputBytes: number, outputBytes: number): LayoutBuffer {
+  const existing = layoutBuffers.get(exports);
+  if (!existing) {
+    const created = {
+      inputPtr: exports.alloc(inputBytes),
+      inputBytes,
+      outputPtr: exports.alloc(outputBytes),
+      outputBytes,
+    };
+    layoutBuffers.set(exports, created);
+    return created;
+  }
 
-  nodes.forEach((node, index) => {
-    const parentIndex = node.parentId && indexById.has(node.parentId) ? indexById.get(node.parentId)! : -1;
+  if (existing.inputBytes < inputBytes) {
+    const nextPtr = exports.alloc(inputBytes);
+    exports.dealloc(existing.inputPtr, existing.inputBytes);
+    existing.inputPtr = nextPtr;
+    existing.inputBytes = inputBytes;
+  }
+
+  if (existing.outputBytes < outputBytes) {
+    const nextPtr = exports.alloc(outputBytes);
+    exports.dealloc(existing.outputPtr, existing.outputBytes);
+    existing.outputPtr = nextPtr;
+    existing.outputBytes = outputBytes;
+  }
+
+  return existing;
+}
+
+function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[]) {
+  const indexById = new Map<string, number>();
+  for (let index = 0; index < nodes.length; index += 1) {
+    indexById.set(nodes[index].id, index);
+  }
+
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index];
+    const parentIndex = node.parentId ? indexById.get(node.parentId) : undefined;
     const base = inputPtr + index * RECORD_FIELDS * BYTES_PER_I32;
-    memory.setInt32(base, parentIndex, true);
-    memory.setInt32(base + BYTES_PER_I32, depths.get(node.id) ?? 0, true);
-    memory.setInt32(base + BYTES_PER_I32 * 2, node.id === 'root' || node.type === 'root' ? 1 : 0, true);
-    memory.setInt32(base + BYTES_PER_I32 * 3, node.subitems?.length ?? 0, true);
-  });
+    memory.setInt32(base, parentIndex ?? -1, true);
+    memory.setInt32(base + BYTES_PER_I32, node.id === 'root' || node.type === 'root' ? 1 : 0, true);
+    memory.setInt32(base + BYTES_PER_I32 * 2, node.subitems?.length ?? 0, true);
+  }
 }
 
 function normalizeExports(exports: WebAssembly.Exports): AutoLayoutWasmExports {

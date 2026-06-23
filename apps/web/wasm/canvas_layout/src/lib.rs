@@ -1,4 +1,4 @@
-const RECORD_FIELDS: usize = 4;
+const RECORD_FIELDS: usize = 3;
 const OUTPUT_FIELDS: usize = 2;
 const BYTES_PER_I32: usize = 4;
 
@@ -17,7 +17,6 @@ const REF_CANVAS_PX: f64 = 700.0;
 #[derive(Clone, Debug)]
 struct NodeRecord {
     parent_index: i32,
-    depth: i32,
     is_theme_candidate: bool,
     subitem_count: i32,
 }
@@ -39,7 +38,11 @@ pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn compute_auto_layout(input_ptr: *const u8, node_count: usize, output_ptr: *mut u8) -> i32 {
+pub unsafe extern "C" fn compute_auto_layout(
+    input_ptr: *const u8,
+    node_count: usize,
+    output_ptr: *mut u8,
+) -> i32 {
     if node_count == 0 {
         return 0;
     }
@@ -68,9 +71,8 @@ fn read_records(input: &[u8], node_count: usize) -> Vec<NodeRecord> {
             let base = index * RECORD_FIELDS;
             NodeRecord {
                 parent_index: read_i32(input, base),
-                depth: read_i32(input, base + 1),
-                is_theme_candidate: read_i32(input, base + 2) != 0,
-                subitem_count: read_i32(input, base + 3).max(0),
+                is_theme_candidate: read_i32(input, base + 1) != 0,
+                subitem_count: read_i32(input, base + 2).max(0),
             }
         })
         .collect()
@@ -78,7 +80,12 @@ fn read_records(input: &[u8], node_count: usize) -> Vec<NodeRecord> {
 
 fn read_i32(bytes: &[u8], field_index: usize) -> i32 {
     let start = field_index * BYTES_PER_I32;
-    i32::from_le_bytes([bytes[start], bytes[start + 1], bytes[start + 2], bytes[start + 3]])
+    i32::from_le_bytes([
+        bytes[start],
+        bytes[start + 1],
+        bytes[start + 2],
+        bytes[start + 3],
+    ])
 }
 
 fn write_i32(bytes: &mut [u8], field_index: usize, value: i32) {
@@ -111,18 +118,26 @@ fn compute_positions(nodes: &[NodeRecord]) -> Vec<(i32, i32)> {
         return Vec::new();
     }
 
+    let depths = compute_depths(nodes);
     let roots: Vec<usize> = nodes
         .iter()
         .enumerate()
-        .filter_map(|(index, node)| (node.depth == 0).then_some(index))
+        .filter_map(|(index, _node)| (depths[index] == 0).then_some(index))
         .collect();
 
-    let designated = roots.iter().copied().find(|index| nodes[*index].is_theme_candidate);
-    let theme = if roots.len() == 1 { roots.first().copied() } else { designated };
+    let designated = roots
+        .iter()
+        .copied()
+        .find(|index| nodes[*index].is_theme_candidate);
+    let theme = if roots.len() == 1 {
+        roots.first().copied()
+    } else {
+        designated
+    };
 
     let mut children_of = vec![Vec::<usize>::new(); len];
     for (index, node) in nodes.iter().enumerate() {
-        if node.depth == 0 || node.parent_index < 0 {
+        if depths[index] == 0 || node.parent_index < 0 {
             continue;
         }
         let parent_index = node.parent_index as usize;
@@ -207,6 +222,46 @@ fn compute_positions(nodes: &[NodeRecord]) -> Vec<(i32, i32)> {
         .collect()
 }
 
+const UNKNOWN_DEPTH: i32 = i32::MIN;
+
+fn compute_depths(nodes: &[NodeRecord]) -> Vec<i32> {
+    let mut depths = vec![UNKNOWN_DEPTH; nodes.len()];
+    let mut seen_at = vec![0usize; nodes.len()];
+
+    for index in 0..nodes.len() {
+        depth_of(index, index + 1, nodes, &mut depths, &mut seen_at);
+    }
+
+    depths
+        .into_iter()
+        .map(|depth| if depth == UNKNOWN_DEPTH { 0 } else { depth })
+        .collect()
+}
+
+fn depth_of(
+    index: usize,
+    stamp: usize,
+    nodes: &[NodeRecord],
+    depths: &mut [i32],
+    seen_at: &mut [usize],
+) -> i32 {
+    let cached = depths[index];
+    if cached != UNKNOWN_DEPTH {
+        return cached;
+    }
+
+    let parent_index = nodes[index].parent_index;
+    if parent_index < 0 || parent_index as usize >= nodes.len() || seen_at[index] == stamp {
+        depths[index] = 0;
+        return 0;
+    }
+
+    seen_at[index] = stamp;
+    let depth = depth_of(parent_index as usize, stamp, nodes, depths, seen_at) + 1;
+    depths[index] = depth;
+    depth
+}
+
 fn branch_weight(index: usize, children_of: &[Vec<usize>], nodes: &[NodeRecord]) -> f64 {
     let children = &children_of[index];
     if children.is_empty() {
@@ -232,7 +287,17 @@ fn pack_side(
         if position > 0 {
             cursor += BRANCH_GAP_PCT;
         }
-        assign(*branch, 1, sign, &mut cursor, &mut members, children_of, nodes, columns, centers);
+        assign(
+            *branch,
+            1,
+            sign,
+            &mut cursor,
+            &mut members,
+            children_of,
+            nodes,
+            columns,
+            centers,
+        );
     }
 
     if members.is_empty() {
@@ -276,11 +341,26 @@ fn assign(
         return center;
     }
 
-    let child_centers: Vec<f64> = children
-        .iter()
-        .map(|child| assign(*child, depth + 1, sign, cursor, members, children_of, nodes, columns, centers))
-        .collect();
-    let center = (child_centers[0] + child_centers[child_centers.len() - 1]) / 2.0;
+    let mut first_child_center = None;
+    let mut last_child_center = 0.0;
+    for child in children {
+        let child_center = assign(
+            *child,
+            depth + 1,
+            sign,
+            cursor,
+            members,
+            children_of,
+            nodes,
+            columns,
+            centers,
+        );
+        if first_child_center.is_none() {
+            first_child_center = Some(child_center);
+        }
+        last_child_center = child_center;
+    }
+    let center = (first_child_center.unwrap_or(last_child_center) + last_child_center) / 2.0;
     centers[index] = Some(center);
     center
 }
@@ -289,10 +369,9 @@ fn assign(
 mod tests {
     use super::*;
 
-    fn node(parent_index: i32, depth: i32, is_theme_candidate: bool, subitem_count: i32) -> NodeRecord {
+    fn node(parent_index: i32, is_theme_candidate: bool, subitem_count: i32) -> NodeRecord {
         NodeRecord {
             parent_index,
-            depth,
             is_theme_candidate,
             subitem_count,
         }
@@ -300,17 +379,14 @@ mod tests {
 
     #[test]
     fn centers_single_node_visually() {
-        let positions = compute_positions(&[node(-1, 0, true, 0)]);
+        let positions = compute_positions(&[node(-1, true, 0)]);
         assert_eq!(positions, vec![(50, 46)]);
     }
 
     #[test]
     fn splits_two_root_children_across_both_sides() {
-        let positions = compute_positions(&[
-            node(-1, 0, true, 0),
-            node(0, 1, false, 0),
-            node(0, 1, false, 0),
-        ]);
+        let positions =
+            compute_positions(&[node(-1, true, 0), node(0, false, 0), node(0, false, 0)]);
         assert_eq!(positions[0].0, 50);
         assert!(positions[1].0 > 50 || positions[2].0 > 50);
         assert!(positions[1].0 < 50 || positions[2].0 < 50);
@@ -319,10 +395,10 @@ mod tests {
     #[test]
     fn child_extends_farther_from_center_than_parent() {
         let positions = compute_positions(&[
-            node(-1, 0, true, 0),
-            node(0, 1, false, 0),
-            node(1, 2, false, 0),
-            node(2, 3, false, 0),
+            node(-1, true, 0),
+            node(0, false, 0),
+            node(1, false, 0),
+            node(2, false, 0),
         ]);
         let offset = |index: usize| (positions[index].0 - 50).abs();
         assert!(offset(2) > offset(1));
@@ -332,18 +408,31 @@ mod tests {
     #[test]
     fn subitems_increase_vertical_spacing() {
         let plain = compute_positions(&[
-            node(-1, 0, true, 0),
-            node(0, 1, false, 0),
-            node(1, 2, false, 0),
-            node(1, 2, false, 0),
+            node(-1, true, 0),
+            node(0, false, 0),
+            node(1, false, 0),
+            node(1, false, 0),
         ]);
         let tall = compute_positions(&[
-            node(-1, 0, true, 0),
-            node(0, 1, false, 0),
-            node(1, 2, false, 4),
-            node(1, 2, false, 4),
+            node(-1, true, 0),
+            node(0, false, 0),
+            node(1, false, 4),
+            node(1, false, 4),
         ]);
         assert!((tall[2].1 - tall[3].1).abs() > (plain[2].1 - plain[3].1).abs());
+    }
+
+    #[test]
+    fn computes_depths_from_parent_indexes_with_missing_parents_and_cycles() {
+        let records = [
+            node(1, false, 0),
+            node(0, false, 0),
+            node(99, false, 0),
+            node(-1, true, 0),
+            node(0, false, 0),
+        ];
+
+        assert_eq!(compute_depths(&records), vec![2, 1, 0, 0, 3]);
     }
 
     #[test]
