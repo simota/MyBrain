@@ -102,12 +102,15 @@ http://localhost:8787/v1/healthz
 検証コマンド:
 
 ```bash
+npm --workspace apps/web run build:wasm
 npm run build
 npm test
 npm run typecheck
 python3 -m json.tool package_manifest.json
 python3 -m json.tool apps/web/design_tokens.json
 ```
+
+`build:wasm` はキャンバス自動整列の Rust/Wasm バイナリを更新するための任意コマンドです。通常のフロントエンド build は生成済み Wasm と TypeScript fallback で動作します。
 
 ## 推奨の読み順
 

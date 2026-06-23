@@ -7,6 +7,7 @@ import { TopBar } from './TopBar';
 import { type PersistedCanvasMeta, useIdeaMap } from '../../state/useIdeaMap';
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
+import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 
 const themeTemplates = [
   { label: 'BtoB SaaS', theme: 'バックオフィス向けのAI BtoB SaaS' },
@@ -46,6 +47,10 @@ export function Workspace({ storageKey, onPersist, onBackToHome, theme, onChange
   // Right-column (Thinking Panel) collapse is ephemeral UI state, like fullscreen — collapsing it
   // hands its grid track to the canvas; a reopen affordance floats at the canvas's right edge.
   const [panelCollapsed, setPanelCollapsed] = useState(false);
+
+  useEffect(() => {
+    preloadAutoLayoutWasm();
+  }, []);
 
   function handleNavSelect(id: NavSelection) {
     switch (id) {

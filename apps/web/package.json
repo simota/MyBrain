@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build:wasm": "cargo build --manifest-path wasm/canvas_layout/Cargo.toml --release --target wasm32-unknown-unknown && node scripts/copy-canvas-layout-wasm.mjs",
     "test": "vitest run",
     "preview": "vite preview"
   },

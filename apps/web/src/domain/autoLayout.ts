@@ -1,4 +1,5 @@
 import { pointToPosition } from '../components/canvas/MindMapCanvas.geometry';
+import { computeAutoLayoutWasm, preloadAutoLayoutWasm } from './autoLayoutWasm';
 import { computeNodeDepths } from './depth';
 import type { IdeaNode, NodePosition } from './types';
 
@@ -58,6 +59,11 @@ export function heightPctOf(node: IdeaNode): number {
 }
 
 export function computeAutoLayout(nodes: IdeaNode[]): Map<string, NodePosition> {
+  preloadAutoLayoutWasm();
+  return computeAutoLayoutWasm(nodes) ?? computeAutoLayoutTs(nodes);
+}
+
+export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition> {
   const positions = new Map<string, NodePosition>();
   if (nodes.length === 0) return positions;
 
