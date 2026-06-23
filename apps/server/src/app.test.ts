@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { createAIProvider, MockAIProvider, type AIProvider, type GenerateMapInput, type HypothesisInput, type SuggestionsInput, type ValidationInput } from "./aiProvider.js";
-import type { AuthResolver } from "./auth.js";
+import { createAuthResolver, createSignedAuthToken, type AuthResolver } from "./auth.js";
 import type {
   ImportLocalDraftResult,
   MapSummary,
@@ -15,6 +15,7 @@ const persistedProjectId = "11111111-1111-4111-8111-111111111111";
 const persistedMapId = "22222222-2222-4222-8222-222222222222";
 const missingMapId = "33333333-3333-4333-8333-333333333333";
 const missingProjectId = "44444444-4444-4444-8444-444444444444";
+const authTokenSecret = "test-auth-secret-32-bytes-minimum-value";
 
 class TooManySuggestionsProvider extends MockAIProvider {
   override async generateSuggestions(_input: SuggestionsInput): Promise<AISuggestionsResponse> {
@@ -304,6 +305,15 @@ class RecordingPersistence implements PersistenceService {
 }
 
 const fixedAuthResolver: AuthResolver = () => ({ externalSubjectId: "resolver-subject" });
+const productionAuthResolver = () =>
+  createAuthResolver({
+    NODE_ENV: "production",
+    IDEAMAP_AUTH_TOKEN_SECRET: authTokenSecret
+  });
+
+function signedAuthHeader(sub: string, exp = Math.floor(Date.now() / 1000) + 3600) {
+  return `Bearer ${createSignedAuthToken({ sub, exp }, authTokenSecret)}`;
+}
 
 const localDraftPayload = {
   draft: {
@@ -386,6 +396,63 @@ describe("IdeaMap backend contract", () => {
     expect(res.status).toBe(401);
     expect(persistence.projectCalls).toHaveLength(0);
     await expect(res.json()).resolves.toMatchObject({ error_code: "AUTH_REQUIRED" });
+  });
+
+  it("rejects trusted subject headers in production auth mode", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), {
+      authResolver: productionAuthResolver(),
+      persistence
+    }).request("/v1/projects", {
+      headers: { "x-ideamap-subject": "forged-subject" }
+    });
+
+    expect(res.status).toBe(401);
+    expect(persistence.projectCalls).toHaveLength(0);
+    await expect(res.json()).resolves.toMatchObject({ error_code: "AUTH_REQUIRED" });
+  });
+
+  it("authenticates persistence APIs with a signed bearer token", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), {
+      authResolver: productionAuthResolver(),
+      persistence
+    }).request("/v1/projects", {
+      headers: { Authorization: signedAuthHeader("auth0|user-1") }
+    });
+
+    expect(res.status).toBe(200);
+    expect(persistence.projectCalls).toEqual(["list:auth0|user-1"]);
+    await expect(res.json()).resolves.toEqual({ projects: [persistence.project] });
+  });
+
+  it("does not fall back to trusted subject headers when bearer authentication fails", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), {
+      authResolver: productionAuthResolver(),
+      persistence
+    }).request("/v1/projects", {
+      headers: {
+        Authorization: "Bearer invalid-token",
+        "x-ideamap-subject": "forged-subject"
+      }
+    });
+
+    expect(res.status).toBe(401);
+    expect(persistence.projectCalls).toHaveLength(0);
+  });
+
+  it("rejects expired signed bearer tokens", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), {
+      authResolver: productionAuthResolver(),
+      persistence
+    }).request("/v1/projects", {
+      headers: { Authorization: signedAuthHeader("auth0|expired", Math.floor(Date.now() / 1000) - 1) }
+    });
+
+    expect(res.status).toBe(401);
+    expect(persistence.projectCalls).toHaveLength(0);
   });
 
   it("lists projects for the authenticated subject", async () => {

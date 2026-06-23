@@ -2,6 +2,7 @@ import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment, N
 import type { PromptActionId } from '../data/constants';
 
 const LOCAL_SUBJECT_KEY = 'ideamap.persistence-subject.v1';
+const AUTH_TOKEN_KEY = 'ideamap.auth-token.v1';
 
 export interface RemoteMapRef {
   projectId: string;
@@ -40,6 +41,8 @@ export interface PersistenceClient {
   restoreRemoteMaps(): Promise<PersistenceRestoreResult>;
 }
 
+export type AuthTokenProvider = () => string | null;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -62,6 +65,15 @@ export function getLocalPersistenceSubject(): string {
   const subject = `local-${cryptoApi?.randomUUID?.() ?? Date.now().toString(36)}`;
   storage?.setItem(LOCAL_SUBJECT_KEY, subject);
   return subject;
+}
+
+export function getBrowserAuthToken(): string | null {
+  const storage = getStorage();
+  const stored = storage?.getItem(AUTH_TOKEN_KEY)?.trim();
+  if (stored) return stored;
+
+  const devToken = import.meta.env.VITE_IDEAMAP_DEV_AUTH_TOKEN?.trim();
+  return devToken || null;
 }
 
 function importedMapRef(value: unknown): RemoteMapRef | null {
@@ -242,6 +254,7 @@ export class HttpPersistenceClient implements PersistenceClient {
   constructor(
     private readonly baseUrl: string,
     private readonly subjectProvider: () => string = getLocalPersistenceSubject,
+    private readonly tokenProvider: AuthTokenProvider = getBrowserAuthToken,
   ) {}
 
   async importLocalDraft(input: { draft: unknown; projectTitle: string }): Promise<PersistenceSyncResult> {
@@ -293,12 +306,17 @@ export class HttpPersistenceClient implements PersistenceClient {
   }
 
   private request(path: string, init: RequestInit) {
+    const token = this.tokenProvider()?.trim();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    } else {
+      headers['x-ideamap-subject'] = this.subjectProvider();
+    }
+
     return fetch(`${this.baseUrl.replace(/\/$/, '')}${path}`, {
       ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-ideamap-subject': this.subjectProvider(),
-      },
+      headers,
     });
   }
 }

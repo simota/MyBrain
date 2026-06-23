@@ -105,6 +105,15 @@ web から AI/API/DB 同期を使う場合は、Vite 側に API URL を渡して
 VITE_API_BASE_URL=http://localhost:8787 npm run dev
 ```
 
+DB persistence API の認証は `Authorization: Bearer <signed-token>` を優先します。サーバー側で署名検証する場合は、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。ローカル開発で従来のブラウザ内 subject fallback を使う場合だけ、サーバーに `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` を設定します。
+
+```bash
+IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm --workspace apps/server run dev
+VITE_API_BASE_URL=http://localhost:8787 VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
+```
+
+`VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では auth provider/session getter から token を渡す構成にしてください。
+
 PostgreSQL + Prisma persistence をローカルで確認する場合:
 
 ```bash

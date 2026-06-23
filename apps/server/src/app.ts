@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { randomUUID } from "node:crypto";
 import type { AIProvider } from "./aiProvider.js";
 import { createAIProvider } from "./aiProvider.js";
-import { trustedHeaderAuthResolver, type AuthPrincipal, type AuthResolver } from "./auth.js";
+import { createAuthResolver, type AuthResolver } from "./auth.js";
 import { validateAIOutput } from "./aiValidation.js";
 import { problem } from "./errors.js";
 import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
@@ -128,7 +128,7 @@ const openApiDocument = {
 export function createApp(provider: AIProvider = createAIProvider(), options: AppOptions = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const aiRouteLimit = rateLimit();
-  const authResolver = options.authResolver ?? trustedHeaderAuthResolver;
+  const authResolver = options.authResolver ?? createAuthResolver();
   let persistence = options.persistence;
 
   function getPersistence(): PersistenceService {

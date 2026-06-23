@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { HttpPersistenceClient, getLocalPersistenceSubject } from './persistence';
+import { HttpPersistenceClient, getBrowserAuthToken, getLocalPersistenceSubject } from './persistence';
 
 describe('HttpPersistenceClient', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   test('imports a local draft with the stable browser subject header', async () => {
@@ -25,6 +26,27 @@ describe('HttpPersistenceClient', () => {
       expect.objectContaining({
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-ideamap-subject': 'subject-1' },
+      }),
+    );
+  });
+
+  test('uses bearer auth instead of the fallback subject header when a token is available', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'fallback-subject', () => 'signed-token');
+
+    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業AI' });
+
+    expect(result.status).toBe('ok');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/maps:import-local-draft',
+      expect.objectContaining({
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer signed-token' },
       }),
     );
   });
@@ -111,5 +133,12 @@ describe('HttpPersistenceClient', () => {
 
     expect(first).toMatch(/^local-/);
     expect(second).toBe(first);
+  });
+
+  test('reads the browser auth token from local storage before dev env fallback', () => {
+    vi.stubEnv('VITE_IDEAMAP_DEV_AUTH_TOKEN', 'env-token');
+    localStorage.setItem('ideamap.auth-token.v1', ' stored-token ');
+
+    expect(getBrowserAuthToken()).toBe('stored-token');
   });
 });
