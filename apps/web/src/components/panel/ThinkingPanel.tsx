@@ -4,7 +4,7 @@ import type { GhostSuggestion, HypothesisSnapshot, IdeaNode, Mode, NodeComment }
 interface ValidationLogSectionProps {
   inputId: string;
   validationLogText: string;
-  validationLogs: string[];
+  validationLogs: Array<{ id: string; body: string; createdAt: string }>;
   onLogTextChange: (value: string) => void;
   onLogSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }
@@ -33,7 +33,10 @@ function ValidationLogSection({
       {validationLogs.length > 0 ? (
         <ul className="local-suggestion-list">
           {validationLogs.map((log) => (
-            <li key={log}>{log}</li>
+            <li key={log.id}>
+              {log.body}
+              {log.createdAt ? <span className="list-meta">{formatDateTimeLabel(log.createdAt)}</span> : null}
+            </li>
           ))}
         </ul>
       ) : null}
@@ -66,13 +69,14 @@ interface ThinkingPanelProps {
   childNodes: IdeaNode[];
   visibleGhosts: GhostSuggestion[];
   selectedNodeComments: NodeComment[];
-  selectedNodeValidationLogs: string[];
+  selectedNodeValidationLogs: Array<{ id: string; body: string; createdAt: string }>;
   hypothesisHistory: Array<{ id: string; nodeLocalId: string | null; hypothesis: HypothesisSnapshot; createdAt: string }>;
   exportHistory: Array<{ id: string; title: string; format: string; createdAt: string }>;
   remoteSaveStatus: 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
   markdownDraft: string;
   onAddNode: (label: string) => boolean;
   onEditNode: (label: string) => boolean;
+  onEditNodeDescription: (nodeId: string, description: string) => boolean;
   onDeleteNode: () => boolean;
   onAddNodeComment: (body: string) => boolean;
   onAddValidationLog: (body: string) => boolean;
@@ -98,6 +102,7 @@ export function ThinkingPanel({
   markdownDraft,
   onAddNode,
   onEditNode,
+  onEditNodeDescription,
   onDeleteNode,
   onAddNodeComment,
   onAddValidationLog,
@@ -115,6 +120,7 @@ export function ThinkingPanel({
   const [exportHistoryStatus, setExportHistoryStatus] = useState<'idle' | 'loaded' | 'failed'>('idle');
   const [newNodeLabel, setNewNodeLabel] = useState('');
   const [editNodeLabel, setEditNodeLabel] = useState(selectedNode.label);
+  const [editDescription, setEditDescription] = useState(selectedNode.description ?? '');
   const [commentText, setCommentText] = useState('');
   const [validationLogText, setValidationLogText] = useState('');
   const validationPlanId = 'validation-plan';
@@ -140,6 +146,11 @@ export function ThinkingPanel({
     `MVP: ${hypothesis.validation}を人力または既存ツールで再現し、価値だけを測る。`,
     `LP: ${selectedNode.label}の価値提案、想定価格、相談CTAを1ページで検証する。`,
   ];
+  const nextThinkingItems = [
+    ...hypothesis.openQuestions.slice(0, 3),
+    ...childNodes.slice(0, 3).map((node) => `${node.label}を深掘り`),
+    ...visibleGhosts.slice(0, 2).map((ghost) => `${ghost.label}を採用判断`),
+  ].slice(0, 6);
   const organizingSuggestions = [
     `統合候補: ${childNodes[0]?.label ?? selectedNode.label} と ${visibleGhosts[0]?.label ?? '近いゴースト'} の重複を確認する。`,
     `クラスタ: 顧客、課題、解決策、収益モデルの4視点で枝を並べ直す。`,
@@ -157,6 +168,7 @@ export function ThinkingPanel({
     setExportHistoryStatus('idle');
     setNewNodeLabel('');
     setEditNodeLabel(selectedNode.label);
+    setEditDescription(selectedNode.description ?? '');
     setCommentText('');
   }, [selectedNode.id]);
 
@@ -168,6 +180,11 @@ export function ThinkingPanel({
   function handleEditNode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onEditNode(editNodeLabel);
+  }
+
+  function handleEditDescription(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onEditNodeDescription(selectedNode.id, editDescription);
   }
 
   function handleValidationLogSubmit(event: FormEvent<HTMLFormElement>) {
@@ -222,6 +239,56 @@ export function ThinkingPanel({
         <strong className="mode-banner-name">{mode}モード</strong>
         <span>{modeCopy[mode]}</span>
       </div>
+
+      <section className="panel-section node-detail" aria-label="選択ノードの詳細">
+        <h2>詳細</h2>
+        <p className={selectedNode.description ? 'node-detail-text' : 'node-detail-text empty'}>
+          {selectedNode.description ?? '説明はまだありません。キャンバス上か下のノード操作から追記できます。'}
+        </p>
+        <dl className="node-detail-grid">
+          <div>
+            <dt>種類</dt>
+            <dd>{nodeTypeLabel(selectedNode.type)}</dd>
+          </div>
+          <div>
+            <dt>状態</dt>
+            <dd>{nodeStateLabel(selectedNode.state)}</dd>
+          </div>
+          <div>
+            <dt>確信度</dt>
+            <dd>{confidenceLabelFor(selectedNode.confidence ?? 'unknown')}</dd>
+          </div>
+          <div>
+            <dt>根拠</dt>
+            <dd>{evidenceLevelLabel(selectedNode.evidenceLevel ?? 'assumption')}</dd>
+          </div>
+          <div>
+            <dt>作成</dt>
+            <dd>{selectedNode.createdBy === 'ai' ? 'AI候補から採用' : 'ユーザー作成'}</dd>
+          </div>
+          <div>
+            <dt>子ノード</dt>
+            <dd>{childNodes.length}件</dd>
+          </div>
+        </dl>
+        {selectedNode.subitems?.length ? (
+          <ul className="node-detail-list" aria-label="詳細項目">
+            {selectedNode.subitems.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
+        {childNodes.length > 0 ? (
+          <ul className="node-detail-list" aria-label="子ノード">
+            {childNodes.map((node) => (
+              <li key={node.id}>
+                <strong>{node.label}</strong>
+                <span>{node.description ?? nodeTypeLabel(node.type)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
 
       <section className="panel-section">
         <h2>仮説</h2>
@@ -338,6 +405,18 @@ export function ThinkingPanel({
             名前を更新
           </button>
         </form>
+        <form className="node-op-form" onSubmit={handleEditDescription}>
+          <label htmlFor="edit-node-description">詳細</label>
+          <textarea
+            id="edit-node-description"
+            rows={3}
+            value={editDescription}
+            onChange={(event) => setEditDescription(event.target.value)}
+          />
+          <button type="submit">
+            詳細を更新
+          </button>
+        </form>
         <form className="node-op-form" onSubmit={handleAddNode}>
           <label htmlFor="new-node-label">新しい子ノード</label>
           <input id="new-node-label" value={newNodeLabel} onChange={(event) => setNewNodeLabel(event.target.value)} />
@@ -419,7 +498,7 @@ export function ThinkingPanel({
               コメントを追加
             </button>
           </form>
-          <p className="panel-note">ローカルのチームコメントモックです。同期、権限、実ユーザー情報は含みません。</p>
+          <p className="panel-note">このノードに保存されているコメントです。DB同期済みのマップでは自動保存対象です。</p>
           {selectedNodeComments.length > 0 ? (
             <ul className="comment-list">
               {selectedNodeComments.map((comment) => (
@@ -436,10 +515,10 @@ export function ThinkingPanel({
         <section className="panel-section">
           <h2>次に考えること</h2>
           <div className="panel-chips">
-            {['顧客の切実度', '代替手段', '支払い意欲', '導入障壁'].map((chip) => (
-              <button className="chip" key={chip}>
+            {nextThinkingItems.map((chip) => (
+              <span className="chip chip-static" key={chip}>
                 {chip}
-              </button>
+              </span>
             ))}
           </div>
         </section>
@@ -548,4 +627,82 @@ function remoteSaveStatusLabel(status: ThinkingPanelProps['remoteSaveStatus']) {
     case 'idle':
       return '未接続';
   }
+}
+
+function nodeTypeLabel(type: IdeaNode['type']) {
+  switch (type) {
+    case 'root':
+      return 'テーマ';
+    case 'customer':
+      return '顧客';
+    case 'problem':
+      return '課題';
+    case 'solution':
+      return '解決策';
+    case 'revenue':
+      return '収益';
+    case 'competitor':
+      return '競合';
+    case 'risk':
+      return 'リスク';
+    case 'mvp':
+      return 'MVP';
+    case 'learning':
+      return '学び';
+    case 'idea':
+      return 'アイデア';
+  }
+}
+
+function nodeStateLabel(state: IdeaNode['state']) {
+  switch (state) {
+    case 'confirmed':
+      return '採用済み';
+    case 'edited':
+      return '編集済み';
+    case 'hypothesis':
+      return '仮説';
+    case 'validating':
+      return '検証中';
+    case 'learned':
+      return '学習済み';
+    case 'rejected':
+      return '却下';
+    case 'focused':
+      return '注目';
+  }
+}
+
+function confidenceLabelFor(confidence: HypothesisSnapshot['confidence']) {
+  switch (confidence) {
+    case 'high':
+      return '高';
+    case 'medium':
+      return '中';
+    case 'low':
+      return '低';
+    case 'unknown':
+      return '未設定';
+  }
+}
+
+function evidenceLevelLabel(level: NonNullable<IdeaNode['evidenceLevel']>) {
+  switch (level) {
+    case 'none':
+      return 'なし';
+    case 'assumption':
+      return '仮定';
+    case 'interview':
+      return 'ヒアリング';
+    case 'landing_page':
+      return 'LP検証';
+    case 'paid_commitment':
+      return '有償コミット';
+  }
+}
+
+function formatDateTimeLabel(value: string) {
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return value;
+  return new Date(parsed).toISOString().slice(0, 16).replace('T', ' ');
 }

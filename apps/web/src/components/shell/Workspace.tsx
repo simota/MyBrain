@@ -345,6 +345,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               markdownDraft={ideaMap.markdownDraft}
               onAddNode={ideaMap.addChildNode}
               onEditNode={ideaMap.editSelectedNode}
+              onEditNodeDescription={ideaMap.editNodeDescription}
               onDeleteNode={ideaMap.deleteSelectedNode}
               onAddNodeComment={ideaMap.addNodeComment}
               onAddValidationLog={ideaMap.addValidationLog}

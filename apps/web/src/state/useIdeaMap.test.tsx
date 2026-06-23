@@ -330,7 +330,7 @@ describe('useIdeaMap', () => {
     expect(result.current.selectedNode.id).toBe('solution');
   });
 
-  test('stores local mock comments per node and removes them with deleted nodes', () => {
+  test('stores node comments per node and removes them with deleted nodes', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
@@ -345,7 +345,8 @@ describe('useIdeaMap', () => {
     expect(result.current.selectedNodeComments[0]).toMatchObject({
       nodeId: 'sales',
       body: '営業チーム観点で要確認',
-      scope: 'local_mock',
+      commenterLabel: '自分',
+      scope: 'local_note',
     });
 
     act(() => {

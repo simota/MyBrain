@@ -238,6 +238,14 @@ function parseUpdatedAt(value: unknown) {
   return Number.isFinite(parsed) ? parsed : Date.now();
 }
 
+function timestampLabel(value: unknown, fallback: string) {
+  const raw = asString(value);
+  if (!raw) return fallback;
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return raw;
+  return new Date(parsed).toISOString().slice(0, 16).replace('T', ' ');
+}
+
 function mapRemoteConfidence(value: Confidence): 'unknown' | 'low' | 'medium' | 'high' {
   return value;
 }
@@ -326,7 +334,14 @@ function toLocalDraft(value: unknown): RestoredRemoteMap | null {
     if (!isRecord(item) || typeof item.id !== 'string' || typeof item.node_id !== 'string' || typeof item.body !== 'string') return [];
     const nodeId = dbToLocalNodeId.get(item.node_id);
     if (!nodeId) return [];
-    return [{ id: asString(item.local_id) ?? item.id, nodeId, body: item.body, commenterLabel: 'Local teammate', createdAtLabel: 'DB復元', scope: 'local_mock' }];
+    return [{
+      id: asString(item.local_id) ?? item.id,
+      nodeId,
+      body: item.body,
+      commenterLabel: asString(item.commenter_label) ?? 'DBユーザー',
+      createdAtLabel: timestampLabel(item.created_at, 'DB復元'),
+      scope: asString(item.scope) ?? 'db_restored',
+    }];
   }) : [];
 
   return {

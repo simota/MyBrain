@@ -71,7 +71,7 @@ export interface NodeComment {
   id: string;
   nodeId: string;
   body: string;
-  commenterLabel: 'Local teammate';
+  commenterLabel: string;
   createdAtLabel: string;
-  scope: 'local_mock';
+  scope: string;
 }

@@ -484,6 +484,23 @@ describe('App behavior', () => {
     expect(screen.getAllByText('課題').length).toBeGreaterThan(0);
   });
 
+  test('shows selected node details from the map data and edits the description', async () => {
+    const user = await renderStartedApp();
+
+    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
+
+    const detailRegion = screen.getByRole('region', { name: '選択ノードの詳細' });
+    expect(detailRegion).toHaveTextContent('仮説・未検証');
+    expect(detailRegion).toHaveTextContent('アイデア');
+
+    const descriptionInput = screen.getByLabelText('詳細');
+    await user.clear(descriptionInput);
+    await user.type(descriptionInput, '右パネルから更新した詳細');
+    await user.click(screen.getByRole('button', { name: '詳細を更新' }));
+
+    expect(detailRegion).toHaveTextContent('右パネルから更新した詳細');
+  });
+
   test('records local validation learnings without interview records', async () => {
     const user = await renderStartedApp();
 
@@ -494,7 +511,7 @@ describe('App behavior', () => {
     expect(screen.getByText(/参加者記録や引用ではありません。/)).toBeInTheDocument();
   });
 
-  test('records local mock team comments per selected node', async () => {
+  test('records node comments per selected node', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /営業支援/ }));
@@ -502,7 +519,7 @@ describe('App behavior', () => {
     await user.click(screen.getByRole('button', { name: 'コメントを追加' }));
 
     expect(screen.getByText('営業チーム観点で要確認')).toBeInTheDocument();
-    expect(screen.getByText(/ローカルのチームコメントモックです。/)).toBeInTheDocument();
+    expect(screen.getByText(/DB同期済みのマップでは自動保存対象です。/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
     expect(screen.queryByText('営業チーム観点で要確認')).not.toBeInTheDocument();

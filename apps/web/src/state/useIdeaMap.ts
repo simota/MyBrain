@@ -105,6 +105,10 @@ function maxSequence(items: string[], prefix: string) {
   }, 0);
 }
 
+function commentCreatedAtLabel(date = new Date()) {
+  return date.toISOString().slice(0, 16).replace('T', ' ');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -324,7 +328,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const visibleGhosts = ghosts.filter((ghost) => ghost.parentId === selectedNode.id).slice(0, MAX_VISIBLE_GHOSTS);
   const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
   const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
-  const selectedNodeValidationLogs = validationLogs.filter((log) => log.nodeId === selectedNode.id).map((log) => log.body).slice(0, 5);
+  const selectedNodeValidationLogs = validationLogs.filter((log) => log.nodeId === selectedNode.id).slice(0, 5);
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
   const markdownDraft = useMemo(() => buildMarkdownDraft({ theme, nodes, selectedNode, hypothesis }), [hypothesis, nodes, selectedNode, theme]);
 
@@ -822,9 +826,9 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
         id: `local-comment-${commentSequence.current}`,
         nodeId: selectedNode.id,
         body,
-        commenterLabel: 'Local teammate',
-        createdAtLabel: 'ローカルメモ',
-        scope: 'local_mock',
+        commenterLabel: '自分',
+        createdAtLabel: commentCreatedAtLabel(),
+        scope: 'local_note',
       },
       ...current,
     ]);
