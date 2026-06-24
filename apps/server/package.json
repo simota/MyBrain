@@ -16,14 +16,15 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.19.7",
-    "@prisma/adapter-pg": "^7.8.0",
+    "@prisma/adapter-better-sqlite3": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "ajv": "^8.17.1",
+    "better-sqlite3": "^12.11.1",
     "hono": "^4.10.7",
-    "pg": "^8.22.0",
     "zod": "^4.2.1"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^24.10.3",
     "dotenv": "^17.2.3",
     "prisma": "^7.8.0",

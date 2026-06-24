@@ -456,10 +456,6 @@ describe('useIdeaMap', () => {
       exportMap: vi.fn(),
       listExports: vi.fn().mockResolvedValue({ status: 'ok', exports: [] }),
       deleteMap: vi.fn(),
-      listDeletedMaps: vi.fn(),
-      restoreMap: vi.fn(),
-      purgeDeletedMaps: vi.fn(),
-      restoreRemoteMaps: vi.fn(),
     };
 
     try {

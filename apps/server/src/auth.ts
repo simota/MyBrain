@@ -11,6 +11,7 @@ const MIN_AUTH_SECRET_LENGTH = 32;
 const DEFAULT_JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_BEARER_TOKEN_LENGTH = 8192;
 const CLOCK_SKEW_SECONDS = 60;
+const DEFAULT_PERSONAL_SUBJECT = "local|default";
 
 type AuthFetch = typeof fetch;
 
@@ -58,6 +59,7 @@ export function createAuthResolver(env: NodeJS.ProcessEnv = process.env, options
   const secret = authTokenSecret(env);
   const oidcConfig = oidcAuthConfig(env, options);
   const allowTrustedHeader = env["IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER"] === "true" || env["NODE_ENV"] === "test";
+  const personalSubject = personalModeSubject(env);
 
   return async (c) => {
     const authorization = c.req.header("authorization")?.trim();
@@ -83,7 +85,8 @@ export function createAuthResolver(env: NodeJS.ProcessEnv = process.env, options
       return null;
     }
 
-    return allowTrustedHeader ? trustedHeaderAuthResolver(c) : null;
+    const trustedPrincipal = allowTrustedHeader ? trustedHeaderAuthResolver(c) : null;
+    return trustedPrincipal ?? (personalSubject ? { externalSubjectId: personalSubject } : null);
   };
 }
 
@@ -135,6 +138,12 @@ function oidcAuthConfig(env: NodeJS.ProcessEnv, options: AuthResolverOptions): O
     jwksCacheTtlMs: options.jwksCacheTtlMs ?? DEFAULT_JWKS_CACHE_TTL_MS,
     cache: null
   };
+}
+
+function personalModeSubject(env: NodeJS.ProcessEnv): string | null {
+  if (env["IDEAMAP_AUTH_PERSONAL_MODE"] !== "true") return null;
+  const subject = env["IDEAMAP_AUTH_PERSONAL_SUBJECT"]?.trim() || DEFAULT_PERSONAL_SUBJECT;
+  return subject.length <= 200 ? subject : null;
 }
 
 function bearerToken(authorization: string): string | null {

@@ -12,6 +12,10 @@ describe.skipIf(!runDbIntegration)("PrismaPersistenceService DB integration", ()
     const service = new PrismaPersistenceService(client);
     const importId = `integration-${randomUUID()}`;
     const subject = `integration-${randomUUID()}`;
+    const rootMarkdownContent = {
+      body: "## Integration note\n\nSQLite JSON round trip.",
+      updatedAt: "2026-06-24T00:00:00.000Z"
+    };
     const draft: LocalIdeaMapDraft = {
       version: 1,
       hasStarted: true,
@@ -22,11 +26,20 @@ describe.skipIf(!runDbIntegration)("PrismaPersistenceService DB integration", ()
         label: "Integration DB Map",
         type: "root",
         state: "confirmed",
+        markdownContent: rootMarkdownContent,
         position: { left: "50%", top: "10%" },
         createdBy: "user"
       }],
       connections: [],
-      ghosts: [],
+      ghosts: [{
+        id: "ghost-1",
+        label: "Interview path",
+        type: "customer",
+        reason: "Validate the riskiest customer assumption.",
+        initialMarkdown: "Ask three people about current workaround.",
+        position: { left: "66%", top: "32%" },
+        parentId: "root"
+      }],
       nodeComments: [],
       selectedNodeId: "root",
       selectedPromptActionId: "customer_profile"
@@ -35,8 +48,25 @@ describe.skipIf(!runDbIntegration)("PrismaPersistenceService DB integration", ()
     try {
       const first = await service.importLocalDraft(subject, { draft, projectTitle: draft.theme, import_id: importId });
       const second = await service.importLocalDraft(subject, { draft, projectTitle: draft.theme, import_id: importId });
+      const mapDocument = await service.getMap(subject, first.map_id);
+      const foreignKeys = await client.$queryRawUnsafe<Array<{ foreign_keys: number | bigint }>>("PRAGMA foreign_keys");
+      const journalMode = await client.$queryRawUnsafe<Array<{ journal_mode: string }>>("PRAGMA journal_mode");
+      const busyTimeout = await client.$queryRawUnsafe<Array<{ timeout: number | bigint }>>("PRAGMA busy_timeout");
 
       expect(second).toEqual(first);
+      expect(mapDocument?.map.viewport_json).toBeNull();
+      expect(mapDocument?.nodes[0]?.rich_content_json).toEqual(rootMarkdownContent);
+      expect(mapDocument?.suggestions[0]?.suggested_nodes_json).toEqual([{
+        id: "ghost-1",
+        label: "Interview path",
+        type: "customer",
+        reason: "Validate the riskiest customer assumption.",
+        initialMarkdown: "Ask three people about current workaround.",
+        position: { left: "66%", top: "32%" }
+      }]);
+      expect(Number(foreignKeys[0]?.foreign_keys)).toBe(1);
+      expect(journalMode[0]?.journal_mode).toBe("wal");
+      expect(Number(busyTimeout[0]?.timeout)).toBeGreaterThanOrEqual(5000);
     } finally {
       await client.user.deleteMany({ where: { externalSubjectId: subject } });
       await client.$disconnect();

@@ -99,17 +99,18 @@ API確認URL:
 http://localhost:8787/v1/healthz
 ```
 
-web から AI/API/DB 同期を使う場合は、Vite 側に API URL を渡して起動してください。
+web は既定で `http://localhost:8787` の API を使うため、ローカル SQLite の DB 同期は追加の API 設定なしで動作します。別の API ホストへ接続する場合だけ `VITE_API_BASE_URL` を指定してください。
 
 ```bash
-VITE_API_BASE_URL=http://localhost:8787 npm run dev
+npm run dev
 ```
 
-DB persistence API の認証は `Authorization: Bearer <signed-token>` を優先します。サーバー側で署名検証する場合は、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。ローカル開発で従来のブラウザ内 subject fallback を使う場合だけ、サーバーに `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` を設定します。
+DB persistence API の認証は `Authorization: Bearer <signed-token>` を優先します。個人利用のローカル SQLite 運用では、サーバーに `IDEAMAP_AUTH_PERSONAL_MODE=true` を設定すると既定のローカル subject `local|default` で保存できます。サーバー側で署名検証する場合は、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。ローカル開発で従来のブラウザ内 subject fallback を使う場合だけ、サーバーに `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` を設定します。
 
 ```bash
+IDEAMAP_AUTH_PERSONAL_MODE=true npm --workspace apps/server run dev
 IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm --workspace apps/server run dev
-VITE_API_BASE_URL=http://localhost:8787 VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
+VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 ```
 
 本番の Auth provider 連携では、provider の JWKS / issuer / audience をサーバーに設定します。Clerk / Auth0 / Supabase Auth などが発行する RS256 JWT の `sub` が DB の `externalSubjectId` になります。
@@ -123,14 +124,13 @@ IDEAMAP_AUTH_SUBJECT_CLAIM=sub
 
 `VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では `configurePersistenceAuthTokenProvider(() => getSessionToken())` のように auth provider/session getter から token を渡す構成にしてください。
 
-PostgreSQL + Prisma persistence をローカルで確認する場合:
+SQLite + Prisma persistence をローカルで確認する場合:
 
 ```bash
-make db-up
 make db-migrate
 ```
 
-既定の開発用接続先は `postgresql://ideamap:ideamap@localhost:55432/ideamap?schema=public` です。別の DB を使う場合は `DATABASE_URL` を指定してください。
+既定の開発用接続先は `file:./.data/ideamap.dev.db` です。DB ファイルは `apps/server/.data/` 配下に作成され、git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。PostgreSQL 向けの旧 migration は `apps/server/prisma/postgresql_migrations_archive/` に保管しています。
 
 検証コマンド:
 

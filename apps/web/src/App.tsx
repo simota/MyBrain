@@ -39,13 +39,6 @@ function App() {
       onRename={library.renameCanvas}
       onDelete={library.deleteCanvas}
       syncStatusById={library.syncStatusById}
-      onSync={library.syncCanvas}
-      restoreStatus={library.restoreStatus}
-      onRestore={library.restoreRemoteCanvases}
-      deletedRemoteMaps={library.deletedRemoteMaps}
-      onLoadDeletedRemoteMaps={library.loadDeletedRemoteMaps}
-      onRestoreDeletedRemoteMap={library.restoreDeletedRemoteMap}
-      onPurgeDeletedRemoteMaps={library.purgeDeletedRemoteMaps}
     />
   );
 }

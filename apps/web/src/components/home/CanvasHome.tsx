@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { CanvasIndexEntry } from '../../data/canvasStore';
 import type { CanvasSyncStatus } from '../../state/useCanvasLibrary';
-import type { DeletedRemoteMap } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
 
@@ -14,13 +13,6 @@ interface CanvasHomeProps {
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
   syncStatusById: Record<string, CanvasSyncStatus>;
-  onSync: (id: string) => void;
-  restoreStatus: CanvasSyncStatus;
-  onRestore: () => void;
-  deletedRemoteMaps: DeletedRemoteMap[];
-  onLoadDeletedRemoteMaps: () => void;
-  onRestoreDeletedRemoteMap: (mapId: string) => void;
-  onPurgeDeletedRemoteMaps: () => void;
 }
 
 function formatUpdatedAt(updatedAt: number) {
@@ -40,13 +32,6 @@ export function CanvasHome({
   onRename,
   onDelete,
   syncStatusById,
-  onSync,
-  restoreStatus,
-  onRestore,
-  deletedRemoteMaps,
-  onLoadDeletedRemoteMaps,
-  onRestoreDeletedRemoteMap,
-  onPurgeDeletedRemoteMaps,
 }: CanvasHomeProps) {
   return (
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
@@ -69,16 +54,6 @@ export function CanvasHome({
         <div className="canvas-home-head">
           <h1 className="canvas-home-title">思考キャンバス</h1>
           <div className="canvas-home-actions">
-            <button type="button" className="secondary-action" disabled={restoreStatus === 'syncing'} onClick={onRestore}>
-              DBから復元
-            </button>
-            <button type="button" className="secondary-action" disabled={restoreStatus === 'syncing'} onClick={onLoadDeletedRemoteMaps}>
-              削除済みDB
-            </button>
-            <button type="button" className="secondary-action danger" disabled={restoreStatus === 'syncing' || deletedRemoteMaps.length === 0} onClick={onPurgeDeletedRemoteMaps}>
-              30日超をpurge
-            </button>
-            <span className="canvas-home-sync-status">DB復元: {syncStatusLabel(restoreStatus)}</span>
             <button type="button" className="primary-action" onClick={onCreate}>
               ＋ 思考実験を始める
             </button>
@@ -99,34 +74,11 @@ export function CanvasHome({
                   onOpen={onOpen}
                   onRename={onRename}
                   onDelete={onDelete}
-                  onSync={onSync}
                 />
               </li>
             ))}
           </ul>
         )}
-        {deletedRemoteMaps.length > 0 ? (
-          <section className="canvas-home-deleted" aria-label="削除済みDBキャンバス">
-            <h2 className="canvas-home-subtitle">削除済みDB</h2>
-            <ul className="canvas-home-grid">
-              {deletedRemoteMaps.map((map) => (
-                <li key={map.remote.mapId}>
-                  <article className="canvas-card">
-                    <span className="canvas-card-open">
-                      <span className="canvas-card-name">{map.title}</span>
-                      <span className="canvas-card-meta">更新 {formatUpdatedAt(map.updatedAt)}</span>
-                    </span>
-                    <div className="canvas-card-actions">
-                      <button type="button" className="secondary-action" onClick={() => onRestoreDeletedRemoteMap(map.remote.mapId)}>
-                        復元
-                      </button>
-                    </div>
-                  </article>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
       </main>
     </div>
   );
@@ -137,14 +89,12 @@ function CanvasCard({
   onOpen,
   onRename,
   onDelete,
-  onSync,
   syncStatus,
 }: {
   canvas: CanvasIndexEntry;
   onOpen: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
-  onSync: (id: string) => void;
   syncStatus: CanvasSyncStatus;
 }) {
   // A card is either viewing, renaming (inline input), or confirming a delete — only one at a time.
@@ -197,7 +147,7 @@ function CanvasCard({
         <span className="canvas-card-meta">
           {canvas.nodeCount}正式ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}
         </span>
-        <span className="canvas-card-meta">DB: {syncStatusLabel(syncStatus)}</span>
+        <span className="canvas-card-meta">同期: {syncStatusLabel(syncStatus)}</span>
       </button>
 
       {editMode === 'confirm-delete' ? (
@@ -212,14 +162,6 @@ function CanvasCard({
         </div>
       ) : (
         <div className="canvas-card-actions">
-          <button
-            type="button"
-            className="secondary-action"
-            disabled={syncStatus === 'syncing'}
-            onClick={() => onSync(canvas.id)}
-          >
-            {canvas.remoteMapId ? 'DB再同期' : 'DB同期'}
-          </button>
           <button
             type="button"
             className="secondary-action"
@@ -250,7 +192,7 @@ function syncStatusLabel(status: CanvasSyncStatus) {
     case 'conflict':
       return '競合';
     case 'unconfigured':
-      return 'API未設定';
+      return '接続未設定';
     case 'idle':
       return '未同期';
   }

@@ -14,9 +14,7 @@ import type { AIHypothesisResponse, AIValidationResponse, IdeaNode } from "../ty
 import type {
   DeleteAccountDataRequest,
   ManualHypothesisSnapshotRequest,
-  ManualValidationLogRequest,
-  PurgeDeletedMapsRequest,
-  PurgeDeletedProjectsRequest
+  ManualValidationLogRequest
 } from "../schemas.js";
 
 export interface ImportLocalDraftResult {
@@ -32,8 +30,6 @@ export interface ProjectSummary {
   created_at: string;
   updated_at: string;
 }
-
-export type MapListScope = "active" | "deleted" | "all";
 
 export interface MapSummary {
   id: string;
@@ -59,14 +55,6 @@ export interface ExportSummary {
   title: string;
   metadata_json: Prisma.JsonValue;
   created_at: string;
-}
-
-export interface PurgeDeletedMapsResult {
-  purged_maps: number;
-}
-
-export interface PurgeDeletedProjectsResult {
-  purged_projects: number;
 }
 
 export interface DeleteAccountDataResult {
@@ -158,7 +146,7 @@ export interface PersistedMapDocument {
 export interface PersistenceService {
   listProjects(externalSubjectId: string): Promise<ProjectSummary[]>;
   createProject(externalSubjectId: string, input: CreateProjectRequest): Promise<ProjectSummary>;
-  listMaps(externalSubjectId: string, projectId?: string, scope?: MapListScope): Promise<MapSummary[]>;
+  listMaps(externalSubjectId: string, projectId?: string): Promise<MapSummary[]>;
   createMap(externalSubjectId: string, input: CreateMapRequest): Promise<MapSummary | null>;
   getMap(externalSubjectId: string, mapId: string): Promise<PersistedMapDocument | null>;
   saveMap(externalSubjectId: string, mapId: string, input: SaveMapRequest): Promise<SaveMapResult>;
@@ -172,11 +160,7 @@ export interface PersistenceService {
   exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null>;
   listExports(externalSubjectId: string, mapId: string): Promise<ExportSummary[] | null>;
   deleteMap(externalSubjectId: string, mapId: string): Promise<boolean>;
-  restoreMap(externalSubjectId: string, mapId: string): Promise<boolean>;
-  purgeDeletedMaps(externalSubjectId: string, input: PurgeDeletedMapsRequest): Promise<PurgeDeletedMapsResult>;
   deleteProject(externalSubjectId: string, projectId: string): Promise<boolean>;
-  restoreProject(externalSubjectId: string, projectId: string): Promise<boolean>;
-  purgeDeletedProjects(externalSubjectId: string, input: PurgeDeletedProjectsRequest): Promise<PurgeDeletedProjectsResult>;
   deleteAccountData(externalSubjectId: string, input: DeleteAccountDataRequest): Promise<DeleteAccountDataResult>;
   importLocalDraft(externalSubjectId: string, input: ImportLocalDraftRequest): Promise<ImportLocalDraftResult>;
 }
@@ -207,13 +191,13 @@ export class PrismaPersistenceService implements PersistenceService {
     return projectSummary(project);
   }
 
-  async listMaps(externalSubjectId: string, projectId?: string, scope: MapListScope = "active"): Promise<MapSummary[]> {
+  async listMaps(externalSubjectId: string, projectId?: string): Promise<MapSummary[]> {
     const maps = await this.client.map.findMany({
       where: {
-        ...(scope === "active" ? { deletedAt: null } : scope === "deleted" ? { deletedAt: { not: null } } : {}),
+        deletedAt: null,
         ...(projectId ? { projectId } : {}),
         project: {
-          ...(scope === "deleted" ? {} : { deletedAt: null }),
+          deletedAt: null,
           owner: { externalSubjectId, deletedAt: null }
         }
       },
@@ -639,60 +623,6 @@ export class PrismaPersistenceService implements PersistenceService {
     }));
   }
 
-  async restoreMap(externalSubjectId: string, mapId: string): Promise<boolean> {
-    const map = await this.client.map.findFirst({
-      where: {
-        id: mapId,
-        deletedAt: { not: null },
-        project: {
-          deletedAt: null,
-          owner: { externalSubjectId, deletedAt: null }
-        }
-      },
-      select: { id: true }
-    });
-    if (!map) return false;
-
-    await this.client.$transaction(async (tx) => {
-      await tx.map.update({ where: { id: map.id }, data: { deletedAt: null } });
-      await tx.node.updateMany({ where: { mapId }, data: { deletedAt: null } });
-      await tx.edge.updateMany({ where: { mapId }, data: { deletedAt: null } });
-      await tx.validationLog.updateMany({ where: { mapId }, data: { deletedAt: null } });
-      await tx.hypothesisSnapshot.updateMany({ where: { mapId }, data: { deletedAt: null } });
-      await tx.export.updateMany({ where: { mapId }, data: { deletedAt: null } });
-      await tx.aiSuggestion.updateMany({ where: { mapId }, data: { deletedAt: null } });
-      await tx.nodeComment.updateMany({ where: { node: { mapId } }, data: { deletedAt: null } });
-    });
-    return true;
-  }
-
-  async purgeDeletedMaps(externalSubjectId: string, input: PurgeDeletedMapsRequest): Promise<PurgeDeletedMapsResult> {
-    const before = input.before ? new Date(input.before) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const maps = await this.client.map.findMany({
-      where: {
-        deletedAt: { not: null, lte: before },
-        project: {
-          owner: { externalSubjectId, deletedAt: null }
-        }
-      },
-      select: { id: true }
-    });
-    const mapIds = maps.map((map) => map.id);
-    if (mapIds.length === 0) return { purged_maps: 0 };
-
-    await this.client.$transaction(async (tx) => {
-      await tx.nodeComment.deleteMany({ where: { node: { mapId: { in: mapIds } } } });
-      await tx.validationLog.deleteMany({ where: { mapId: { in: mapIds } } });
-      await tx.hypothesisSnapshot.deleteMany({ where: { mapId: { in: mapIds } } });
-      await tx.export.deleteMany({ where: { mapId: { in: mapIds } } });
-      await tx.aiSuggestion.deleteMany({ where: { mapId: { in: mapIds } } });
-      await tx.edge.deleteMany({ where: { mapId: { in: mapIds } } });
-      await tx.node.deleteMany({ where: { mapId: { in: mapIds } } });
-      await tx.map.deleteMany({ where: { id: { in: mapIds } } });
-    });
-    return { purged_maps: mapIds.length };
-  }
-
   async deleteProject(externalSubjectId: string, projectId: string): Promise<boolean> {
     const project = await this.client.project.findFirst({
       where: {
@@ -723,52 +653,6 @@ export class PrismaPersistenceService implements PersistenceService {
       await tx.project.update({ where: { id: project.id }, data: { deletedAt } });
     });
     return true;
-  }
-
-  async restoreProject(externalSubjectId: string, projectId: string): Promise<boolean> {
-    const project = await this.client.project.findFirst({
-      where: {
-        id: projectId,
-        deletedAt: { not: null },
-        owner: { externalSubjectId, deletedAt: null }
-      },
-      select: { id: true }
-    });
-    if (!project) return false;
-
-    await this.client.$transaction(async (tx) => {
-      const maps = await tx.map.findMany({ where: { projectId }, select: { id: true } });
-      const mapIds = maps.map((map) => map.id);
-
-      await tx.project.update({ where: { id: project.id }, data: { deletedAt: null } });
-      if (mapIds.length > 0) {
-        await tx.map.updateMany({ where: { id: { in: mapIds } }, data: { deletedAt: null } });
-        await tx.node.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt: null } });
-        await tx.edge.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt: null } });
-        await tx.aiSuggestion.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt: null } });
-        await tx.validationLog.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt: null } });
-        await tx.hypothesisSnapshot.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt: null } });
-        await tx.export.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt: null } });
-        await tx.nodeComment.updateMany({ where: { node: { mapId: { in: mapIds } } }, data: { deletedAt: null } });
-      }
-    });
-    return true;
-  }
-
-  async purgeDeletedProjects(externalSubjectId: string, input: PurgeDeletedProjectsRequest): Promise<PurgeDeletedProjectsResult> {
-    const before = input.before ? new Date(input.before) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const projects = await this.client.project.findMany({
-      where: {
-        deletedAt: { not: null, lte: before },
-        owner: { externalSubjectId, deletedAt: null }
-      },
-      select: { id: true }
-    });
-    const projectIds = projects.map((project) => project.id);
-    if (projectIds.length === 0) return { purged_projects: 0 };
-
-    await this.client.project.deleteMany({ where: { id: { in: projectIds } } });
-    return { purged_projects: projectIds.length };
   }
 
   async deleteAccountData(externalSubjectId: string, _input: DeleteAccountDataRequest): Promise<DeleteAccountDataResult> {

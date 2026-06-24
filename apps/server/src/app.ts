@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
 import { randomUUID } from "node:crypto";
 import type { AIProvider } from "./aiProvider.js";
 import { createAIProvider } from "./aiProvider.js";
@@ -23,8 +24,6 @@ import {
   ManualHypothesisSnapshotRequestSchema,
   ManualValidationLogRequestSchema,
   PersistedMapIdSchema,
-  PurgeDeletedMapsRequestSchema,
-  PurgeDeletedProjectsRequestSchema,
   SuggestionNodeIdParamSchema,
   SuggestionsRequestSchema,
   ValidationRequestSchema,
@@ -127,11 +126,7 @@ const openApiDocument = {
     "/v1/maps/{mapId}/exports": { get: { responses: { "200": { description: "export history" } } } },
     "/v1/maps/{mapId}/hypothesis-snapshots": { get: { responses: { "200": { description: "hypothesis snapshot history" } } }, post: { responses: { "201": { description: "created hypothesis snapshot" } } } },
     "/v1/maps/{mapId}/validation-logs": { get: { responses: { "200": { description: "validation log history" } } }, post: { responses: { "201": { description: "created validation log" } } } },
-    "/v1/maps/{mapId}/restore": { post: { responses: { "204": { description: "restored map" } } } },
-    "/v1/maps:purge-deleted": { post: { responses: { "200": { description: "purged soft-deleted maps" } } } },
     "/v1/projects/{projectId}": { delete: { responses: { "204": { description: "soft deleted project" } } } },
-    "/v1/projects/{projectId}/restore": { post: { responses: { "204": { description: "restored project" } } } },
-    "/v1/projects:purge-deleted": { post: { responses: { "200": { description: "purged soft-deleted projects" } } } },
     "/v1/account:delete-data": { post: { responses: { "200": { description: "hard deleted account product data" } } } },
     "/openapi.json": { get: { responses: { "200": { description: "OpenAPI document" } } } }
   },
@@ -158,6 +153,15 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
 
   app.use("*", requestContext);
   app.use("*", safeAccessLog);
+  app.use(
+    "*",
+    cors({
+      origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
+      allowHeaders: ["Content-Type", "Authorization", "x-ideamap-subject", "x-request-id"],
+      allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      maxAge: 600
+    })
+  );
 
   app.get("/v1/healthz", (c) =>
     c.json({
@@ -206,35 +210,6 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     return c.body(null, 204);
   });
 
-  app.post("/v1/projects/:projectId/restore", async (c) => {
-    const principal = await authResolver(c);
-    if (!principal) {
-      return unauthorized(c);
-    }
-    const parsedProjectId = PersistedResourceIdSchema.safeParse(c.req.param("projectId"));
-    if (!parsedProjectId.success) {
-      return invalidInput(c);
-    }
-    const restored = await getPersistence().restoreProject(principal.externalSubjectId, parsedProjectId.data);
-    if (!restored) {
-      return notFound(c);
-    }
-    return c.body(null, 204);
-  });
-
-  app.post("/v1/projects:purge-deleted", async (c) => {
-    const principal = await authResolver(c);
-    if (!principal) {
-      return unauthorized(c);
-    }
-    const body = await readJson(c);
-    const parsed = PurgeDeletedProjectsRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      return invalidInput(c);
-    }
-    return c.json(await getPersistence().purgeDeletedProjects(principal.externalSubjectId, parsed.data));
-  });
-
   app.post("/v1/account:delete-data", async (c) => {
     const principal = await authResolver(c);
     if (!principal) {
@@ -254,9 +229,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
       return unauthorized(c);
     }
     const projectId = c.req.query("project_id")?.trim();
-    const deleted = c.req.query("deleted")?.trim();
-    const scope = deleted === "only" ? "deleted" : deleted === "all" ? "all" : "active";
-    return c.json({ maps: await getPersistence().listMaps(principal.externalSubjectId, projectId || undefined, scope) });
+    return c.json({ maps: await getPersistence().listMaps(principal.externalSubjectId, projectId || undefined) });
   });
 
   app.post("/v1/maps", async (c) => {
@@ -397,35 +370,6 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
       return notFound(c);
     }
     return c.body(null, 204);
-  });
-
-  app.post("/v1/maps/:mapId/restore", async (c) => {
-    const principal = await authResolver(c);
-    if (!principal) {
-      return unauthorized(c);
-    }
-    const parsedMapId = PersistedMapIdSchema.safeParse(c.req.param("mapId"));
-    if (!parsedMapId.success) {
-      return invalidInput(c);
-    }
-    const restored = await getPersistence().restoreMap(principal.externalSubjectId, parsedMapId.data);
-    if (!restored) {
-      return notFound(c);
-    }
-    return c.body(null, 204);
-  });
-
-  app.post("/v1/maps:purge-deleted", async (c) => {
-    const principal = await authResolver(c);
-    if (!principal) {
-      return unauthorized(c);
-    }
-    const body = await readJson(c);
-    const parsed = PurgeDeletedMapsRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      return invalidInput(c);
-    }
-    return c.json(await getPersistence().purgeDeletedMaps(principal.externalSubjectId, parsed.data));
   });
 
   app.post("/v1/maps/:mapId/hypothesis-snapshots", async (c) => {

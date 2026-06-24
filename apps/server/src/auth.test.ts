@@ -15,6 +15,16 @@ function authContext(token: string): Context {
   } as unknown as Context;
 }
 
+function headerAuthContext(headers: Record<string, string>): Context {
+  return {
+    req: {
+      header(name: string) {
+        return headers[name.toLowerCase()];
+      }
+    }
+  } as unknown as Context;
+}
+
 function encodedJson(value: unknown): string {
   return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
 }
@@ -46,6 +56,23 @@ function rsaJwk(kid = "test-key-1") {
 }
 
 describe("auth resolver", () => {
+  it("uses the local personal subject when personal mode is enabled without external auth", async () => {
+    const resolver = createAuthResolver({ IDEAMAP_AUTH_PERSONAL_MODE: "true" });
+
+    await expect(resolver(headerAuthContext({}))).resolves.toEqual({ externalSubjectId: "local|default" });
+  });
+
+  it("lets an allowed trusted header override personal mode", async () => {
+    const resolver = createAuthResolver({
+      IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER: "true",
+      IDEAMAP_AUTH_PERSONAL_MODE: "true"
+    });
+
+    await expect(resolver(headerAuthContext({ "x-ideamap-subject": "local|header-user" }))).resolves.toEqual({
+      externalSubjectId: "local|header-user"
+    });
+  });
+
   it("authenticates provider JWTs through OIDC JWKS and caches keys", async () => {
     const { privateKey, publicJwk } = rsaJwk();
     const fetchMock = vi.fn().mockResolvedValue(

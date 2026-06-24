@@ -5,11 +5,14 @@ PYTHON := python3
 WEB_URL := http://localhost:5173/
 API_HEALTH_URL := http://localhost:8787/v1/healthz
 STATIC_URL := http://localhost:8000/prototype/static_mockup.html
-DATABASE_URL ?= postgresql://ideamap:ideamap@localhost:55432/ideamap?schema=public
+DATABASE_URL ?= file:./.data/ideamap.dev.db
+SQLITE_DB_FILE ?= apps/server/.data/ideamap.dev.db
+IDEAMAP_AUTH_PERSONAL_MODE ?= true
+VITE_API_BASE_URL ?= http://localhost:8787
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev dev-web dev-server dev-all preview build build-web build-server test test-web test-server typecheck db-up db-down db-validate db-generate db-migrate db-deploy validate-json verify loop-verify loop-status static doctor
+.PHONY: help install dev dev-web dev-server dev-all preview build build-web build-server test test-web test-server typecheck db-up db-down db-ensure db-validate db-generate db-migrate db-deploy validate-json verify loop-verify loop-status static doctor
 
 help: ## Show available commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "MyBrain commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -22,13 +25,13 @@ dev: dev-web ## Start the web app at http://localhost:5173/.
 dev-web: ## Start the Vite web dev server.
 	$(NPM) run dev
 
-dev-server: ## Start the API dev server; health: http://localhost:8787/v1/healthz.
-	$(NPM) --workspace apps/server run dev
+dev-server: db-ensure ## Start the API dev server; health: http://localhost:8787/v1/healthz.
+	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' $(NPM) --workspace apps/server run dev
 
-dev-all: ## Start web and API dev servers together.
+dev-all: db-ensure ## Start web and API dev servers together.
 	@set -e; \
-	$(NPM) --workspace apps/server run dev & server_pid=$$!; \
-	$(NPM) --workspace apps/web run dev & web_pid=$$!; \
+	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' $(NPM) --workspace apps/server run dev & server_pid=$$!; \
+	VITE_API_BASE_URL='$(VITE_API_BASE_URL)' $(NPM) --workspace apps/web run dev & web_pid=$$!; \
 	trap 'kill $$server_pid $$web_pid 2>/dev/null || true' INT TERM EXIT; \
 	wait $$server_pid $$web_pid
 
@@ -56,11 +59,18 @@ test-server: ## Run server tests.
 typecheck: ## Run server typecheck.
 	$(NPM) run typecheck
 
-db-up: ## Start local PostgreSQL for persistence development.
-	docker compose up -d postgres
+db-up: ## SQLite persistence uses a local file; no database service is required.
+	@echo "SQLite persistence uses $(DATABASE_URL); no database service to start."
 
-db-down: ## Stop local PostgreSQL without deleting the named volume.
-	docker compose down
+db-down: ## SQLite persistence uses a local file; no database service is required.
+	@echo "SQLite persistence uses $(DATABASE_URL); no database service to stop."
+
+db-ensure: ## Create the default SQLite database when it does not exist.
+	@if [ -f '$(SQLITE_DB_FILE)' ]; then \
+		echo "SQLite database exists at $(SQLITE_DB_FILE); skipping migration deploy."; \
+	else \
+		$(MAKE) db-deploy; \
+	fi
 
 db-validate: ## Validate the Prisma schema.
 	$(NPM) --workspace apps/server run db:validate

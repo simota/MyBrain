@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   loadCanvasIndex,
   makeCanvasId,
@@ -7,12 +7,11 @@ import {
   renameCanvasDoc,
   saveCanvasIndex,
   UNTITLED_CANVAS_TITLE,
-  writeCanvasDoc,
   type CanvasIndex,
   type CanvasIndexEntry,
 } from '../data/canvasStore';
 import { createPersistenceClient } from '../lib/persistence';
-import type { DeletedRemoteMap, RemoteMapRef } from '../lib/persistence';
+import type { RemoteMapRef } from '../lib/persistence';
 
 // Metadata reported by the active canvas's document whenever it autosaves, so the index stays in
 // sync without the home screen ever loading a full document.
@@ -35,8 +34,7 @@ export function useCanvasLibrary() {
     return loaded.activeId === null ? loaded : { ...loaded, activeId: null };
   });
   const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
-  const [restoreStatus, setRestoreStatus] = useState<CanvasSyncStatus>('idle');
-  const [deletedRemoteMaps, setDeletedRemoteMaps] = useState<DeletedRemoteMap[]>([]);
+  const autoSyncInFlight = useRef<Set<string>>(new Set());
 
   // Newest-first so the home screen leads with the most recently touched canvas.
   const canvases = useMemo(
@@ -114,163 +112,99 @@ export function useCanvasLibrary() {
     }
   }
 
-  async function syncCanvas(id: string) {
-    const entry = index.canvases.find((item) => item.id === id);
-    if (!entry) return false;
-
+  async function syncCanvasEntry(entry: CanvasIndexEntry) {
+    if (autoSyncInFlight.current.has(entry.id)) return false;
+    autoSyncInFlight.current.add(entry.id);
     const client = createPersistenceClient();
     if (!client) {
-      setSyncStatusById((current) => ({ ...current, [id]: 'unconfigured' }));
+      setSyncStatusById((current) => ({ ...current, [entry.id]: 'unconfigured' }));
+      autoSyncInFlight.current.delete(entry.id);
       return false;
     }
 
-    const draft = readCanvasDoc(id);
+    const draft = readCanvasDoc(entry.id);
     if (!draft) {
-      setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
+      setSyncStatusById((current) => ({ ...current, [entry.id]: 'failed' }));
+      autoSyncInFlight.current.delete(entry.id);
       return false;
     }
 
-    setSyncStatusById((current) => ({ ...current, [id]: 'syncing' }));
-    const result = entry.remoteMapId
-      ? await client.saveMap({ mapId: entry.remoteMapId, projectId: entry.remoteProjectId, expectedRevision: entry.remoteRevision, draft })
-      : await client.importLocalDraft({ draft, projectTitle: entry.title, importId: id });
+    try {
+      setSyncStatusById((current) => ({ ...current, [entry.id]: 'syncing' }));
+      const result = entry.remoteMapId
+        ? await client.saveMap({ mapId: entry.remoteMapId, projectId: entry.remoteProjectId, expectedRevision: entry.remoteRevision, draft })
+        : await client.importLocalDraft({ draft, projectTitle: entry.title, importId: entry.id });
 
-    if (result.status === 'conflict') {
-      setSyncStatusById((current) => ({ ...current, [id]: 'conflict' }));
-      return false;
-    }
-    if (result.status !== 'ok') {
-      setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
-      return false;
-    }
-
-    const syncedAt = Date.now();
-    commitFromCurrent((current) => ({
-      ...current,
-      canvases: current.canvases.map((item) =>
-        item.id === id
-          ? { ...item, remoteProjectId: result.remote.projectId, remoteMapId: result.remote.mapId, remoteRevision: result.remote.revision, syncedAt }
-          : item,
-      ),
-    }));
-    setSyncStatusById((current) => ({ ...current, [id]: 'synced' }));
-    return true;
-  }
-
-  async function restoreRemoteCanvases() {
-    const client = createPersistenceClient();
-    if (!client) {
-      setRestoreStatus('unconfigured');
-      return false;
-    }
-
-    setRestoreStatus('syncing');
-    const result = await client.restoreRemoteMaps();
-    if (result.status !== 'ok') {
-      setRestoreStatus('failed');
-      return false;
-    }
-
-    commitFromCurrent((current) => {
-      const nextById = new Map(current.canvases.map((entry) => [entry.id, entry]));
-      for (const remoteMap of result.maps) {
-        const existing = current.canvases.find((entry) => entry.remoteMapId === remoteMap.remote.mapId);
-        const id = existing?.id ?? `canvas-db-${remoteMap.remote.mapId}`;
-        if (!writeCanvasDoc(id, remoteMap.draft)) continue;
-
-        nextById.set(id, {
-          id,
-          title: remoteMap.title,
-          nodeCount: remoteMap.nodeCount,
-          createdAt: existing?.createdAt ?? remoteMap.updatedAt,
-          updatedAt: remoteMap.updatedAt,
-          remoteProjectId: remoteMap.remote.projectId,
-          remoteMapId: remoteMap.remote.mapId,
-          remoteRevision: remoteMap.remote.revision,
-          syncedAt: Date.now(),
-        });
+      if (result.status === 'conflict') {
+        setSyncStatusById((current) => ({ ...current, [entry.id]: 'conflict' }));
+        return false;
+      }
+      if (result.status !== 'ok') {
+        setSyncStatusById((current) => ({ ...current, [entry.id]: 'failed' }));
+        return false;
       }
 
-      return { ...current, canvases: Array.from(nextById.values()) };
-    });
-    setRestoreStatus('synced');
-    return true;
+      const syncedAt = Date.now();
+      commitFromCurrent((current) => ({
+        ...current,
+        canvases: current.canvases.map((item) =>
+          item.id === entry.id
+            ? { ...item, remoteProjectId: result.remote.projectId, remoteMapId: result.remote.mapId, remoteRevision: result.remote.revision, syncedAt }
+            : item,
+        ),
+      }));
+      setSyncStatusById((current) => ({ ...current, [entry.id]: 'synced' }));
+      return true;
+    } catch (_error: unknown) {
+      setSyncStatusById((current) => ({ ...current, [entry.id]: 'failed' }));
+      return false;
+    } finally {
+      autoSyncInFlight.current.delete(entry.id);
+    }
   }
 
-  async function loadDeletedRemoteMaps() {
-    const client = createPersistenceClient();
-    if (!client) {
-      setRestoreStatus('unconfigured');
-      return false;
-    }
-    setRestoreStatus('syncing');
-    const result = await client.listDeletedMaps();
-    if (result.status !== 'ok') {
-      setRestoreStatus('failed');
-      return false;
-    }
-    setDeletedRemoteMaps(result.maps);
-    setRestoreStatus('synced');
-    return true;
-  }
+  useEffect(() => {
+    for (const entry of canvases) {
+      const status = syncStatusById[entry.id];
+      if (
+        entry.remoteMapId ||
+        status === 'syncing' ||
+        status === 'synced' ||
+        status === 'failed' ||
+        status === 'conflict' ||
+        status === 'unconfigured'
+      ) continue;
+      if (autoSyncInFlight.current.has(entry.id)) continue;
+      if (!readCanvasDoc(entry.id)) continue;
 
-  async function restoreDeletedRemoteMap(mapId: string) {
-    const client = createPersistenceClient();
-    if (!client) {
-      setRestoreStatus('unconfigured');
-      return false;
+      void syncCanvasEntry(entry);
     }
-    setRestoreStatus('syncing');
-    const result = await client.restoreMap({ mapId });
-    if (result.status !== 'ok') {
-      setRestoreStatus('failed');
-      return false;
-    }
-    setDeletedRemoteMaps((current) => current.filter((item) => item.remote.mapId !== mapId));
-    const restored = await restoreRemoteCanvases();
-    setRestoreStatus(restored ? 'synced' : 'failed');
-    return restored;
-  }
-
-  async function purgeDeletedRemoteMaps() {
-    const client = createPersistenceClient();
-    if (!client) {
-      setRestoreStatus('unconfigured');
-      return false;
-    }
-    setRestoreStatus('syncing');
-    const result = await client.purgeDeletedMaps({});
-    if (result.status !== 'ok') {
-      setRestoreStatus('failed');
-      return false;
-    }
-    setDeletedRemoteMaps([]);
-    setRestoreStatus('synced');
-    return true;
-  }
+  }, [canvases, syncStatusById]);
 
   // Called by the active canvas's document on every autosave (see useIdeaMap onPersist).
   function recordActiveMeta(meta: ActiveCanvasMeta) {
-    const id = index.activeId;
-    if (!id) return;
+    commitFromCurrent((current) => {
+      const id = current.activeId;
+      if (!id) return current;
 
-    const current = index.canvases.find((entry) => entry.id === id);
-    if (
-      current &&
-      current.title === meta.title &&
-      current.nodeCount === meta.nodeCount
-    ) {
-      // Title and structure unchanged — skip the write to avoid an autosave feedback loop.
-      return;
-    }
+      const activeEntry = current.canvases.find((entry) => entry.id === id);
+      if (
+        activeEntry &&
+        activeEntry.title === meta.title &&
+        activeEntry.nodeCount === meta.nodeCount
+      ) {
+        // Title and structure unchanged — skip the write to avoid an autosave feedback loop.
+        return current;
+      }
 
-    commit({
-      ...index,
-      canvases: index.canvases.map((entry) =>
-        entry.id === id
-          ? { ...entry, title: meta.title, nodeCount: meta.nodeCount, updatedAt: meta.updatedAt }
-          : entry,
-      ),
+      return {
+        ...current,
+        canvases: current.canvases.map((entry) =>
+          entry.id === id
+            ? { ...entry, title: meta.title, nodeCount: meta.nodeCount, updatedAt: meta.updatedAt }
+            : entry,
+        ),
+      };
     });
   }
 
@@ -303,14 +237,7 @@ export function useCanvasLibrary() {
     goHome,
     renameCanvas,
     deleteCanvas,
-    syncCanvas,
-    restoreRemoteCanvases,
-    loadDeletedRemoteMaps,
-    restoreDeletedRemoteMap,
-    purgeDeletedRemoteMaps,
     syncStatusById,
-    restoreStatus,
-    deletedRemoteMaps,
     recordActiveMeta,
     recordActiveRemote,
   };
