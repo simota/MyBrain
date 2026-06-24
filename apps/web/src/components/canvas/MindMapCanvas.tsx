@@ -654,7 +654,7 @@ export function MindMapCanvas({
   return (
     <section
       className="canvas"
-      aria-label="Mind-map Canvas"
+      aria-label="AI思考キャンバス領域"
       data-connecting={connectionSourceId ? 'true' : undefined}
       data-dragging={dragState ? 'true' : undefined}
       data-laying-out={isLayingOut ? 'true' : undefined}
@@ -734,8 +734,8 @@ export function MindMapCanvas({
             }}
             // Accessible name is kept label-free on purpose: the handle is visually anchored to the
             // selected node, and embedding the node's label would collide with label-based queries.
-            aria-label="子ノードを追加"
-            title="子ノードを追加（Enter）"
+            aria-label="仮説枝を追加"
+            title="仮説枝を追加（Enter）"
             onClick={() => onAddChildNode(selectedNode.id, '新しい枝')}
             onPointerDown={(event) => event.stopPropagation()}
           >
@@ -764,7 +764,7 @@ export function MindMapCanvas({
           onClick={() => setGhostsExpanded((current) => !current)}
         >
           <span className="node-icon">✦</span>
-          候補 {visibleGhostsForCanvas.length}件{ghostsExpanded ? 'を最小化' : 'を表示'}
+          ゴースト候補 {visibleGhostsForCanvas.length}件{ghostsExpanded ? 'を最小化' : 'を表示'}
         </button>
       ) : null}
       <div className="canvas-zoom-controls" role="group" aria-label="表示倍率">
@@ -843,7 +843,7 @@ export function MindMapCanvas({
             このノードへ接続
           </button>
           <button type="button" role="menuitem" onClick={() => addBranch(contextNode.id)}>
-            子ノードを追加
+            仮説枝を追加
           </button>
           {connectedToContextNode.map((connection) => (
             <button

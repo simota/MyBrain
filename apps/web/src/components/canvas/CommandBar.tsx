@@ -13,11 +13,11 @@ interface CommandBarProps {
 }
 
 const statusText: Record<AiRequestStatus, string> = {
-  idle: '送信すると採用前の候補だけを更新します。',
-  loading: '候補を作成中です。',
-  ready: '候補を更新しました。採用するまで正式ノードではありません。',
-  empty: '候補を取得できませんでした。確認済みノードは変更していません。',
-  unavailable: '候補生成を完了できませんでした。確認済みノードは変更していません。',
+  idle: '生成するとゴースト候補だけを更新します。',
+  loading: 'ゴースト候補を作成中です。',
+  ready: 'ゴースト候補を更新しました。正式化するまで正式ノードではありません。',
+  empty: 'ゴースト候補を取得できませんでした。正式ノードは変更していません。',
+  unavailable: 'ゴースト候補の生成を完了できませんでした。正式ノードは変更していません。',
 };
 
 export function CommandBar({
@@ -44,7 +44,7 @@ export function CommandBar({
           onClick={() => setIsExpanded(true)}
         >
           <span className="node-icon" aria-hidden="true">✦</span>
-          候補を作成
+          ゴースト候補を作成
           <span className="command-launcher-perspective">観点：{selectedPromptAction.label}</span>
         </button>
       </div>
@@ -55,7 +55,7 @@ export function CommandBar({
     <div className="command-bar" aria-label="Command Bar">
       <div className="command-bar-head">
         <span className="chips-label" id="chips-label">
-          どの観点で候補を作りますか
+          発散・深掘り・評価・検証のどの観点で考えますか
         </span>
         <button
           type="button"
@@ -83,7 +83,7 @@ export function CommandBar({
         <span>
           <strong className="command-perspective">観点：{selectedPromptAction.label}</strong>
           {selectedNode.label}で{selectedPromptAction.command}
-          {acceptedCount > 0 ? `（採用済み ${acceptedCount} 件）` : ''}
+          {acceptedCount > 0 ? `（正式化 ${acceptedCount} 件）` : ''}
         </span>
         <button
           type="button"
@@ -92,7 +92,7 @@ export function CommandBar({
           aria-describedby="command-status"
           data-command-trigger="true"
         >
-          {isLoading ? '作成中' : '送信'}
+          {isLoading ? '作成中' : '候補を生成'}
         </button>
       </div>
       <p id="command-status" className="command-status" aria-live="polite" aria-atomic="true">
@@ -100,17 +100,17 @@ export function CommandBar({
       </p>
       {aiRequestStatus === 'idle' ? (
         <p className="command-hint">
-          <kbd>送信</kbd> ボタン、または <kbd>Space</kbd> キーで採用前の候補が表示されます。
+          <kbd>候補を生成</kbd> ボタン、または <kbd>Space</kbd> キーでゴースト候補が表示されます。
         </p>
       ) : null}
       <details className="shortcut-legend">
         <summary>⌨ キーボード操作</summary>
         <ul>
-          <li><kbd>⌘/Ctrl</kbd>+<kbd>K</kbd> 送信ボタンへ移動</li>
+          <li><kbd>⌘/Ctrl</kbd>+<kbd>K</kbd> 候補生成へ移動</li>
           <li><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> 次／前のノードを選択</li>
-          <li><kbd>Enter</kbd> 子ノードを追加（そのまま入力）</li>
+          <li><kbd>Enter</kbd> 仮説枝を追加（そのまま入力）</li>
           <li><kbd>Delete</kbd> 選択ノードを削除</li>
-          <li><kbd>Space</kbd> 採用前の候補を作成</li>
+          <li><kbd>Space</kbd> ゴースト候補を作成</li>
           <li><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> 選択を移動（↑親／↓子／←→兄弟）</li>
           <li><kbd>Alt</kbd>+矢印 選択ノードを微移動</li>
         </ul>

@@ -20,15 +20,15 @@ describe('TopBar display filters', () => {
   test('marks the active filter from the current displayFilter prop', () => {
     renderTopBar('all');
 
-    expect(screen.getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '詳細まで' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '正式ノードすべて' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '仮説詳細まで' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('calls onSelectDisplayFilter when a filter is clicked', async () => {
     const user = userEvent.setup();
     const onSelectDisplayFilter = renderTopBar('details');
 
-    await user.click(screen.getByRole('button', { name: '親ノードのみ' }));
+    await user.click(screen.getByRole('button', { name: '主要仮説のみ' }));
 
     expect(onSelectDisplayFilter).toHaveBeenCalledWith('parents');
   });

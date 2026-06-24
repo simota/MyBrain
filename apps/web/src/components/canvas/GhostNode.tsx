@@ -27,7 +27,7 @@ export function GhostNode({ ghost, onAccept, onDismiss, onAlternative }: GhostNo
       className={['map-node', 'ghost', ghost.tone ?? 'blue'].join(' ')}
       style={ghost.position}
       data-ghost-id={ghost.id}
-      aria-label={`${ghost.label} 採用前候補`}
+      aria-label={`${ghost.label} ゴースト候補`}
     >
       <span className="node-title">
         <span className="node-icon">✦</span>
@@ -36,7 +36,7 @@ export function GhostNode({ ghost, onAccept, onDismiss, onAlternative }: GhostNo
       <small>{ghost.reason}</small>
       {isEditing ? (
         <div className="ghost-edit">
-          <label htmlFor={`ghost-edit-${ghost.id}`}>採用する表示名</label>
+          <label htmlFor={`ghost-edit-${ghost.id}`}>正式ノード名</label>
           <input
             id={`ghost-edit-${ghost.id}`}
             value={draft}
@@ -52,7 +52,7 @@ export function GhostNode({ ghost, onAccept, onDismiss, onAlternative }: GhostNo
           />
           <div className="ghost-edit-actions">
             <button type="button" onClick={confirmEdit} disabled={draft.trim().length === 0}>
-              この内容で採用
+              この内容で正式化
             </button>
             <button type="button" onClick={() => setIsEditing(false)}>
               キャンセル
@@ -62,16 +62,16 @@ export function GhostNode({ ghost, onAccept, onDismiss, onAlternative }: GhostNo
       ) : (
         <div className="ghost-actions">
           <button type="button" onClick={() => onAccept(ghost)}>
-            採用
+            正式ノードにする
           </button>
           <button type="button" onClick={startEditing}>
-            編集して採用
+            編集して正式化
           </button>
           <button type="button" onClick={() => onAlternative(ghost)}>
             別案
           </button>
           <button type="button" onClick={() => onDismiss(ghost.id)}>
-            消す
+            候補から外す
           </button>
         </div>
       )}

@@ -35,7 +35,7 @@ function ValidationLogSection({
   return (
     <>
       <form className="node-op-form" onSubmit={onLogSubmit}>
-        <label htmlFor={inputId}>学びメモ</label>
+        <label htmlFor={inputId}>検証学習メモ</label>
         <input
           id={inputId}
           value={validationLogText}
@@ -137,7 +137,7 @@ function RichNodeEditor({
 
   return (
     <section className="panel-section rich-editor" aria-label="リッチノードエディター">
-      <h2>ノード本文</h2>
+      <h2>事業仮説の本文</h2>
       <form className="rich-block-add" onSubmit={handleAddBlock}>
         <label htmlFor="rich-block-type">ブロック</label>
         <select id="rich-block-type" value={blockType} onChange={(event) => setBlockType(event.target.value as AddableRichBlockType)}>
@@ -170,7 +170,7 @@ function RichNodeEditor({
       </div>
 
       {richContent.blocks.length === 0 ? (
-        <p className="panel-note">本文ブロックはまだありません。仮説、根拠、検証アクションや自由メモを追加できます。</p>
+        <p className="panel-note">本文ブロックはまだありません。事業仮説、根拠、検証アクションや自由メモを追加できます。</p>
       ) : (
         <div className="rich-block-list">
           {richContent.blocks.map((block) => (
@@ -370,7 +370,7 @@ export function ThinkingPanel({
   const nextThinkingItems = [
     ...hypothesis.openQuestions.slice(0, 3),
     ...childNodes.slice(0, 3).map((node) => `${node.label}を深掘り`),
-    ...visibleGhosts.slice(0, 2).map((ghost) => `${ghost.label}を採用判断`),
+    ...visibleGhosts.slice(0, 2).map((ghost) => `${ghost.label}を正式化するか判断`),
   ].slice(0, 6);
   const organizingSuggestions = [
     `統合候補: ${childNodes[0]?.label ?? selectedNode.label} と ${visibleGhosts[0]?.label ?? '近い候補'} の重複を確認する。`,
@@ -455,11 +455,11 @@ export function ThinkingPanel({
             ) : null}
           </div>
         </div>
-        <span className="status-pill">{selectedNode.state === 'confirmed' ? '採用済み・仮説' : '仮説・未検証'}</span>
+        <span className="status-pill">{selectedNode.state === 'confirmed' ? '正式ノード・仮説' : '仮説・未検証'}</span>
         <section className="panel-section">
-          <h2>次の一手</h2>
+          <h2>検証アクション</h2>
           <button className="next-action" type="button" aria-controls={validationPlanId} aria-expanded={false} onClick={() => onTogglePanelState?.()}>
-            <strong>5社ヒアリング案を作る</strong>
+            <strong>検証アクションを作る</strong>
             <span>{hypothesis.validation}</span>
           </button>
         </section>
@@ -491,7 +491,7 @@ export function ThinkingPanel({
           ) : null}
         </div>
       </div>
-      <span className="status-pill">{selectedNode.state === 'confirmed' ? '採用済み・仮説' : '仮説・未検証'}</span>
+      <span className="status-pill">{selectedNode.state === 'confirmed' ? '正式ノード・仮説' : '仮説・未検証'}</span>
 
       <section className="panel-section node-detail" aria-label="選択ノードの詳細">
         <h2>詳細</h2>
@@ -517,10 +517,10 @@ export function ThinkingPanel({
           </div>
           <div>
             <dt>作成</dt>
-            <dd>{selectedNode.createdBy === 'ai' ? '候補から採用' : 'ユーザー作成'}</dd>
+            <dd>{selectedNode.createdBy === 'ai' ? 'ゴースト候補から正式化' : 'ユーザー作成'}</dd>
           </div>
           <div>
-            <dt>子ノード</dt>
+            <dt>仮説枝</dt>
             <dd>{childNodes.length}件</dd>
           </div>
         </dl>
@@ -532,7 +532,7 @@ export function ThinkingPanel({
           </ul>
         ) : null}
         {childNodes.length > 0 ? (
-          <ul className="node-detail-list" aria-label="子ノード">
+          <ul className="node-detail-list" aria-label="仮説枝">
             {childNodes.map((node) => (
               <li key={node.id}>
                 <strong>{node.label}</strong>
@@ -544,7 +544,7 @@ export function ThinkingPanel({
       </section>
 
       <section className="panel-section">
-        <h2>仮説</h2>
+        <h2>事業仮説</h2>
         <p>
           {hypothesis.who}では、{hypothesis.problem}。{hypothesis.solution}ことで、
           質問対応工数と新人教育コストを削減できるのではないか。最初の検証として、{hypothesis.validation}。
@@ -553,7 +553,7 @@ export function ThinkingPanel({
           仮説を保存
         </button>
         {hypothesisSaveStatus !== 'idle' ? (
-          <p className="panel-note">{hypothesisSaveStatus === 'saved' ? '仮説snapshotをDBに保存しました。' : 'DB未接続または保存に失敗しました。'}</p>
+          <p className="panel-note">{hypothesisSaveStatus === 'saved' ? '仮説スナップショットをDBに保存しました。' : 'DB未接続または保存に失敗しました。'}</p>
         ) : null}
       </section>
 
@@ -576,15 +576,15 @@ export function ThinkingPanel({
       </section>
 
       <section className="panel-section">
-        <h2>次の一手</h2>
+        <h2>検証アクション</h2>
         <button
           className="next-action"
           aria-controls={validationPlanId}
           aria-expanded={isValidationPlanOpen}
           onClick={() => setIsValidationPlanOpen((current) => !current)}
         >
-          <strong>5社ヒアリング案を作る</strong>
-          <span>対象、30分質問、成功条件を整理します。候補ノードは採用後にこの仮説へ反映されます。</span>
+          <strong>検証アクションを作る</strong>
+          <span>対象、30分質問、成功条件を整理します。ゴースト候補は正式化後に正式ノードとしてこの仮説へ反映されます。</span>
         </button>
         {isValidationPlanOpen ? (
           <div className="validation-plan" id={validationPlanId}>
@@ -592,7 +592,7 @@ export function ThinkingPanel({
             <p>
               対象: {hypothesis.who}。最初の検証: {hypothesis.validation}。
             </p>
-            <h3>検証アクション</h3>
+            <h3>検証アクション候補</h3>
             <ul>
               {validationActions.map((action) => (
                 <li key={action}>{action}</li>
@@ -612,7 +612,7 @@ export function ThinkingPanel({
       </section>
 
       <section className="panel-section node-ops" aria-label="ノード操作">
-        <h2>ノード操作</h2>
+        <h2>正式ノード操作</h2>
         <form className="node-op-form" onSubmit={handleEditNode}>
           <label htmlFor="edit-node-label">表示名</label>
           <input id="edit-node-label" value={editNodeLabel} onChange={(event) => setEditNodeLabel(event.target.value)} />
@@ -633,7 +633,7 @@ export function ThinkingPanel({
           </button>
         </form>
         <form className="node-op-form" onSubmit={handleAddNode}>
-          <label htmlFor="new-node-label">新しい子ノード</label>
+          <label htmlFor="new-node-label">新しい仮説枝</label>
           <input id="new-node-label" value={newNodeLabel} onChange={(event) => setNewNodeLabel(event.target.value)} />
           <button type="submit" disabled={newNodeLabel.trim().length === 0}>
             追加
@@ -747,7 +747,7 @@ export function ThinkingPanel({
             <span>DB: {remoteSaveStatusLabel(remoteSaveStatus)}</span>
           </div>
           {remoteSaveStatus === 'conflict' ? (
-            <p className="panel-note">DB保存が競合しました。キャンバス一覧でDB再同期するか、DBから復元して最新版を確認してください。</p>
+            <p className="panel-note">DB保存が競合しました。AI思考キャンバス一覧でDB再同期するか、DBから復元して最新版を確認してください。</p>
           ) : (
             <p className="panel-note">ローカル保存は常に維持されます。DB連携済みの場合のみサーバーにも同期します。</p>
           )}
@@ -819,8 +819,8 @@ export function ThinkingPanel({
         </section>
 
         <section className="panel-section">
-          <h2>表示中の採用前候補</h2>
-          <p className="panel-note">{visibleGhosts.length}件。採用するまで正式ノードには入りません。</p>
+          <h2>表示中のゴースト候補</h2>
+          <p className="panel-note">{visibleGhosts.length}件。正式化するまで正式ノードには入りません。</p>
         </section>
       </details>
     </aside>
@@ -872,7 +872,7 @@ function nodeTypeLabel(type: IdeaNode['type']) {
 function nodeStateLabel(state: IdeaNode['state']) {
   switch (state) {
     case 'confirmed':
-      return '採用済み';
+      return '正式ノード';
     case 'edited':
       return '編集済み';
     case 'hypothesis':

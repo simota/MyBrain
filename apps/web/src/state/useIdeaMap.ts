@@ -274,7 +274,7 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
     ...confirmedNodes.map((node) => `- ${node.label} (${node.type})${node.description ? `: ${node.description}` : ''}`),
     '',
     `## 選択中の枝: ${input.selectedNode.label}`,
-    ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- 子ノードはまだありません。']),
+    ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- 仮説枝はまだありません。']),
     ...(selectedRichMarkdown ? ['', '## 選択ノード本文', selectedRichMarkdown] : []),
     '',
     '## 未検証の問い',

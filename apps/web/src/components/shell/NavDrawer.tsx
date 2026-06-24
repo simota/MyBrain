@@ -23,8 +23,8 @@ interface NavDrawerProps {
 }
 
 const DRAWER_TITLES: Record<DrawerKind, string> = {
-  search: 'ノードを検索',
-  memo: 'メモ',
+  search: '事業仮説を検索',
+  memo: '選択仮説メモ',
   settings: '設定',
 };
 
@@ -99,14 +99,14 @@ function SearchDrawer({
       <input
         type="search"
         className="nav-drawer-search"
-        aria-label="ノード検索キーワード"
-        placeholder="ノード名で検索"
+        aria-label="事業仮説検索キーワード"
+        placeholder="仮説名で検索"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         autoFocus
       />
       {results.length === 0 ? (
-        <p className="nav-drawer-empty">一致するノードがありません。</p>
+        <p className="nav-drawer-empty">一致する事業仮説がありません。</p>
       ) : (
         <ul className="nav-drawer-results" aria-label="検索結果">
           {results.map((node) => (
@@ -148,7 +148,7 @@ function MemoDrawer({
 
   return (
     <div className="nav-drawer-body">
-      <p className="nav-drawer-context">対象ノード: {selectedNodeLabel}</p>
+      <p className="nav-drawer-context">対象仮説: {selectedNodeLabel}</p>
       <form className="nav-drawer-memo-form" onSubmit={handleSubmit}>
         <label htmlFor="nav-drawer-memo-input">メモを追加</label>
         <textarea
@@ -162,7 +162,7 @@ function MemoDrawer({
         </button>
       </form>
       {selectedNodeComments.length === 0 ? (
-        <p className="nav-drawer-empty">このノードのメモはまだありません。</p>
+        <p className="nav-drawer-empty">この仮説のメモはまだありません。</p>
       ) : (
         <ul className="nav-drawer-memo-list" aria-label="メモ一覧">
           {selectedNodeComments.map((comment) => (
@@ -209,7 +209,7 @@ function SettingsDrawer({
       </section>
 
       <section className="settings-section" aria-labelledby="settings-display-title">
-        <h3 id="settings-display-title">キャンバス表示</h3>
+        <h3 id="settings-display-title">AI思考キャンバス表示</h3>
         <div className="settings-button-grid" role="group" aria-label="設定 表示フィルター">
           {displayFilters.map((item) => (
             <button

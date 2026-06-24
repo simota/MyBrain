@@ -402,9 +402,9 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               ))}
             </div>
             <button type="submit" disabled={themeInput.trim().length === 0}>
-              初期マップへ進む
+              事業仮説を育てる
             </button>
-            <p className="theme-note">入力テーマを中心ノードに反映し、ローカルの初期マップへ進みます。</p>
+            <p className="theme-note">入力テーマを中心に、AI思考キャンバスで最初の事業仮説を育てます。</p>
           </form>
         </main>
       )}

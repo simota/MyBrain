@@ -13,10 +13,10 @@ export interface DisplayFilter {
 }
 
 export const displayFilters: DisplayFilter[] = [
-  { id: 'parents', label: '親ノードのみ', description: '中心テーマと親ノードだけを表示' },
-  { id: 'children', label: '子ノードまで', description: '親ノードと直下の子ノードまで表示' },
-  { id: 'all', label: 'すべて', description: '全ノードをラベル中心で表示' },
-  { id: 'details', label: '詳細まで', description: '全ノードと詳細情報を表示' },
+  { id: 'parents', label: '主要仮説のみ', description: '中心テーマと主要な仮説ノードだけを表示' },
+  { id: 'children', label: '検証枝まで', description: '主要仮説と直下の検証枝まで表示' },
+  { id: 'all', label: '正式ノードすべて', description: '正式ノードをラベル中心で表示' },
+  { id: 'details', label: '仮説詳細まで', description: '正式ノードと仮説の詳細情報を表示' },
 ];
 
 // Left rail items. `id` is a stable key for wiring/active state; `label` is the visible glyph/text.
@@ -31,11 +31,11 @@ export interface NavItem {
 }
 
 export const navItems: NavItem[] = [
-  { id: 'add', label: '＋', hint: '新規ノードを追加' },
-  { id: 'map', label: 'マップ', hint: 'キャンバス表示' },
-  { id: 'idea', label: 'アイデア', hint: '次のアイデアへ移動' },
-  { id: 'memo', label: 'メモ', hint: '選択ノードのメモ' },
-  { id: 'search', label: '検索', hint: 'ノードを検索' },
+  { id: 'add', label: '＋', hint: '正式ノードを追加' },
+  { id: 'map', label: 'キャンバス', hint: 'AI思考キャンバス' },
+  { id: 'idea', label: '次へ', hint: '次の事業仮説へ移動' },
+  { id: 'memo', label: 'メモ', hint: '選択仮説のメモ' },
+  { id: 'search', label: '検索', hint: '事業仮説を検索' },
 ];
 
 export type PromptActionId =

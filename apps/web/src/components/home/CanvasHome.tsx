@@ -52,7 +52,7 @@ export function CanvasHome({
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
       <header className="top-bar">
         <div className="brand">IdeaMap Studio</div>
-        <div className="project-title">キャンバス一覧</div>
+        <div className="project-title">AI思考キャンバス一覧</div>
         <label className="theme-select" style={{ marginLeft: 'auto' }}>
           <span className="theme-select-label">テーマ</span>
           <select aria-label="カラーテーマ" value={theme} onChange={(event) => onChangeTheme(event.target.value as ThemeId)}>
@@ -65,9 +65,9 @@ export function CanvasHome({
         </label>
       </header>
 
-      <main className="canvas-home" aria-label="キャンバス一覧">
+      <main className="canvas-home" aria-label="AI思考キャンバス一覧">
         <div className="canvas-home-head">
-          <h1 className="canvas-home-title">キャンバス</h1>
+          <h1 className="canvas-home-title">AI思考キャンバス</h1>
           <div className="canvas-home-actions">
             <button type="button" className="secondary-action" disabled={restoreStatus === 'syncing'} onClick={onRestore}>
               DBから復元
@@ -80,14 +80,14 @@ export function CanvasHome({
             </button>
             <span className="canvas-home-sync-status">DB復元: {syncStatusLabel(restoreStatus)}</span>
             <button type="button" className="primary-action" onClick={onCreate}>
-              ＋ 新規作成
+              ＋ 事業仮説を始める
             </button>
           </div>
         </div>
 
         {canvases.length === 0 ? (
           <p className="canvas-home-empty">
-            まだキャンバスはありません。「新規作成」から最初の事業テーマを始めましょう。
+            まだAI思考キャンバスはありません。最初の事業仮説を始めましょう。
           </p>
         ) : (
           <ul className="canvas-home-grid" aria-label="キャンバスカード一覧">
@@ -195,7 +195,7 @@ function CanvasCard({
       <button type="button" className="canvas-card-open" aria-label={`${canvas.title} を開く`} onClick={() => onOpen(canvas.id)}>
         <span className="canvas-card-name">{canvas.title}</span>
         <span className="canvas-card-meta">
-          {canvas.nodeCount}ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}
+          {canvas.nodeCount}正式ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}
         </span>
         <span className="canvas-card-meta">DB: {syncStatusLabel(syncStatus)}</span>
       </button>

@@ -10,7 +10,7 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
   {
     title: 'ノード操作',
     items: [
-      { keys: 'Enter', label: '選択ノードに子ノードを追加（そのまま名前を入力）' },
+      { keys: 'Enter', label: '選択仮説に仮説枝を追加（そのまま名前を入力）' },
       { keys: 'F2 / ダブルクリック', label: 'ラベルを編集' },
       { keys: 'Delete / Backspace', label: '選択ノードを削除（子孫ごと・⌘/Ctrl+Zで復元）' },
       { keys: 'Alt + 矢印', label: 'ノードを微移動（Shift+Alt+矢印で大きく）' },
@@ -29,13 +29,13 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
       { keys: 'P', label: 'Thinkingパネルを折りたたむ / 開く' },
       { keys: '空白をドラッグ', label: 'キャンバスをパン' },
       { keys: '⌘/Ctrl + ホイール', label: 'ズーム（ホイールのみでパン）' },
-      { keys: '空白をダブルクリック', label: 'その場に新規ノードを作成' },
+      { keys: '空白をダブルクリック', label: 'その場に新しい仮説を作成' },
     ],
   },
   {
     title: '候補・編集履歴',
     items: [
-      { keys: 'Space', label: '採用前の候補を作成' },
+      { keys: 'Space', label: 'ゴースト候補を作成' },
       { keys: '⌘/Ctrl + Z', label: '元に戻す' },
       { keys: '⌘/Ctrl + Shift + Z', label: 'やり直し' },
       { keys: '⌘/Ctrl + K', label: 'コマンドバーへ移動' },

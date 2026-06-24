@@ -133,6 +133,7 @@
     "docs/19_v0_1_alpha_retest_readiness_kit.md",
     "docs/20_v0_1_alpha_retest_evidence_log.md",
     "docs/21_v0_2_scope_reconciliation.md",
+    "docs/22_domain_language.md",
     "docs/specs/postgresql_prisma_persistence.md",
     "docs/specs/persistence_contract_mapping.md",
     "docs/specs/right_panel_rich_editor.md",

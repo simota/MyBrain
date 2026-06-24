@@ -23,7 +23,7 @@ export function TopBar({
   return (
     <header className="top-bar" aria-label="Top Bar">
       {onBackToHome ? (
-        <button type="button" className="brand brand-button" onClick={onBackToHome} title="キャンバス一覧へ">
+        <button type="button" className="brand brand-button" onClick={onBackToHome} title="AI思考キャンバス一覧へ">
           IdeaMap Studio
         </button>
       ) : (
