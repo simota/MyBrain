@@ -468,7 +468,7 @@ export function MindMapCanvas({
   // onSelectNode is a stable prop; connectionSourceIdRef/completeConnectionRef never change identity.
   }, [onSelectNode]);
 
-  const handleNodePointerDown = useCallback((node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => {
+  const handleNodePointerDown = useCallback((node: IdeaNode, event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     // In connection mode, do not start a drag/select on pointer-down — let the click land as
     // a connection completion (handled by handleNodeSelect).
@@ -512,7 +512,7 @@ export function MindMapCanvas({
   // getPointerPoint is stable (useCallback []); refs never change identity; onSelectNode/onStartMove/onCommitMove are stable props.
   }, [getPointerPoint, onSelectNode, onStartMove, onCommitMove]);
 
-  const handleNodePointerMove = useCallback((node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => {
+  const handleNodePointerMove = useCallback((node: IdeaNode, event: PointerEvent<HTMLElement>) => {
     // A real drag cancels a pending touch/pen long-press once the pointer travels past the tolerance.
     const longPressOrigin = longPressOriginRef.current;
     if (longPressOrigin) {
@@ -539,7 +539,7 @@ export function MindMapCanvas({
   // dragStateRef never changes identity; getPointerPoint/clearLongPress are stable; onMoveNode is a stable prop.
   }, [getPointerPoint, onMoveNode, clearLongPress]);
 
-  const handleNodePointerEnd = useCallback((node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => {
+  const handleNodePointerEnd = useCallback((node: IdeaNode, event: PointerEvent<HTMLElement>) => {
     // A lift always ends any pending long-press (a quick tap stays a select/tap, not a menu).
     clearLongPress();
 
@@ -569,7 +569,7 @@ export function MindMapCanvas({
   // selectedNodeRef/canvasSizeRef never change identity; onSelectNode/onMoveNode are stable props.
   }, [onSelectNode, onMoveNode]);
 
-  const handleNodeContextMenu = useCallback((node: IdeaNode, event: MouseEvent<HTMLButtonElement>) => {
+  const handleNodeContextMenu = useCallback((node: IdeaNode, event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
     onSelectNode(node.id);

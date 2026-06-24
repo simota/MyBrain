@@ -304,7 +304,7 @@ describe('MindMapNode description editing', () => {
     expect(screen.queryByText('古い概要')).not.toBeInTheDocument();
   });
 
-  test('summarizes list rich blocks on the node card', () => {
+  test('renders list rich blocks as node card HTML content', () => {
     renderNode({
       richContent: {
         blocks: [
@@ -322,7 +322,84 @@ describe('MindMapNode description editing', () => {
       },
     });
 
-    expect(screen.getByText('顧客 / 課題')).toBeInTheDocument();
+    expect(screen.getByRole('list')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText(/顧客/)).toBeInTheDocument();
+    expect(screen.getByText(/課題/)).toBeInTheDocument();
+  });
+
+  test('renders all rich blocks on the node card in saved order', () => {
+    renderNode({
+      richContent: {
+        blocks: [
+          { id: 'block-1', type: 'heading', text: '見出しブロック' },
+          { id: 'block-2', type: 'paragraph', text: '本文ブロック' },
+          { id: 'block-3', type: 'validation_action', text: '検証ブロック' },
+        ],
+        assets: [],
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByText('見出しブロック')).toBeInTheDocument();
+    expect(screen.getByText('本文ブロック')).toBeInTheDocument();
+    expect(screen.getByText('検証ブロック')).toBeInTheDocument();
+  });
+
+  test('renders simple table blocks as real HTML tables', () => {
+    renderNode({
+      richContent: {
+        blocks: [{ id: 'block-1', type: 'simple_table', rows: [['項目', '値'], ['削減時間', '30%']] }],
+        assets: [],
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByRole('table').tagName).toBe('TABLE');
+    expect(screen.getByText('項目').tagName).toBe('TD');
+    expect(screen.getByText('30%').tagName).toBe('TD');
+  });
+
+  test('renders allowed inline HTML from rich blocks and drops unsafe tags', () => {
+    renderNode({
+      richContent: {
+        blocks: [{ id: 'block-1', type: 'paragraph', text: '<strong>重要</strong><script>alert(1)</script>です' }],
+        assets: [],
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByText('重要').tagName).toBe('STRONG');
+    expect(screen.getByRole('button')).toHaveTextContent('重要です');
+    expect(screen.queryByText(/alert/)).not.toBeInTheDocument();
+  });
+
+  test('renders common HTML list content without showing tag text', () => {
+    renderNode({
+      richContent: {
+        blocks: [{ id: 'block-1', type: 'paragraph', text: '<ul><li>顧客</li><li>課題</li></ul>' }],
+        assets: [],
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByRole('list')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText(/<li>/)).not.toBeInTheDocument();
+  });
+
+  test('renders common HTML table content as a real table', () => {
+    renderNode({
+      richContent: {
+        blocks: [{ id: 'block-1', type: 'paragraph', text: '<table><tr><th>項目</th><td>値</td></tr></table>' }],
+        assets: [],
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByRole('table').tagName).toBe('TABLE');
+    expect(screen.getByText('項目').tagName).toBe('TH');
+    expect(screen.getByText('値').tagName).toBe('TD');
   });
 
   test('blur commits the description', async () => {

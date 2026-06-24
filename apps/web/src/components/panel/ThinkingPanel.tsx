@@ -142,9 +142,9 @@ function RichBlockEditor({
     setValue(serializeRichBlockForEditing(block));
   }, [block]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onUpdateRichBlock(nodeId, block.id, value);
+  function handleValueChange(nextValue: string) {
+    setValue(nextValue);
+    onUpdateRichBlock(nodeId, block.id, nextValue);
   }
 
   return (
@@ -159,20 +159,16 @@ function RichBlockEditor({
         <div className="rich-image-block">
           {asset ? <img src={resolveRichAssetPreview(asset)} alt={block.altText || asset.displayName} /> : null}
           <span>{asset?.displayName ?? block.displayName}</span>
-          <form className="node-op-form" onSubmit={handleSubmit}>
+          <div className="node-op-form">
             <label htmlFor={`${block.id}-alt`}>代替テキスト</label>
-            <input id={`${block.id}-alt`} value={value} onChange={(event) => setValue(event.target.value)} />
-            <button type="submit">画像説明を更新</button>
-          </form>
+            <input id={`${block.id}-alt`} value={value} onChange={(event) => handleValueChange(event.target.value)} />
+          </div>
         </div>
       ) : (
-        <form className="node-op-form" onSubmit={handleSubmit}>
+        <div className="node-op-form">
           <label htmlFor={`${block.id}-editor`}>{richBlockLabel(block.type)}を編集</label>
-          <textarea id={`${block.id}-editor`} rows={block.type === 'simple_table' ? 4 : 3} value={value} onChange={(event) => setValue(event.target.value)} />
-          <button type="submit" disabled={value.trim().length === 0}>
-            更新
-          </button>
-        </form>
+          <textarea id={`${block.id}-editor`} rows={block.type === 'simple_table' ? 4 : 3} value={value} onChange={(event) => handleValueChange(event.target.value)} />
+        </div>
       )}
     </article>
   );

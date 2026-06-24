@@ -603,7 +603,10 @@ button {
   --node-anchor-x: 0;
   --node-hover-y: 0px;
   --node-scale: 1;
-  width: var(--node-width);
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: var(--node-width);
+  max-width: calc(var(--node-width) + var(--node-width));
   min-height: var(--node-height);
   display: grid;
   align-content: center;
@@ -759,6 +762,72 @@ button {
   cursor: text;
 }
 
+.node-rich-preview {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.node-rich-heading {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-extrabold);
+}
+
+.node-rich-paragraph {
+  display: inline;
+  min-width: 0;
+}
+
+.node-rich-list,
+.node-rich-table {
+  min-width: 0;
+}
+
+.node-rich-list {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.node-rich-list-item {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.node-rich-table {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: auto;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.node-rich-table th,
+.node-rich-table td {
+  padding: 0 4px;
+  border: 1px solid var(--color-border-soft);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.node-rich-underline {
+  text-decoration: underline;
+}
+
+.node-rich-strike {
+  text-decoration: line-through;
+}
+
 /* Subtle affordance for nodes without a description: visibly distinct from a confirmed detail
    (muted color + dashed border) so it reads as "add" rather than as real content. */
 .node-description-placeholder {
@@ -862,7 +931,8 @@ button {
 }
 
 .map-node.focus {
-  width: var(--node-focused-width);
+  min-width: var(--node-focused-width);
+  max-width: calc(var(--node-focused-width) + var(--node-focused-width));
   min-height: var(--node-focused-height);
   --node-anchor-x: 0;
   --node-scale: 1.05;
@@ -927,7 +997,8 @@ button {
 }
 
 .map-node.child {
-  width: var(--node-child-width);
+  min-width: var(--node-child-width);
+  max-width: calc(var(--node-child-width) + var(--node-child-width));
   align-content: start;
 }
 

@@ -7,9 +7,11 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
 } from 'react';
-import type { IdeaNode } from '../../domain/types';
-import { deriveNodeDisplayMarker, deriveNodeDisplaySummary, isRootNode } from '../../domain/nodeContent';
+import { normalizeRichContent } from '../../domain/richContent';
+import type { IdeaNode, RichBlock } from '../../domain/types';
+import { deriveNodeDisplayMarker, isRootNode } from '../../domain/nodeContent';
 import { depthNodeVars } from '../../theme/depthStyle';
 
 interface MindMapNodeProps {
@@ -19,11 +21,11 @@ interface MindMapNodeProps {
   isRelated: boolean;
   isSelected: boolean;
   onSelect: (nodeId: string) => void;
-  onPointerDown: (node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => void;
-  onPointerMove: (node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => void;
-  onPointerEnd: (node: IdeaNode, event: PointerEvent<HTMLButtonElement>) => void;
+  onPointerDown: (node: IdeaNode, event: PointerEvent<HTMLElement>) => void;
+  onPointerMove: (node: IdeaNode, event: PointerEvent<HTMLElement>) => void;
+  onPointerEnd: (node: IdeaNode, event: PointerEvent<HTMLElement>) => void;
   onNudge: (node: IdeaNode, delta: { x: number; y: number }) => void;
-  onContextMenu: (node: IdeaNode, event: MouseEvent<HTMLButtonElement>) => void;
+  onContextMenu: (node: IdeaNode, event: MouseEvent<HTMLElement>) => void;
   onCommitEdit: (nodeId: string, label: string) => void;
   onCommitDescription: (nodeId: string, description: string) => void;
   isConnectionSource: boolean;
@@ -48,6 +50,159 @@ const nudgeByKey: Record<string, { x: number; y: number }> = {
   ArrowDown: { x: 0, y: 1 },
   ArrowLeft: { x: -1, y: 0 },
 };
+
+const allowedInlineHtmlTags = new Set([
+  'b',
+  'strong',
+  'i',
+  'em',
+  'u',
+  's',
+  'br',
+  'code',
+  'mark',
+  'p',
+  'div',
+  'span',
+  'ul',
+  'ol',
+  'li',
+  'table',
+  'tbody',
+  'thead',
+  'tr',
+  'td',
+  'th',
+]);
+const blockedHtmlTags = new Set(['script', 'style', 'iframe', 'object', 'embed']);
+
+function displayBlocks(node: IdeaNode) {
+  return normalizeRichContent(node.richContent).blocks.filter(richBlockHasDisplay);
+}
+
+function richBlockHasDisplay(block: RichBlock) {
+  switch (block.type) {
+    case 'paragraph':
+    case 'heading':
+    case 'hypothesis':
+    case 'evidence':
+    case 'validation_action':
+      return block.text.trim().length > 0;
+    case 'bullet_list':
+    case 'checklist':
+      return block.items.some((item) => item.text.trim().length > 0);
+    case 'simple_table':
+      return block.rows.some((row) => row.some((cell) => cell.trim().length > 0));
+    case 'link_quote':
+      return [block.quote, block.note, block.url].some((value) => value?.trim());
+    case 'image':
+      return Boolean((block.altText || block.displayName).trim());
+  }
+}
+
+function renderSafeInlineHtml(value: string): ReactNode {
+  if (!/[<&]/.test(value) || typeof DOMParser === 'undefined') return value;
+
+  const parsed = new DOMParser().parseFromString(`<span>${value}</span>`, 'text/html');
+  return Array.from(parsed.body.childNodes).map((node, index) => renderSafeInlineNode(node, `html-${index}`));
+}
+
+function renderSafeInlineNode(node: ChildNode, key: string): ReactNode {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+
+  const element = node as Element;
+  const tag = element.tagName.toLowerCase();
+  if (blockedHtmlTags.has(tag)) return null;
+  if (!allowedInlineHtmlTags.has(tag)) {
+    return Array.from(element.childNodes).map((child, index) => renderSafeInlineNode(child, `${key}-${index}`));
+  }
+
+  const children = Array.from(element.childNodes).map((child, index) => renderSafeInlineNode(child, `${key}-${index}`));
+  switch (tag) {
+    case 'b':
+    case 'strong':
+      return <strong key={key}>{children}</strong>;
+    case 'i':
+    case 'em':
+      return <em key={key}>{children}</em>;
+    case 'u':
+      return <span key={key} className="node-rich-underline">{children}</span>;
+    case 's':
+      return <span key={key} className="node-rich-strike">{children}</span>;
+    case 'br':
+      return <br key={key} />;
+    case 'code':
+      return <code key={key}>{children}</code>;
+    case 'mark':
+      return <mark key={key}>{children}</mark>;
+    case 'p':
+    case 'div':
+    case 'span':
+      return <span key={key} className="node-rich-paragraph">{children}</span>;
+    case 'ul':
+    case 'ol':
+      return <span key={key} className="node-rich-list" role="list">{children}</span>;
+    case 'li':
+      return <span key={key} className="node-rich-list-item" role="listitem">• {children}</span>;
+    case 'table':
+      return <table key={key} className="node-rich-table">{children}</table>;
+    case 'tbody':
+      return <tbody key={key}>{children}</tbody>;
+    case 'thead':
+      return <thead key={key}>{children}</thead>;
+    case 'tr':
+      return <tr key={key}>{children}</tr>;
+    case 'th':
+      return <th key={key}>{children}</th>;
+    case 'td':
+      return <td key={key}>{children}</td>;
+  }
+}
+
+function RichBlockPreview({ block }: { block: RichBlock }) {
+  switch (block.type) {
+    case 'heading':
+      return <strong className="node-rich-heading">{renderSafeInlineHtml(block.text)}</strong>;
+    case 'paragraph':
+    case 'hypothesis':
+    case 'evidence':
+    case 'validation_action':
+      return <span>{renderSafeInlineHtml(block.text)}</span>;
+    case 'bullet_list':
+    case 'checklist':
+      return (
+        <span className="node-rich-list" role="list">
+          {block.items.map((item) => (
+            <span className="node-rich-list-item" role="listitem" key={item.id}>
+              {block.type === 'checklist' ? (item.checked ? '☑ ' : '☐ ') : '• '}
+              {renderSafeInlineHtml(item.text)}
+            </span>
+          ))}
+        </span>
+      );
+    case 'simple_table':
+      return (
+        <table className="node-rich-table">
+          <tbody>
+          {block.rows.map((row, rowIndex) => (
+            <tr key={`${block.id}-row-${rowIndex}`}>
+              {row.map((cell, cellIndex) => (
+                <td key={`${block.id}-cell-${rowIndex}-${cellIndex}`}>
+                  {renderSafeInlineHtml(cell)}
+                </td>
+              ))}
+            </tr>
+          ))}
+          </tbody>
+        </table>
+      );
+    case 'link_quote':
+      return <span>{renderSafeInlineHtml([block.quote, block.note, block.url].filter(Boolean).join(' / '))}</span>;
+    case 'image':
+      return <span>{renderSafeInlineHtml(block.altText || block.displayName)}</span>;
+  }
+}
 
 // React.memo prevents non-dragged nodes from re-rendering on every drag frame. The parent canvas
 // re-renders whenever any node's position changes (drag), but a non-dragged node's props are
@@ -104,7 +259,8 @@ export const MindMapNode = memo(function MindMapNode({
 
   const variant = isRootNode(node) ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   const displayMarker = deriveNodeDisplayMarker(node);
-  const displaySummary = deriveNodeDisplaySummary(node);
+  const blocks = displayBlocks(node);
+  const description = node.description?.trim();
   // Colour is driven by tree depth (not the semantic `tone`): each level gets a distinct accent,
   // applied via the inline --node-* custom properties below.
   const classes = [
@@ -152,7 +308,7 @@ export const MindMapNode = memo(function MindMapNode({
     setEditing(null);
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+  function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     // F2/Enter start label editing on a focused node — a keyboard path that mirrors double-click.
     if ((event.key === 'F2' || event.key === 'Enter') && !isEditing) {
       event.preventDefault();
@@ -216,10 +372,11 @@ export const MindMapNode = memo(function MindMapNode({
   };
 
   return (
-    <button
+    <div
       className={classes}
       style={{ ...node.position, ...depthNodeVars(depth) }}
-      type="button"
+      role="button"
+      tabIndex={0}
       data-node-id={node.id}
       data-depth={depth}
       onClick={() => (isEditing ? undefined : onSelect(node.id))}
@@ -266,9 +423,9 @@ export const MindMapNode = memo(function MindMapNode({
           onBlur={commitDescription}
           {...fieldPointerGuards}
         />
-      ) : showDetails && displaySummary ? (
-        <small
-          className={displaySummary.source === 'block' ? 'node-description node-block-summary' : 'node-description'}
+      ) : showDetails && blocks.length > 0 ? (
+        <span
+          className="node-description node-rich-preview"
           // Stop pointer-down from reaching the button: otherwise handleNodePointerDown calls
           // setPointerCapture on the button, which retargets the subsequent dblclick to the button
           // (firing label editing) so this element's onDoubleClick never runs. The node stays
@@ -280,7 +437,21 @@ export const MindMapNode = memo(function MindMapNode({
             beginEditDescription();
           }}
         >
-          {displaySummary.text}
+          {blocks.map((block) => (
+            <RichBlockPreview block={block} key={block.id} />
+          ))}
+        </span>
+      ) : showDetails && description ? (
+        <small
+          className="node-description"
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+            beginEditDescription();
+          }}
+        >
+          {description}
         </small>
       ) : showDetails ? (
         // No description yet: a subtle placeholder gives an edit trigger for empty nodes.
@@ -303,6 +474,6 @@ export const MindMapNode = memo(function MindMapNode({
             </span>
           ))
         : null}
-    </button>
+    </div>
   );
 });

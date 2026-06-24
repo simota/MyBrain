@@ -463,8 +463,8 @@ describe('App behavior', () => {
     const headingEditor = screen.getByLabelText('見出しを編集');
     await user.clear(headingEditor);
     await user.type(headingEditor, '一次回答を自動化できる');
-    await user.click(within(headingEditor.closest('article') as HTMLElement).getByRole('button', { name: '更新' }));
 
+    expect(within(headingEditor.closest('article') as HTMLElement).queryByRole('button', { name: '更新' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /一次回答を自動化できる/ })).toBeInTheDocument();
     expect(localStorage.getItem(CANVAS_DOC_KEY)).toContain('一次回答を自動化できる');
   });
