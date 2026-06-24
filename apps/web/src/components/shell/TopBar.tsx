@@ -1,12 +1,9 @@
 import { displayFilters, type DisplayFilterId } from '../../data/constants';
-import { THEMES, type ThemeId } from '../../theme/themes';
 
 interface TopBarProps {
   projectTitle?: string;
   onToggleFullscreen?: () => void;
   onBackToHome?: () => void;
-  theme: ThemeId;
-  onChangeTheme: (theme: ThemeId) => void;
   displayFilter: DisplayFilterId;
   onSelectDisplayFilter: (filter: DisplayFilterId) => void;
 }
@@ -15,8 +12,6 @@ export function TopBar({
   projectTitle = 'AI BtoB SaaS',
   onToggleFullscreen,
   onBackToHome,
-  theme,
-  onChangeTheme,
   displayFilter,
   onSelectDisplayFilter,
 }: TopBarProps) {
@@ -44,16 +39,6 @@ export function TopBar({
           </button>
         ))}
       </nav>
-      <label className="theme-select">
-        <span className="theme-select-label">テーマ</span>
-        <select aria-label="カラーテーマ" value={theme} onChange={(event) => onChangeTheme(event.target.value as ThemeId)}>
-          {THEMES.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
       {onBackToHome ? (
         <button className="secondary-action" type="button" onClick={onBackToHome}>
           ← 一覧へ

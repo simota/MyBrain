@@ -268,8 +268,6 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
           projectTitle={ideaMap.hasStarted ? ideaMap.theme : '新しい事業テーマ'}
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
           onBackToHome={onBackToHome}
-          theme={theme}
-          onChangeTheme={onChangeTheme}
           displayFilter={displayFilter}
           onSelectDisplayFilter={setDisplayFilter}
         />

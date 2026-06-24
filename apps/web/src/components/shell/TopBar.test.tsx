@@ -7,8 +7,6 @@ import type { DisplayFilterId } from '../../data/constants';
 function renderTopBar(displayFilter: DisplayFilterId, onSelectDisplayFilter = vi.fn()) {
   render(
     <TopBar
-      theme="default"
-      onChangeTheme={vi.fn()}
       displayFilter={displayFilter}
       onSelectDisplayFilter={onSelectDisplayFilter}
     />,
@@ -40,8 +38,6 @@ describe('TopBar logo navigation', () => {
     const onBackToHome = vi.fn();
     render(
       <TopBar
-        theme="default"
-        onChangeTheme={vi.fn()}
         displayFilter="details"
         onSelectDisplayFilter={vi.fn()}
         onBackToHome={onBackToHome}
@@ -54,9 +50,17 @@ describe('TopBar logo navigation', () => {
   });
 
   test('renders the logo as static text when there is nowhere to go back to', () => {
-    render(<TopBar theme="default" onChangeTheme={vi.fn()} displayFilter="details" onSelectDisplayFilter={vi.fn()} />);
+    render(<TopBar displayFilter="details" onSelectDisplayFilter={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: 'IdeaMap Studio' })).not.toBeInTheDocument();
     expect(screen.getByText('IdeaMap Studio')).toBeInTheDocument();
+  });
+});
+
+describe('TopBar chrome', () => {
+  test('does not render the theme selector because it lives in settings', () => {
+    render(<TopBar displayFilter="details" onSelectDisplayFilter={vi.fn()} />);
+
+    expect(screen.queryByLabelText('カラーテーマ')).not.toBeInTheDocument();
   });
 });
