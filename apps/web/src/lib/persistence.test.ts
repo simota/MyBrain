@@ -19,7 +19,7 @@ describe('HttpPersistenceClient', () => {
     vi.stubGlobal('fetch', fetchMock);
     const client = new HttpPersistenceClient('http://localhost:8787/', () => 'subject-1');
 
-    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業AI' });
+    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業支援' });
 
     expect(result).toEqual({ status: 'ok', remote: { projectId: 'project-db-1', mapId: 'map-db-1' } });
     expect(fetchMock).toHaveBeenCalledWith(
@@ -41,12 +41,12 @@ describe('HttpPersistenceClient', () => {
     vi.stubGlobal('fetch', fetchMock);
     const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
 
-    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業AI', importId: 'local-canvas-1' });
+    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業支援', importId: 'local-canvas-1' });
 
     expect(result).toEqual({ status: 'ok', remote: { projectId: 'project-db-1', mapId: 'map-db-1', revision: 1 } });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
       draft: { version: 1 },
-      projectTitle: '製造業AI',
+      projectTitle: '製造業支援',
       import_id: 'local-canvas-1',
     });
   });
@@ -61,7 +61,7 @@ describe('HttpPersistenceClient', () => {
     vi.stubGlobal('fetch', fetchMock);
     const client = new HttpPersistenceClient('http://localhost:8787', () => 'fallback-subject', () => 'signed-token');
 
-    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業AI' });
+    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業支援' });
 
     expect(result.status).toBe('ok');
     expect(fetchMock).toHaveBeenCalledWith(
@@ -135,7 +135,7 @@ describe('HttpPersistenceClient', () => {
           map_id: 'map-db-1',
           node_id: 'node-db-1',
           node_local_id: 'root',
-          target: '製造業AI',
+          target: '製造業支援',
           result_summary: '課題の強さを確認',
           created_at: '2026-01-01T00:00:00.000Z',
         }],
@@ -157,7 +157,7 @@ describe('HttpPersistenceClient', () => {
         nodeId: 'node-db-1',
         nodeLocalId: 'root',
         body: '課題の強さを確認',
-        target: '製造業AI',
+        target: '製造業支援',
         createdAt: '2026-01-01T00:00:00.000Z',
       }],
     });

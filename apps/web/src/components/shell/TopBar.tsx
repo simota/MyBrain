@@ -9,7 +9,7 @@ interface TopBarProps {
 }
 
 export function TopBar({
-  projectTitle = 'AI BtoB SaaS',
+  projectTitle = 'BtoB SaaS',
   onToggleFullscreen,
   onBackToHome,
   displayFilter,
@@ -18,7 +18,7 @@ export function TopBar({
   return (
     <header className="top-bar" aria-label="Top Bar">
       {onBackToHome ? (
-        <button type="button" className="brand brand-button" onClick={onBackToHome} title="AI思考キャンバス一覧へ">
+        <button type="button" className="brand brand-button" onClick={onBackToHome} title="思考キャンバス一覧へ">
           IdeaMap Studio
         </button>
       ) : (

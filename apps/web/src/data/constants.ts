@@ -32,7 +32,7 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   { id: 'add', label: '＋', hint: '正式ノードを追加' },
-  { id: 'map', label: 'キャンバス', hint: 'AI思考キャンバス' },
+  { id: 'map', label: 'キャンバス', hint: '思考キャンバス' },
   { id: 'idea', label: '次へ', hint: '次の事業仮説へ移動' },
   { id: 'memo', label: 'メモ', hint: '選択仮説のメモ' },
   { id: 'search', label: '検索', hint: '事業仮説を検索' },
@@ -65,7 +65,7 @@ export const promptActions: PromptAction[] = [
 
 export const baseSuggestionChips = promptActions.map((action) => action.label);
 
-// Switching mode pre-selects a sensible default perspective so the AI request matches the mode's
+// Switching mode pre-selects a sensible default perspective so the next candidate request matches the mode's
 // intent, but the user can still override it afterwards via the command bar chips (not forced).
 // Mapped onto the existing PromptActionId value range:
 // 発散→候補を広げる, 深掘り→課題を掘る, 評価→比較・代替手段で評価, 検証→最小MVPで検証。

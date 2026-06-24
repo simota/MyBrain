@@ -7,7 +7,7 @@ describe('SlimNav', () => {
   test('renders every rail item plus settings as clickable buttons (no dead buttons)', () => {
     render(<SlimNav activeItem="map" onSelect={vi.fn()} />);
 
-    for (const label of ['正式ノードを追加', 'AI思考キャンバス', '次の事業仮説へ移動', '選択仮説のメモ', '事業仮説を検索', '設定']) {
+    for (const label of ['正式ノードを追加', '思考キャンバス', '次の事業仮説へ移動', '選択仮説のメモ', '事業仮説を検索', '設定']) {
       const button = screen.getByRole('button', { name: label });
       expect(button).toHaveAttribute('type', 'button');
     }
@@ -18,7 +18,7 @@ describe('SlimNav', () => {
 
     expect(screen.getByRole('button', { name: '事業仮説を検索' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '事業仮説を検索' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: 'AI思考キャンバス' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '思考キャンバス' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('does not latch momentary actions even when no drawer is open', () => {

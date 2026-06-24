@@ -144,7 +144,7 @@ export function MindMapCanvas({
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  // AI suggestion (ghost) frame is minimized by default; users expand it via the toggle.
+  // Suggestion (ghost) frame is minimized by default; users expand it via the toggle.
   const [ghostsExpanded, setGhostsExpanded] = useState(false);
   // Keyboard/pointer shortcut legend overlay; opened via the "?" key or the help button.
   const [helpOpen, setHelpOpen] = useState(false);
@@ -155,7 +155,7 @@ export function MindMapCanvas({
   const [layoutTick, setLayoutTick] = useState(0);
   // Set true by an auto-layout action so the post-commit effect frames the tidied tree exactly once.
   const fitAfterLayoutRef = useRef(false);
-  // Tracks the previous AI request status so the effect below can detect the transition into
+  // Tracks the previous request status so the effect below can detect the transition into
   // `ready` (suggestions just landed) and auto-reveal the otherwise-minimized ghost frame.
   const previousAiStatusRef = useRef(aiRequestStatus);
 
@@ -653,7 +653,7 @@ export function MindMapCanvas({
   return (
     <section
       className="canvas"
-      aria-label="AI思考キャンバス領域"
+      aria-label="思考キャンバス領域"
       data-connecting={connectionSourceId ? 'true' : undefined}
       data-dragging={dragState ? 'true' : undefined}
       data-laying-out={isLayingOut ? 'true' : undefined}

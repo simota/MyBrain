@@ -268,7 +268,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
 
   const restoredDraft = useMemo(() => readLocalDraft(storageKey), [storageKey]);
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
-  const [theme, setTheme] = useState(restoredDraft?.theme ?? 'AI BtoB SaaS');
+  const [theme, setTheme] = useState(restoredDraft?.theme ?? 'BtoB SaaS');
   // Default to '深掘り' — it preserves the previously hardcoded active TopBar tab and keeps the
   // selected-node-centric Thinking Panel as the initial thinking surface.
   const [mode, setModeState] = useState<Mode>(restoredDraft?.mode ?? '深掘り');
@@ -470,7 +470,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   function applySnapshot(snapshot: DocumentSnapshot) {
     // Flag first so the batched re-render's recording effect treats this as a restore, not an edit.
     isRestoring.current = true;
-    // A restore invalidates any in-flight AI request so a late response can't graft ghosts onto the
+    // A restore invalidates any in-flight candidate request so a late response can't graft ghosts onto the
     // restored document.
     latestAiRequestId.current += 1;
     inFlightAiRequest.current = null;
@@ -539,7 +539,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     if (nextMode === mode) return;
 
     setModeState(nextMode);
-    // Pre-select the mode's default perspective so the next AI request matches the mode intent.
+    // Pre-select the mode's default perspective so the next candidate request matches the mode intent.
     // This is a soft default, not a lock: the user can override it via the command bar chips.
     const defaultActionId = modeToDefaultAction[nextMode];
     if (defaultActionId !== selectedPromptActionId) {
@@ -572,7 +572,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   // sibling (siblings share a parentId; standalone top-level nodes are treated as siblings of each
   // other). Each direction is a clean no-op at its edge — root has no parent, a leaf has no child,
   // the first/last sibling has no neighbour — so a press at a boundary never jumps somewhere
-  // surprising. selectNode handles the AI-request invalidation and the no-op/missing-node guards.
+  // surprising. selectNode handles request invalidation and the no-op/missing-node guards.
   function selectInDirection(direction: 'up' | 'down' | 'left' | 'right') {
     const current = nodes.find((node) => node.id === selectedNode.id);
     if (!current) return;
@@ -600,7 +600,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
 
     invalidatePendingAiRequest();
     // A fresh theme starts a new, blank document — just the central theme node. The user grows the
-    // map from scratch via manual nodes and AI suggestions; no demo branches or ghosts are seeded.
+    // map from scratch via manual nodes and suggestions; no demo branches or ghosts are seeded.
     resetHistory();
     setTheme(nextTheme);
     setNodes([makeRootNode(nextTheme)]);

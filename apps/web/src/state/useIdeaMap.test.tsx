@@ -79,7 +79,7 @@ describe('useIdeaMap', () => {
     const first = renderHook(() => useIdeaMap());
 
     act(() => {
-      first.result.current.startTheme('製造業向けAI');
+      first.result.current.startTheme('製造業向け業務支援');
     });
     act(() => {
       first.result.current.setMode('評価');
@@ -97,10 +97,10 @@ describe('useIdeaMap', () => {
     // Default selection is `faq`; edit a different node by id.
     expect(result.current.selectedNodeId).not.toBe('sales');
     act(() => {
-      expect(result.current.editNode('sales', '  営業支援AI  ')).toBe(true);
+      expect(result.current.editNode('sales', '  営業支援ツール  ')).toBe(true);
     });
 
-    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業支援AI');
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業支援ツール');
   });
 
   test('editNode rejects an empty title and an unknown node id', () => {
@@ -168,7 +168,7 @@ describe('useIdeaMap', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.startTheme('AI BtoB SaaS');
+      result.current.startTheme('BtoB SaaS');
     });
     act(() => {
       expect(result.current.editNodeDescription('root', '説明フィールド')).toBe(true);
@@ -225,23 +225,23 @@ describe('useIdeaMap', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      expect(result.current.startTheme('  教育現場の業務改善AI  ')).toBe(true);
+      expect(result.current.startTheme('  教育現場の業務改善  ')).toBe(true);
     });
 
     expect(result.current.hasStarted).toBe(true);
-    expect(result.current.theme).toBe('教育現場の業務改善AI');
-    expect(result.current.selectedNode).toMatchObject({ id: 'root', label: '教育現場の業務改善AI' });
+    expect(result.current.theme).toBe('教育現場の業務改善');
+    expect(result.current.selectedNode).toMatchObject({ id: 'root', label: '教育現場の業務改善' });
   });
 
   test('starts a blank map with only the theme root node', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.startTheme('教育現場の業務改善AI');
+      result.current.startTheme('教育現場の業務改善');
     });
 
     expect(result.current.nodes).toHaveLength(1);
-    expect(result.current.nodes[0]).toMatchObject({ id: 'root', type: 'root', label: '教育現場の業務改善AI' });
+    expect(result.current.nodes[0]).toMatchObject({ id: 'root', type: 'root', label: '教育現場の業務改善' });
     expect(result.current.selectedNode.id).toBe('root');
     expect(result.current.visibleGhosts).toHaveLength(0);
   });
@@ -254,7 +254,7 @@ describe('useIdeaMap', () => {
     });
 
     expect(result.current.hasStarted).toBe(false);
-    expect(result.current.theme).toBe('AI BtoB SaaS');
+    expect(result.current.theme).toBe('BtoB SaaS');
     expect(result.current.selectedNode.id).toBe('faq');
   });
 
@@ -265,7 +265,7 @@ describe('useIdeaMap', () => {
       result.current.setSelectedNodeId('sales');
     });
     act(() => {
-      expect(result.current.editSelectedNode('営業AI支援')).toBe(true);
+      expect(result.current.editSelectedNode('営業支援ツール')).toBe(true);
     });
     act(() => {
       expect(result.current.addChildNode('導入前チェック')).toBe(true);
@@ -283,7 +283,7 @@ describe('useIdeaMap', () => {
       expect(result.current.deleteSelectedNode()).toBe(true);
     });
 
-    expect(result.current.selectedNode).toMatchObject({ id: 'sales', label: '営業AI支援' });
+    expect(result.current.selectedNode).toMatchObject({ id: 'sales', label: '営業支援ツール' });
     expect(result.current.nodes.some((node) => node.id === 'user-node-1')).toBe(false);
   });
 
@@ -428,19 +428,19 @@ describe('useIdeaMap', () => {
     const first = renderHook(() => useIdeaMap());
 
     act(() => {
-      first.result.current.startTheme('製造業向けAI');
+      first.result.current.startTheme('製造業向け業務支援');
     });
     act(() => {
-      first.result.current.addChildNode('製造業営業AI');
+      first.result.current.addChildNode('製造業営業支援');
     });
 
-    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('製造業営業AI');
+    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('製造業営業支援');
 
     const second = renderHook(() => useIdeaMap());
 
     expect(second.result.current.hasStarted).toBe(true);
-    expect(second.result.current.theme).toBe('製造業向けAI');
-    expect(second.result.current.selectedNode).toMatchObject({ id: 'user-node-1', label: '製造業営業AI' });
+    expect(second.result.current.theme).toBe('製造業向け業務支援');
+    expect(second.result.current.selectedNode).toMatchObject({ id: 'user-node-1', label: '製造業営業支援' });
   });
 
   test('debounces remote autosave for DB-linked maps', async () => {
@@ -472,10 +472,10 @@ describe('useIdeaMap', () => {
       );
 
       act(() => {
-        result.current.startTheme('製造業向けAI');
+        result.current.startTheme('製造業向け業務支援');
       });
       act(() => {
-        result.current.addChildNode('製造業営業AI');
+        result.current.addChildNode('製造業営業支援');
       });
 
       await act(async () => {
@@ -493,7 +493,7 @@ describe('useIdeaMap', () => {
       expect(saveMap).toHaveBeenCalledWith(expect.objectContaining({
         mapId: 'map-db-1',
         projectId: 'project-db-1',
-        draft: expect.objectContaining({ theme: '製造業向けAI' }),
+        draft: expect.objectContaining({ theme: '製造業向け業務支援' }),
       }));
 
       unmount();
@@ -506,7 +506,7 @@ describe('useIdeaMap', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.startTheme('AI BtoB SaaS');
+      result.current.startTheme('BtoB SaaS');
     });
     act(() => {
       expect(result.current.moveNode('root', { left: '34%', top: '18%' })).toBe(true);
@@ -559,7 +559,7 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.map((node) => `${node.id}:${node.label}:${node.type}`).join('|')).toBe(identityBefore);
   });
 
-  test('AC-013 autoLayout cancels an in-flight AI request', () => {
+  test('AC-013 autoLayout cancels an in-flight candidate request', () => {
     const aiClient: AiClient = {
       getGhostSuggestions: () => new Promise<never>(() => {}),
     };
@@ -595,7 +595,7 @@ describe('useIdeaMap', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.startTheme('AI BtoB SaaS');
+      result.current.startTheme('BtoB SaaS');
     });
     act(() => {
       result.current.addNode('案A', { left: '20%', top: '20%' });
@@ -626,13 +626,13 @@ describe('useIdeaMap', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.startTheme('教育現場の業務改善AI');
+      result.current.startTheme('教育現場の業務改善');
     });
 
-    expect(result.current.markdownDraft).toContain('# 教育現場の業務改善AI');
+    expect(result.current.markdownDraft).toContain('# 教育現場の業務改善');
     expect(result.current.markdownDraft).toContain('## 仮説');
     expect(result.current.markdownDraft).toContain('## マップ概要');
-    expect(result.current.markdownDraft).toContain('教育現場の業務改善AI');
+    expect(result.current.markdownDraft).toContain('教育現場の業務改善');
     expect(result.current.markdownDraft).toContain('## 次の検証アクション');
   });
 
@@ -667,7 +667,7 @@ describe('useIdeaMap', () => {
     expect(requestedActions).toEqual(['customer_profile']);
   });
 
-  test('keeps AI ghosts out of confirmed nodes until acceptGhost is called', async () => {
+  test('keeps suggestion ghosts out of confirmed nodes until acceptGhost is called', async () => {
     const aiGhost = ghost(1);
     const aiClient: AiClient = {
       async getGhostSuggestions() {
@@ -774,7 +774,7 @@ describe('useIdeaMap', () => {
     });
   });
 
-  test('ignores unknown node selection without resetting local AI request state', async () => {
+  test('ignores unknown node selection without resetting local candidate request state', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
         return { status: 'ok', ghosts: [ghost(40)] };
@@ -799,7 +799,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('ready');
   });
 
-  test('does not mutate confirmed nodes when AI suggestions are empty', async () => {
+  test('does not mutate confirmed nodes when suggestions are empty', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
         return { status: 'ok', ghosts: [] };
@@ -816,7 +816,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('empty');
   });
 
-  test('treats duplicate AI suggestions as empty without replacing current ghosts', async () => {
+  test('treats duplicate suggestions as empty without replacing current ghosts', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
         return { status: 'ok', ghosts: [{ ...ghost(3), label: '競合を考える', type: 'competitor' }] };
@@ -833,7 +833,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('empty');
   });
 
-  test('filters already confirmed AI suggestions while keeping fresh suggestions', async () => {
+  test('filters already confirmed suggestions while keeping fresh suggestions', async () => {
     const duplicateSuggestion = { ...ghost(4), label: '競合を考える', type: 'competitor' } satisfies GhostSuggestion;
     const freshGhost = ghost(5);
     const aiClient: AiClient = {
@@ -862,7 +862,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('ready');
   });
 
-  test('marks AI suggestions unavailable without mutating confirmed nodes', async () => {
+  test('marks suggestions unavailable without mutating confirmed nodes', async () => {
     const aiClient: AiClient = {
       async getGhostSuggestions() {
         return { status: 'unavailable' };
@@ -902,7 +902,7 @@ describe('useIdeaMap', () => {
     expect(result.current.ghosts.some((item) => item.parentId === 'faq')).toBe(true);
   });
 
-  test('uses the selected prompt action for AI requests', async () => {
+  test('uses the selected prompt action for candidate requests', async () => {
     const requestedActions: Array<string | undefined> = [];
     const aiClient: AiClient = {
       async getGhostSuggestions(input) {
@@ -923,7 +923,7 @@ describe('useIdeaMap', () => {
     expect(requestedActions).toEqual(['pricing_angle']);
   });
 
-  test('ignores duplicate in-flight AI requests for the same selected node and action', async () => {
+  test('ignores duplicate in-flight candidate requests for the same selected node and action', async () => {
     const requests: Array<{
       resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
     }> = [];
@@ -956,7 +956,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('ready');
   });
 
-  test('ignores stale AI suggestions when an older request resolves after a newer one', async () => {
+  test('ignores stale suggestions when an older request resolves after a newer one', async () => {
     const requests: Array<{
       action: string | undefined;
       resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
@@ -998,7 +998,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('ready');
   });
 
-  test('ignores in-flight AI suggestions after the selected node changes', async () => {
+  test('ignores in-flight suggestions after the selected node changes', async () => {
     const requests: Array<{
       resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
     }> = [];
@@ -1029,7 +1029,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('idle');
   });
 
-  test('ignores in-flight AI suggestions after the prompt action changes', async () => {
+  test('ignores in-flight suggestions after the prompt action changes', async () => {
     const requests: Array<{
       resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
     }> = [];
@@ -1060,7 +1060,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('idle');
   });
 
-  test('ignores in-flight AI suggestions after accepting a ghost changes the selected node', async () => {
+  test('ignores in-flight suggestions after accepting a ghost changes the selected node', async () => {
     const requests: Array<{
       resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
     }> = [];
@@ -1094,7 +1094,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('idle');
   });
 
-  test('ignores in-flight AI suggestions after dismissing a visible ghost', async () => {
+  test('ignores in-flight suggestions after dismissing a visible ghost', async () => {
     const requests: Array<{
       resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
     }> = [];
@@ -1128,7 +1128,7 @@ describe('useIdeaMap', () => {
     expect(result.current.aiRequestStatus).toBe('idle');
   });
 
-  test('ignores in-flight AI suggestions after requesting a local alternative', async () => {
+  test('ignores in-flight suggestions after requesting a local alternative', async () => {
     const requests: Array<{
       resolve: (value: Awaited<ReturnType<AiClient['getGhostSuggestions']>>) => void;
     }> = [];
@@ -1177,9 +1177,9 @@ describe('useIdeaMap', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.editNode('sales', '営業AI支援');
+      result.current.editNode('sales', '営業支援ツール');
     });
-    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業AI支援');
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業支援ツール');
     expect(result.current.canUndo).toBe(true);
 
     act(() => {
@@ -1192,7 +1192,7 @@ describe('useIdeaMap', () => {
     act(() => {
       expect(result.current.redo()).toBe(true);
     });
-    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業AI支援');
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業支援ツール');
     expect(result.current.canRedo).toBe(false);
   });
 

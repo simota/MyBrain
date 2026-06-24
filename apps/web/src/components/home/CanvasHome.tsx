@@ -52,7 +52,7 @@ export function CanvasHome({
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
       <header className="top-bar">
         <div className="brand">IdeaMap Studio</div>
-        <div className="project-title">AI思考キャンバス一覧</div>
+        <div className="project-title">思考キャンバス一覧</div>
         <label className="theme-select" style={{ marginLeft: 'auto' }}>
           <span className="theme-select-label">テーマ</span>
           <select aria-label="カラーテーマ" value={theme} onChange={(event) => onChangeTheme(event.target.value as ThemeId)}>
@@ -65,9 +65,9 @@ export function CanvasHome({
         </label>
       </header>
 
-      <main className="canvas-home" aria-label="AI思考キャンバス一覧">
+      <main className="canvas-home" aria-label="思考キャンバス一覧">
         <div className="canvas-home-head">
-          <h1 className="canvas-home-title">AI思考キャンバス</h1>
+          <h1 className="canvas-home-title">思考キャンバス</h1>
           <div className="canvas-home-actions">
             <button type="button" className="secondary-action" disabled={restoreStatus === 'syncing'} onClick={onRestore}>
               DBから復元
@@ -87,7 +87,7 @@ export function CanvasHome({
 
         {canvases.length === 0 ? (
           <p className="canvas-home-empty">
-            まだAI思考キャンバスはありません。最初の事業仮説を始めましょう。
+            まだ思考キャンバスはありません。最初の事業仮説を始めましょう。
           </p>
         ) : (
           <ul className="canvas-home-grid" aria-label="キャンバスカード一覧">

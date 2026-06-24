@@ -12,7 +12,7 @@ import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 
 const themeTemplates = [
-  { label: 'BtoB SaaS', theme: 'バックオフィス向けのAI BtoB SaaS' },
+  { label: 'BtoB SaaS', theme: 'バックオフィス向けのBtoB SaaS' },
   { label: '個人開発', theme: '個人開発で作れる業務効率化ツール' },
   { label: '既存事業拡張', theme: '既存顧客に追加提案できる新規サービス' },
 ];
@@ -240,7 +240,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
     return () => window.removeEventListener('keydown', handleEscape);
   }, [isFullscreen]);
 
-  // When AI candidates land after an explicit request, move focus to the first ghost action
+  // When candidates land after an explicit request, move focus to the first ghost action
   // so keyboard users can complete the accept/dismiss loop without hunting for it.
   const previousAiStatus = useRef(ideaMap.aiRequestStatus);
   useEffect(() => {
@@ -248,7 +248,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
     previousAiStatus.current = ideaMap.aiRequestStatus;
     if (!justBecameReady || ideaMap.visibleGhosts.length === 0) return;
 
-    // Land on the first ghost action when expanded; otherwise on the minimized AI-suggestion toggle.
+    // Land on the first ghost action when expanded; otherwise on the minimized suggestion toggle.
     requestAnimationFrame(() => {
       const target =
         document.querySelector<HTMLButtonElement>('.ghost-actions button') ??
@@ -385,7 +385,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
             <button type="submit" disabled={themeInput.trim().length === 0}>
               事業仮説を育てる
             </button>
-            <p className="theme-note">入力テーマを中心に、AI思考キャンバスで最初の事業仮説を育てます。</p>
+            <p className="theme-note">入力テーマを中心に、思考キャンバスで最初の事業仮説を育てます。</p>
           </form>
         </main>
       )}

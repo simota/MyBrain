@@ -37,18 +37,18 @@ describe('canvasStore', () => {
   });
 
   test('migrates a pre-multi-canvas single draft into the first active canvas', () => {
-    localStorage.setItem(LEGACY_DRAFT_KEY, legacyDraft('製造業向けAI'));
+    localStorage.setItem(LEGACY_DRAFT_KEY, legacyDraft('製造業向け業務支援'));
 
     const index = loadCanvasIndex();
 
     expect(index.canvases).toHaveLength(1);
     const [entry] = index.canvases;
-    expect(entry.title).toBe('製造業向けAI');
+    expect(entry.title).toBe('製造業向け業務支援');
     expect(entry.nodeCount).toBe(2);
     expect(index.activeId).toBe(entry.id);
 
     // The document is moved to its per-canvas slot and the legacy key is cleared.
-    expect(localStorage.getItem(canvasDocKey(entry.id))).toContain('製造業向けAI');
+    expect(localStorage.getItem(canvasDocKey(entry.id))).toContain('製造業向け業務支援');
     expect(localStorage.getItem(LEGACY_DRAFT_KEY)).toBeNull();
   });
 

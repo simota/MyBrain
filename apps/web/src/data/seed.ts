@@ -13,27 +13,27 @@ export function makeRootNode(theme: string): IdeaNode {
 }
 
 export const initialNodes: IdeaNode[] = [
-  makeNode('root', 'AI BtoB SaaS', 'root', { left: '46%', top: '9%' }, {
+  makeNode('root', 'BtoB SaaS', 'root', { left: '46%', top: '9%' }, {
     description: '中心テーマ',
     icon: '⚛',
   }),
   makeNode('sales', '営業支援', 'idea', { left: '22%', top: '8%' }, {
-    description: '提案書生成AI / 顧客分析AI',
+    description: '提案書生成 / 顧客分析',
     tone: 'green',
   }),
   makeNode('recruiting', '採用支援', 'idea', { left: '22%', top: '22%' }, {
-    description: '面接要約AI / 候補者マッチング',
+    description: '面接要約 / 候補者マッチング',
     tone: 'purple',
   }),
-  makeNode('reports', '業界特化レポートAI', 'idea', { right: '9%', top: '8%' }, {
-    description: '市場予測AI',
+  makeNode('reports', '業界特化レポート', 'idea', { right: '9%', top: '8%' }, {
+    description: '市場予測',
     tone: 'amber',
   }),
-  makeNode('subsidy', '補助金申請AI', 'idea', { right: '9%', top: '24%' }, {
+  makeNode('subsidy', '補助金申請', 'idea', { right: '9%', top: '24%' }, {
     description: '要件チェック / 申請書ドラフト',
     tone: 'blue',
   }),
-  makeNode('faq', '社内FAQ AI', 'idea', { left: '45%', top: '31%' }, {
+  makeNode('faq', '社内FAQ', 'idea', { left: '45%', top: '31%' }, {
     description: '仮説・未検証',
     icon: '💬',
     state: 'hypothesis',
