@@ -433,20 +433,20 @@ describe('App behavior', () => {
     expect(screen.getByRole('heading', { level: 1, name: '営業AI支援' })).toBeInTheDocument();
   });
 
-  test('shows selected node details from the map data and edits the description', async () => {
+  test('shows selected node summary from the map data and edits the description', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
 
-    const detailRegion = screen.getByRole('region', { name: '選択ノードの詳細' });
+    const detailRegion = screen.getByRole('region', { name: '選択ノードの基本情報' });
     expect(within(detailRegion).getByLabelText('タイトル')).toHaveValue('社内FAQ AI');
-    expect(within(detailRegion).getByLabelText('詳細')).toBeInTheDocument();
+    expect(within(detailRegion).getByLabelText('概要')).toBeInTheDocument();
 
-    const descriptionInput = screen.getByLabelText('詳細');
+    const descriptionInput = screen.getByLabelText('概要');
     await user.clear(descriptionInput);
-    await user.type(descriptionInput, '右パネルから更新した詳細');
+    await user.type(descriptionInput, '右パネルから更新した概要');
 
-    expect(detailRegion).toHaveTextContent('右パネルから更新した詳細');
+    expect(detailRegion).toHaveTextContent('右パネルから更新した概要');
   });
 
   test('adds and edits rich node blocks from the thinking panel', async () => {
@@ -470,10 +470,10 @@ describe('App behavior', () => {
   test('switches the right panel between detail, mini, and closed states', async () => {
     const user = await renderStartedApp();
 
-    expect(screen.getByRole('region', { name: '選択ノードの詳細' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '選択ノードの基本情報' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'ミニパネルにする' }));
-    expect(screen.queryByRole('region', { name: '選択ノードの詳細' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '選択ノードの基本情報' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '詳細パネルを開く' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'サイドパネルを閉じる' }));
@@ -481,7 +481,7 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'サイドパネルを開く' }));
     await user.click(screen.getByRole('button', { name: '詳細パネルを開く' }));
-    expect(screen.getByRole('region', { name: '選択ノードの詳細' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '選択ノードの基本情報' })).toBeInTheDocument();
   });
 
   test('autosaves the local map and restores it after remount', async () => {
@@ -764,7 +764,7 @@ describe('App behavior', () => {
 
     await user.click(within(drawer).getByRole('button', { name: 'ミニ' }));
     expect(within(drawer).getByRole('button', { name: 'ミニ' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('region', { name: '選択ノードの詳細' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '選択ノードの基本情報' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '詳細パネルを開く' })).toBeInTheDocument();
 
     await user.click(within(drawer).getByRole('button', { name: '閉じる' }));

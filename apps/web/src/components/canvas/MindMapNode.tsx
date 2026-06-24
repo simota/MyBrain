@@ -258,8 +258,8 @@ export const MindMapNode = memo(function MindMapNode({
           className="node-description-input"
           rows={2}
           value={editing.draft}
-          aria-label="ノードの詳細を編集"
-          placeholder="詳細を入力（Cmd/Ctrl+Enterで確定、空欄で削除）"
+          aria-label="ノードの概要を編集"
+          placeholder="概要を入力（Cmd/Ctrl+Enterで確定、空欄で削除）"
           onChange={handleDescriptionChange}
           onKeyDown={handleDescriptionKeyDown}
           onBlur={commitDescription}
@@ -292,7 +292,7 @@ export const MindMapNode = memo(function MindMapNode({
             beginEditDescription();
           }}
         >
-          ＋ 詳細を追加
+          ＋ 概要を追加
         </small>
       ) : null}
       {showDetails

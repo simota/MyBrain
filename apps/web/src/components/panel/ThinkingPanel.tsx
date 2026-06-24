@@ -314,19 +314,19 @@ export function ThinkingPanel({
       </div>
       <span className="status-pill">{selectedNode.state === 'confirmed' ? '正式ノード・仮説' : '仮説・未検証'}</span>
 
-      <section className="panel-section node-detail" aria-label="選択ノードの詳細">
-        <h2>詳細</h2>
+      <section className="panel-section node-detail" aria-label="選択ノードの基本情報">
+        <h2>基本情報</h2>
         <div className="node-detail-form">
           <label htmlFor="edit-node-title">タイトル</label>
           <input id="edit-node-title" value={editNodeLabel} onChange={(event) => handleTitleChange(event.target.value)} />
         </div>
         <div className="node-detail-form">
-          <label htmlFor="edit-node-description">詳細</label>
+          <label htmlFor="edit-node-description">概要</label>
           <textarea
             id="edit-node-description"
             rows={3}
             value={editDescription}
-            placeholder="詳細を入力"
+            placeholder="概要を入力"
             onChange={(event) => handleDescriptionChange(event.target.value)}
           />
         </div>
