@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { MindMapCanvas } from '../canvas/MindMapCanvas';
-import { NavDrawer, type DrawerKind } from './NavDrawer';
+import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawer';
 import { ThinkingPanel } from '../panel/ThinkingPanel';
 import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
@@ -83,6 +83,16 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
         setNavDrawer((current) => (current === id ? null : id));
         return;
     }
+  }
+
+  function handleSettingsPanelChoice(choice: SettingsPanelChoice) {
+    if (choice === 'closed') {
+      setPanelCollapsed(true);
+      return;
+    }
+
+    setPanelState(choice);
+    setPanelCollapsed(false);
   }
 
   function toggleFullscreen() {
@@ -278,8 +288,14 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
             nodes={ideaMap.nodes}
             selectedNodeLabel={ideaMap.selectedNode.label}
             selectedNodeComments={ideaMap.selectedNodeComments}
+            theme={theme}
+            displayFilter={displayFilter}
+            panelChoice={panelCollapsed ? 'closed' : panelState}
             onSelectNode={ideaMap.setSelectedNodeId}
             onAddNodeComment={ideaMap.addNodeComment}
+            onChangeTheme={onChangeTheme}
+            onSelectDisplayFilter={setDisplayFilter}
+            onSelectPanelChoice={handleSettingsPanelChoice}
             onClose={() => setNavDrawer(null)}
           />
         )}

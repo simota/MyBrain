@@ -866,17 +866,57 @@ describe('App behavior', () => {
     expect(within(drawer).getByText('ヒアリング前にKPIを確認')).toBeInTheDocument();
   });
 
-  test('left rail settings drawer shows an explicit placeholder, not a dead button', async () => {
+  test('left rail settings drawer controls workspace preferences', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: '設定' }));
     const drawer = screen.getByLabelText('設定ドロワー');
 
-    expect(within(drawer).getByText('設定画面は今後対応予定です。')).toBeInTheDocument();
+    expect(within(drawer).getByRole('heading', { name: '作業環境' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mind-map Canvas')).toBeInTheDocument();
+    expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
+
+    await user.selectOptions(within(drawer).getByLabelText('設定 カラーテーマ'), 'ocean');
+    expect(document.querySelector('.studio-shell')).toHaveAttribute('data-theme', 'ocean');
+
+    await user.click(within(drawer).getByRole('button', { name: '子ノードまで' }));
+    expect(within(screen.getByLabelText('表示フィルター')).getByRole('button', { name: '子ノードまで' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByLabelText('Mind-map Canvas').querySelector('[data-node-id="customer"]')).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole('button', { name: 'ミニ' }));
+    expect(within(drawer).getByRole('button', { name: 'ミニ' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('region', { name: '選択ノードの詳細' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '詳細パネルを開く' })).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole('button', { name: '閉じる' }));
+    expect(within(drawer).getByRole('button', { name: '閉じる' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'サイドパネルを開く' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI BtoB SaaS/ })).toHaveAttribute('aria-pressed', 'true');
+
+    expect(within(drawer).getByText('ショートカットヘルプは ? キーで開きます。')).toBeInTheDocument();
+    expect(within(drawer).getByText(/保存\/同期、AI\/API、アカウント、課金、権限、データ削除/)).toBeInTheDocument();
 
     // Clicking 設定 again (now active) closes the drawer.
     await user.click(screen.getByRole('button', { name: '設定' }));
     expect(screen.queryByLabelText('設定ドロワー')).not.toBeInTheDocument();
+  });
+
+  test('settings drawer keeps the map intact when theme persistence fails', async () => {
+    const user = await renderStartedApp();
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('quota');
+    });
+
+    await user.click(screen.getByRole('button', { name: '設定' }));
+    await user.selectOptions(within(screen.getByLabelText('設定ドロワー')).getByLabelText('設定 カラーテーマ'), 'forest');
+
+    expect(screen.getByRole('button', { name: /AI BtoB SaaS/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 1, name: 'AI BtoB SaaS' })).toBeInTheDocument();
+
+    setItemSpy.mockRestore();
   });
 
   test('left rail map button closes an open drawer', async () => {

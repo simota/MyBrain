@@ -1,15 +1,24 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { displayFilters, type DisplayFilterId } from '../../data/constants';
 import type { IdeaNode, NodeComment } from '../../domain/types';
+import { THEMES, type ThemeId } from '../../theme/themes';
 
 export type DrawerKind = 'search' | 'memo' | 'settings';
+export type SettingsPanelChoice = 'detail' | 'mini' | 'closed';
 
 interface NavDrawerProps {
   kind: DrawerKind;
   nodes: IdeaNode[];
   selectedNodeLabel: string;
   selectedNodeComments: NodeComment[];
+  theme: ThemeId;
+  displayFilter: DisplayFilterId;
+  panelChoice: SettingsPanelChoice;
   onSelectNode: (nodeId: string) => void;
   onAddNodeComment: (body: string) => boolean;
+  onChangeTheme: (theme: ThemeId) => void;
+  onSelectDisplayFilter: (filter: DisplayFilterId) => void;
+  onSelectPanelChoice: (choice: SettingsPanelChoice) => void;
   onClose: () => void;
 }
 
@@ -24,8 +33,14 @@ export function NavDrawer({
   nodes,
   selectedNodeLabel,
   selectedNodeComments,
+  theme,
+  displayFilter,
+  panelChoice,
   onSelectNode,
   onAddNodeComment,
+  onChangeTheme,
+  onSelectDisplayFilter,
+  onSelectPanelChoice,
   onClose,
 }: NavDrawerProps) {
   return (
@@ -45,7 +60,16 @@ export function NavDrawer({
           onAddNodeComment={onAddNodeComment}
         />
       ) : null}
-      {kind === 'settings' ? <SettingsDrawer /> : null}
+      {kind === 'settings' ? (
+        <SettingsDrawer
+          theme={theme}
+          displayFilter={displayFilter}
+          panelChoice={panelChoice}
+          onChangeTheme={onChangeTheme}
+          onSelectDisplayFilter={onSelectDisplayFilter}
+          onSelectPanelChoice={onSelectPanelChoice}
+        />
+      ) : null}
     </aside>
   );
 }
@@ -153,11 +177,85 @@ function MemoDrawer({
   );
 }
 
-function SettingsDrawer() {
+function SettingsDrawer({
+  theme,
+  displayFilter,
+  panelChoice,
+  onChangeTheme,
+  onSelectDisplayFilter,
+  onSelectPanelChoice,
+}: {
+  theme: ThemeId;
+  displayFilter: DisplayFilterId;
+  panelChoice: SettingsPanelChoice;
+  onChangeTheme: (theme: ThemeId) => void;
+  onSelectDisplayFilter: (filter: DisplayFilterId) => void;
+  onSelectPanelChoice: (choice: SettingsPanelChoice) => void;
+}) {
   return (
     <div className="nav-drawer-body">
-      <p className="nav-drawer-placeholder">設定画面は今後対応予定です。</p>
-      <p className="nav-drawer-note">カラーテーマの切り替えは上部バーの「テーマ」から行えます。</p>
+      <section className="settings-section" aria-labelledby="settings-workspace-title">
+        <h3 id="settings-workspace-title">作業環境</h3>
+        <label className="settings-field">
+          <span>カラーテーマ</span>
+          <select aria-label="設定 カラーテーマ" value={theme} onChange={(event) => onChangeTheme(event.target.value as ThemeId)}>
+            {THEMES.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-display-title">
+        <h3 id="settings-display-title">キャンバス表示</h3>
+        <div className="settings-button-grid" role="group" aria-label="設定 表示フィルター">
+          {displayFilters.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={displayFilter === item.id ? 'settings-choice active' : 'settings-choice'}
+              aria-pressed={displayFilter === item.id}
+              title={item.description}
+              onClick={() => onSelectDisplayFilter(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-panel-title">
+        <h3 id="settings-panel-title">パネル</h3>
+        <div className="settings-button-grid" role="group" aria-label="設定 右パネル">
+          {[
+            { id: 'detail', label: '詳細' },
+            { id: 'mini', label: 'ミニ' },
+            { id: 'closed', label: '閉じる' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={panelChoice === item.id ? 'settings-choice active' : 'settings-choice'}
+              aria-pressed={panelChoice === item.id}
+              onClick={() => onSelectPanelChoice(item.id as SettingsPanelChoice)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-shortcuts-title">
+        <h3 id="settings-shortcuts-title">ショートカット</h3>
+        <p className="nav-drawer-note">ショートカットヘルプは ? キーで開きます。</p>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-boundary-title">
+        <h3 id="settings-boundary-title">この画面で扱わないこと</h3>
+        <p className="nav-drawer-note">保存/同期、AI/API、アカウント、課金、権限、データ削除は初期設定画面では操作しません。</p>
+      </section>
     </div>
   );
 }
