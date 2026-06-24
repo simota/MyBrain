@@ -19,10 +19,10 @@ export function TopBar({
     <header className="top-bar" aria-label="Top Bar">
       {onBackToHome ? (
         <button type="button" className="brand brand-button" onClick={onBackToHome} title="思考キャンバス一覧へ">
-          IdeaMap Studio
+          MyBrain
         </button>
       ) : (
-        <div className="brand">IdeaMap Studio</div>
+        <div className="brand">MyBrain</div>
       )}
       <div className="project-title">{projectTitle}</div>
       <nav className="display-filter-tabs" aria-label="表示フィルター">

@@ -23,7 +23,7 @@ export type NodePosition = Pick<CSSProperties, 'left' | 'right' | 'top' | 'botto
 // Thinking mode is the top-level concept above per-suggestion perspectives (PromptActionId).
 // Kept in Japanese to match the TopBar tabs and the docs Map.mode enum
 // (docs/07_information_architecture_data_model.md:40).
-export type Mode = '発散' | '深掘り' | '評価' | '検証';
+export type Mode = '発散' | '深掘り' | '評価' | '実験';
 
 export interface IdeaNode {
   id: string;

@@ -44,7 +44,7 @@ describe('TopBar logo navigation', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'IdeaMap Studio' }));
+    await user.click(screen.getByRole('button', { name: 'MyBrain' }));
 
     expect(onBackToHome).toHaveBeenCalledTimes(1);
   });
@@ -52,8 +52,8 @@ describe('TopBar logo navigation', () => {
   test('renders the logo as static text when there is nowhere to go back to', () => {
     render(<TopBar displayFilter="details" onSelectDisplayFilter={vi.fn()} />);
 
-    expect(screen.queryByRole('button', { name: 'IdeaMap Studio' })).not.toBeInTheDocument();
-    expect(screen.getByText('IdeaMap Studio')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'MyBrain' })).not.toBeInTheDocument();
+    expect(screen.getByText('MyBrain')).toBeInTheDocument();
   });
 });
 

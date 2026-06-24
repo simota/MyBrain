@@ -29,7 +29,7 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
       { keys: 'P', label: 'Thinkingパネルを折りたたむ / 開く' },
       { keys: '空白をドラッグ', label: 'キャンバスをパン' },
       { keys: '⌘/Ctrl + ホイール', label: 'ズーム（ホイールのみでパン）' },
-      { keys: '空白をダブルクリック', label: 'その場に新しい仮説を作成' },
+      { keys: '空白をダブルクリック', label: 'その場に新しい実験案を作成' },
     ],
   },
   {

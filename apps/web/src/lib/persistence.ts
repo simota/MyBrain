@@ -170,7 +170,7 @@ function dbModeToLocal(value: unknown): Mode {
     case 'EVALUATION':
       return '評価';
     case 'VALIDATION':
-      return '検証';
+      return '実験';
     case 'DEEP_DIVE':
     default:
       return '深掘り';

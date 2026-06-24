@@ -14,7 +14,7 @@ import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 const themeTemplates = [
   { label: 'BtoB SaaS', theme: 'バックオフィス向けのBtoB SaaS' },
   { label: '個人開発', theme: '個人開発で作れる業務効率化ツール' },
-  { label: '既存事業拡張', theme: '既存顧客に追加提案できる新規サービス' },
+  { label: '既存テーマ拡張', theme: '既存顧客に追加提案できる新規サービス' },
 ];
 
 function isEditableTarget(target: EventTarget | null) {
@@ -265,7 +265,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
     >
       {isFullscreen ? null : (
         <TopBar
-          projectTitle={ideaMap.hasStarted ? ideaMap.theme : '新しい事業テーマ'}
+          projectTitle={ideaMap.hasStarted ? ideaMap.theme : '新しい思考テーマ'}
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
           onBackToHome={onBackToHome}
           displayFilter={displayFilter}
@@ -365,7 +365,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
       ) : (
         <main className="theme-start" aria-label="テーマ入力">
           <form className="theme-form" onSubmit={handleThemeSubmit}>
-            <label htmlFor="theme-input">事業テーマ</label>
+            <label htmlFor="theme-input">思考テーマ</label>
             <textarea
               id="theme-input"
               name="theme"
@@ -383,9 +383,9 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               ))}
             </div>
             <button type="submit" disabled={themeInput.trim().length === 0}>
-              事業仮説を育てる
+              思考実験を育てる
             </button>
-            <p className="theme-note">入力テーマを中心に、思考キャンバスで最初の事業仮説を育てます。</p>
+            <p className="theme-note">入力テーマを中心に、思考キャンバスで最初の思考実験を育てます。</p>
           </form>
         </main>
       )}

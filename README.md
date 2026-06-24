@@ -1,12 +1,12 @@
-# IdeaMap Studio 設計資料パッケージ
+# MyBrain 設計資料パッケージ
 
-このパッケージは、事業アイデア創出・深掘り・検証支援プロダクト **IdeaMap Studio** の設計資料一式です。  
-コンセプトは **「曖昧な事業アイデアを、検証可能な事業仮説まで育てるAI思考キャンバス」** です。
+このパッケージは、思考テーマ創出・深掘り・実験支援プロダクト **MyBrain** の設計資料一式です。
+コンセプトは **「曖昧な思考テーマを、試せる思考実験まで育てるAI思考キャンバス」** です。
 
 ## パッケージ内容
 
 ```text
-IdeaMap_Studio_Design_Package/
+MyBrain_Design_Package/
 ├─ README.md
 ├─ AGENTS.md
 ├─ CLAUDE.md
@@ -148,19 +148,19 @@ python3 -m json.tool apps/web/design_tokens.json
 ## 推奨の読み順
 
 1. `docs/00_executive_summary.md` で全体像を確認
-2. `docs/22_domain_language.md` で「事業仮説を育てる」ための用語を確認
+2. `docs/22_domain_language.md` で「思考実験を育てる」ための用語を確認
 3. `docs/02_mvp_scope.md` でMVP範囲を確認
 4. `docs/03_ux_flows.md` と `docs/04_ui_design_spec.md` で体験・画面を確認
 5. `docs/05_mindmap_interaction_spec.md` と `docs/06_ai_experience_spec.md` でコア仕様を確認
 6. `docs/08_technical_architecture.md` と `docs/13_implementation_handoff.md` で実装検討
-7. `docs/14_alpha_test_plan.md` と `docs/15_alpha_observation_template.md` でAlpha検証を実施
+7. `docs/14_alpha_test_plan.md` と `docs/15_alpha_observation_template.md` でAlpha実験を実施
 8. Alpha No-Go後は `docs/17_v0_1_ux_repair_charter.md`、`docs/19_v0_1_alpha_retest_readiness_kit.md`、`docs/20_v0_1_alpha_retest_evidence_log.md` でリテストを管理
 
 ## 重要な設計方針
 
-- **マインドマップを作るサービスではなく、事業仮説を育てるサービス** として設計する。
+- **マインドマップを作るサービスではなく、思考実験を育てるサービス** として設計する。
 - AIは勝手に図を完成させるのではなく、**ゴースト候補** として候補を提示し、ユーザーが正式化する。
 - UIは中央キャンバスを主役にし、右パネルは「詳細情報」ではなく **思考パネル** とする。
-- MVPでは共同編集やスライド自動生成を後回しにし、**1人のユーザーがアイデアを検証計画まで進める体験** に集中する。
+- MVPでは共同編集やスライド自動生成を後回しにし、**1人のユーザーがアイデアを実験計画まで進める体験** に集中する。
 
 生成日: 2026-06-16

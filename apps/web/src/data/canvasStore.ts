@@ -1,5 +1,5 @@
 // Local, browser-only multi-canvas store. This is the v0.x "minimal local persistence slot"
-// (docs/18_product_roadmap.md TM-0.3a) — NOT the v1.0 DB/auth layer. Each canvas owns one IdeaMap
+// (docs/18_product_roadmap.md TM-0.3a) — NOT the v1.0 DB/auth layer. Each canvas owns one map
 // document (the same shape useIdeaMap persists), keyed separately, plus a small shared index that
 // the home screen lists without loading every full document.
 

@@ -22,7 +22,7 @@ const validDraft: LocalIdeaMapDraft = {
       state: "edited",
       description: "見積もり前の情報整理に時間がかかる。",
       markdownContent: {
-        body: "### 仮説\n見積もり準備を短縮できる\n\n![現状フロー](maps/map-1/nodes/customer-1/flow.png)",
+        body: "### 実験案\n見積もり準備を短縮できる\n\n![現状フロー](maps/map-1/nodes/customer-1/flow.png)",
         updatedAt: "2026-06-23T00:00:00.000Z"
       },
       position: { right: "25%", bottom: "40%" },
@@ -66,7 +66,7 @@ const validDraft: LocalIdeaMapDraft = {
 };
 
 describe("persistence draft schemas", () => {
-  it("maps a local IdeaMap draft into a persistence document without promoting ghosts", () => {
+  it("maps a local map draft into a persistence document without promoting ghosts", () => {
     const parsed = LocalIdeaMapDraftSchema.safeParse(validDraft);
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw new Error("valid draft did not parse");

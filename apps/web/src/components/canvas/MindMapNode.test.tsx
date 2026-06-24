@@ -335,16 +335,16 @@ describe('MindMapNode description editing', () => {
   test('renders markdown blocks on the node card in saved order', () => {
     renderNode({
       markdownContent: {
-        body: '### 見出しブロック\n\n本文ブロック\n\n- [ ] 検証ブロック',
+        body: '### 見出しブロック\n\n本文ブロック\n\n- [ ] 実験ブロック',
         updatedAt: '2026-01-01T00:00:00.000Z',
       },
     });
 
     expect(screen.getByText('見出しブロック')).toBeInTheDocument();
     expect(screen.getByText('本文ブロック')).toBeInTheDocument();
-    expect(screen.getByText('検証ブロック')).toBeInTheDocument();
+    expect(screen.getByText('実験ブロック')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '未完了チェック項目' })).not.toBeChecked();
-    expect(screen.getByRole('button')).toHaveTextContent(/見出しブロック[\s\S]*本文ブロック[\s\S]*検証ブロック/);
+    expect(screen.getByRole('button')).toHaveTextContent(/見出しブロック[\s\S]*本文ブロック[\s\S]*実験ブロック/);
   });
 
   test('renders markdown tables as real HTML tables', () => {

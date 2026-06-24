@@ -55,7 +55,7 @@ export function CommandBar({
     <div className="command-bar" aria-label="Command Bar">
       <div className="command-bar-head">
         <span className="chips-label" id="chips-label">
-          発散・深掘り・評価・検証のどの観点で考えますか
+          発散・深掘り・評価・実験のどの観点で考えますか
         </span>
         <button
           type="button"

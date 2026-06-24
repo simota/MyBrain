@@ -19,7 +19,7 @@ function MarkdownNodeEditor({ nodeId, markdownContent, onUpdateMarkdown }: Markd
           id="markdown-body"
           rows={10}
           value={markdownContent.body}
-          placeholder={'## 仮説\n- 顧客:\n- 課題:\n\n| 項目 | 内容 |\n| --- | --- |'}
+          placeholder={'## 実験案\n- 顧客:\n- 課題:\n\n| 項目 | 内容 |\n| --- | --- |'}
           onChange={(event) => onUpdateMarkdown(nodeId, event.target.value)}
         />
       </div>

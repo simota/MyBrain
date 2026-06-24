@@ -51,7 +51,7 @@ export function CanvasHome({
   return (
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
       <header className="top-bar">
-        <div className="brand">IdeaMap Studio</div>
+        <div className="brand">MyBrain</div>
         <div className="project-title">思考キャンバス一覧</div>
         <label className="theme-select" style={{ marginLeft: 'auto' }}>
           <span className="theme-select-label">テーマ</span>
@@ -80,14 +80,14 @@ export function CanvasHome({
             </button>
             <span className="canvas-home-sync-status">DB復元: {syncStatusLabel(restoreStatus)}</span>
             <button type="button" className="primary-action" onClick={onCreate}>
-              ＋ 事業仮説を始める
+              ＋ 思考実験を始める
             </button>
           </div>
         </div>
 
         {canvases.length === 0 ? (
           <p className="canvas-home-empty">
-            まだ思考キャンバスはありません。最初の事業仮説を始めましょう。
+            まだ思考キャンバスはありません。最初の思考実験を始めましょう。
           </p>
         ) : (
           <ul className="canvas-home-grid" aria-label="キャンバスカード一覧">

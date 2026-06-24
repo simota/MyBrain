@@ -109,7 +109,7 @@ function acceptedNode(input: {
 const openApiDocument = {
   openapi: "3.1.0",
   info: {
-    title: "IdeaMap Backend API",
+    title: "MyBrain Backend API",
     version: "0.1.0"
   },
   paths: {

@@ -53,9 +53,9 @@ describe('useIdeaMap', () => {
     expect(result.current.selectedPromptActionId).toBe('competitor_scan');
 
     act(() => {
-      result.current.setMode('検証');
+      result.current.setMode('実験');
     });
-    expect(result.current.mode).toBe('検証');
+    expect(result.current.mode).toBe('実験');
     expect(result.current.selectedPromptActionId).toBe('mvp_slice');
   });
 
@@ -174,7 +174,7 @@ describe('useIdeaMap', () => {
       expect(result.current.editNodeDescription('root', '説明フィールド')).toBe(true);
     });
     act(() => {
-      expect(result.current.updateNodeMarkdown('root', '### 仮説\nFAQ対応時間を半減できる\n\n- 顧客\n- 課題')).toBe(true);
+      expect(result.current.updateNodeMarkdown('root', '### 実験案\nFAQ対応時間を半減できる\n\n- 顧客\n- 課題')).toBe(true);
     });
 
     const node = result.current.nodes.find((item) => item.id === 'root');
@@ -630,10 +630,10 @@ describe('useIdeaMap', () => {
     });
 
     expect(result.current.markdownDraft).toContain('# 教育現場の業務改善');
-    expect(result.current.markdownDraft).toContain('## 仮説');
+    expect(result.current.markdownDraft).toContain('## 実験案');
     expect(result.current.markdownDraft).toContain('## マップ概要');
     expect(result.current.markdownDraft).toContain('教育現場の業務改善');
-    expect(result.current.markdownDraft).toContain('## 次の検証アクション');
+    expect(result.current.markdownDraft).toContain('## 次の実験アクション');
   });
 
   test('includes markdown body in the Markdown draft', () => {

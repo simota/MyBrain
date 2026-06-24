@@ -518,7 +518,7 @@ function hasCandidates(value: unknown): value is { candidates: Array<{ state: st
   );
 }
 
-describe("IdeaMap backend contract", () => {
+describe("MyBrain backend contract", () => {
   it("returns health status", async () => {
     const res = await createApp().request("/v1/healthz");
     expect(res.status).toBe(200);

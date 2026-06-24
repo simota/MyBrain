@@ -12,7 +12,7 @@ DATABASE_URL ?= postgresql://ideamap:ideamap@localhost:55432/ideamap?schema=publ
 .PHONY: help install dev dev-web dev-server dev-all preview build build-web build-server test test-web test-server typecheck db-up db-down db-validate db-generate db-migrate db-deploy validate-json verify loop-verify loop-status static doctor
 
 help: ## Show available commands.
-	@awk 'BEGIN {FS = ":.*## "; printf "IdeaMap Studio commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "; printf "MyBrain commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 install: ## Install workspace dependencies.
 	$(NPM) install

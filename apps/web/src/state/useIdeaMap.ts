@@ -130,6 +130,11 @@ function isMode(value: unknown): value is Mode {
   return typeof value === 'string' && (modes as string[]).includes(value);
 }
 
+function normalizeMode(value: unknown): Mode {
+  if (value === '検証') return '実験';
+  return isMode(value) ? value : '深掘り';
+}
+
 function getLocalStorage() {
   if (typeof window === 'undefined') return null;
 
@@ -160,7 +165,7 @@ function readLocalDraft(storageKey: string): IdeaMapDraft | null {
       hasStarted: parsed.hasStarted === true,
       theme: parsed.theme,
       // Older drafts predate the mode field; fall back to the default thinking mode.
-      mode: isMode(parsed.mode) ? parsed.mode : '深掘り',
+      mode: normalizeMode(parsed.mode),
       nodes: (parsed.nodes as IdeaNode[]).map((node) => ({ ...node, markdownContent: normalizeNodeMarkdownContent(node) })),
       connections: Array.isArray(parsed.connections) ? (parsed.connections as MindMapConnection[]) : [],
       ghosts: (parsed.ghosts as GhostSuggestion[]).map((ghost) => ({ ...ghost, initialMarkdown: normalizeGhostInitialMarkdown(ghost) })),
@@ -233,7 +238,7 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
   return [
     `# ${input.theme}`,
     '',
-    '## 仮説',
+    '## 実験案',
     `${input.hypothesis.who}では、${input.hypothesis.problem}。${input.hypothesis.solution}ことで価値を作れるのではないか。`,
     '',
     '## マップ概要',
@@ -246,10 +251,10 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
     ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- ノードはまだありません。']),
     ...(selectedMarkdown ? ['', '## 選択ノード本文', selectedMarkdown] : []),
     '',
-    '## 未検証の問い',
+    '## 未実験の問い',
     ...input.hypothesis.openQuestions.map((question) => `- ${question}`),
     '',
-    '## 次の検証アクション',
+    '## 次の実験アクション',
     `- ${input.hypothesis.validation}`,
   ].join('\n');
 }

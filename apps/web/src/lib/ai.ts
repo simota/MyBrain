@@ -49,14 +49,14 @@ const localActionToApiAction: Record<string, ApiSuggestionAction> = {
 
 const mockGhostTemplatesByAction: Record<string, MockGhostTemplate[]> = {
   customer_profile: [
-    { label: '顧客セグメント', type: 'customer', reason: '企業規模、部署、緊急度を分けると初回検証が絞れます。', tone: 'green' },
+    { label: '顧客セグメント', type: 'customer', reason: '企業規模、部署、緊急度を分けると初回実験が絞れます。', tone: 'green' },
     { label: '利用場面', type: 'problem', reason: 'いつ困るのかを特定すると、価値を感じる瞬間が見えます。', tone: 'danger' },
     { label: '決裁者', type: 'revenue', reason: '利用者と支払者が違う可能性を早めに確認します。', tone: 'amber' },
-    { label: '初回接点', type: 'learning', reason: '最初に話を聞ける相手を具体化すると検証が進みます。', tone: 'blue' },
+    { label: '初回接点', type: 'learning', reason: '最初に話を聞ける相手を具体化すると実験が進みます。', tone: 'blue' },
   ],
   problem_frame: [
     { label: '切実な課題', type: 'problem', reason: '放置した時の損失や頻度を言語化すると優先度を判断できます。', tone: 'danger' },
-    { label: '発生タイミング', type: 'problem', reason: '業務のどの瞬間に困るかを絞ると検証質問が鋭くなります。', tone: 'danger' },
+    { label: '発生タイミング', type: 'problem', reason: '業務のどの瞬間に困るかを絞ると実験質問が鋭くなります。', tone: 'danger' },
     { label: '既存回避策', type: 'competitor', reason: '今の手作業や表計算が十分なら新規導入理由が弱くなります。', tone: 'amber' },
     { label: '損失指標', type: 'learning', reason: '時間、ミス、機会損失のどれを測るか先に決めます。', tone: 'blue' },
   ],
@@ -64,11 +64,11 @@ const mockGhostTemplatesByAction: Record<string, MockGhostTemplate[]> = {
     { label: '最小解決策', type: 'solution', reason: '最初は1つの利用場面だけを解決して価値を確認します。', tone: 'purple' },
     { label: '運用導線', type: 'solution', reason: '既存ツールの中で完結すると初回導入の摩擦を下げられます。', tone: 'purple' },
     { label: '人力補完', type: 'mvp', reason: '自動化前に手動運用で成果だけを測れます。', tone: 'purple' },
-    { label: '除外範囲', type: 'risk', reason: '初期検証に不要な高度機能を明確に外します。', tone: 'danger' },
+    { label: '除外範囲', type: 'risk', reason: '初期実験に不要な高度機能を明確に外します。', tone: 'danger' },
   ],
   revenue_model: [
     { label: '月額課金', type: 'revenue', reason: '継続利用の頻度と部署単位の予算で単価を仮置きします。', tone: 'green' },
-    { label: '有料PoC', type: 'revenue', reason: '月額契約前に短期検証費として支払い意思を確認できます。', tone: 'amber' },
+    { label: '有料PoC', type: 'revenue', reason: '月額契約前に短期実験費として支払い意思を確認できます。', tone: 'amber' },
     { label: '成果指標連動', type: 'revenue', reason: '削減時間や増収への近さで高単価化の余地を見ます。', tone: 'green' },
     { label: '稟議条件', type: 'risk', reason: '導入前に必要な成果資料や承認者を特定します。', tone: 'danger' },
   ],
@@ -82,10 +82,10 @@ const mockGhostTemplatesByAction: Record<string, MockGhostTemplate[]> = {
     { label: 'MVPを考える', type: 'mvp', reason: '最初は手動Botで問い合わせ削減の手応えを測れます。', tone: 'purple' },
     { label: '手動で代替', type: 'mvp', reason: '自動化前に人力運用で価値だけを確認できます。', tone: 'purple' },
     { label: '成功条件', type: 'learning', reason: '削減時間や再質問率など、1つだけ測る指標を決めます。', tone: 'blue' },
-    { label: '捨てる範囲', type: 'risk', reason: '最初から権限管理や全社検索に広げると検証が重くなります。', tone: 'danger' },
+    { label: '捨てる範囲', type: 'risk', reason: '最初から権限管理や全社検索に広げると実験が重くなります。', tone: 'danger' },
   ],
   pricing_angle: [
-    { label: '支払い意欲', type: 'risk', reason: '予算部署と有料PoCへの温度感が未検証です。', tone: 'amber' },
+    { label: '支払い意欲', type: 'risk', reason: '予算部署と有料PoCへの温度感が未実験です。', tone: 'amber' },
     { label: '高単価条件', type: 'revenue', reason: '削減額か売上増に近い部署ほど単価を上げやすくなります。', tone: 'green' },
     { label: '有料PoC', type: 'mvp', reason: '月額ではなく短期PoCで支払い意思を先に測れます。', tone: 'purple' },
     { label: '導入稟議', type: 'risk', reason: '稟議に必要な成果指標を事前に聞く必要があります。', tone: 'danger' },

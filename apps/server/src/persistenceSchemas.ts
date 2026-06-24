@@ -35,7 +35,7 @@ const suggestionNodeTypeValues = [
   "learning"
 ] as const;
 
-const modeValues = ["発散", "深掘り", "評価", "検証"] as const;
+const modeValues = ["発散", "深掘り", "評価", "実験", "検証"] as const;
 const confidenceValues = ["unknown", "low", "medium", "high"] as const;
 const evidenceLevelValues = ["none", "assumption", "interview", "landing_page", "paid_commitment"] as const;
 const createdByValues = ["user", "ai"] as const;
@@ -264,6 +264,7 @@ const modeToDbMode: Record<LocalIdeaMapDraft["mode"], DbMapMode> = {
   発散: "DIVERGENCE",
   深掘り: "DEEP_DIVE",
   評価: "EVALUATION",
+  実験: "VALIDATION",
   検証: "VALIDATION"
 };
 

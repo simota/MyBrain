@@ -29,7 +29,7 @@ export function buildHypothesis(selectedNode: IdeaNode, nodes: IdeaNode[]): Hypo
     openQuestions: [
       '現場で最も時間を奪っている質問は何ですか？',
       competitors.length > 0 ? `${competitors[0]}で十分だと判断される条件は何ですか？` : '既存のFAQ運用での失敗経験はありますか？',
-      risks.length > 0 ? `${risks[0]}を最初にどう検証しますか？` : '導入の決め手になりそうな成果指標は何ですか？',
+      risks.length > 0 ? `${risks[0]}を最初にどう実験しますか？` : '導入の決め手になりそうな成果指標は何ですか？',
     ],
   };
 }
@@ -39,7 +39,7 @@ function pickByKeyword(values: string[], keywords: string[]) {
 }
 
 function stripSemanticPrefix(value: string) {
-  return value.replace(/^(顧客|課題|解決策|収益仮説|MVP):\s*/, '').trim();
+  return value.replace(/^(顧客|課題|解決策|収益実験案|MVP):\s*/, '').trim();
 }
 
 function unique(values: string[]) {

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repository is
 
-IdeaMap Studio — an AI thinking canvas that grows vague business ideas into verifiable business hypotheses. The repo is **a design package plus a runnable v0.1 Alpha prototype**, not a production application. Most of the value lives in `docs/` (strategy → handoff), `apps/web/` (the React frontend), and `apps/server/` (the Hono backend). User-facing explanations are written in Japanese; code, identifiers, commands, and filenames stay in English.
+MyBrain — an AI thinking canvas that grows vague thinking themes into testable thought experiments. The repo is **a design package plus a runnable v0.1 Alpha prototype**, not a production application. Most of the value lives in `docs/` (strategy → handoff), `apps/web/` (the React frontend), and `apps/server/` (the Hono backend). User-facing explanations are written in Japanese; code, identifiers, commands, and filenames stay in English.
 
 ## Layout
 
@@ -41,18 +41,18 @@ Key concepts to preserve when editing:
 
 - **Two distinct kinds of map data.** `IdeaNode` is confirmed map state; `GhostSuggestion` is an AI candidate. They are separate types, separate state arrays (`nodes` vs `ghosts`), and must stay separate in UI, future API contracts, and persistence. Accepting a ghost (`acceptGhost`) converts it into a node; dismissing it (`dismissGhost`) must never mutate confirmed nodes.
 - **Design tokens drive styling.** `design_tokens.json` is imported and projected into CSS custom properties via the `cssVars` object. Add new visual constants as tokens, not hardcoded values.
-- **Hypothesis is derived, not stored.** `buildHypothesis()` recomputes a `HypothesisSnapshot` from the selected node and its typed children (customer/problem/solution/risk/mvp/competitor). The right-side **Thinking Panel** renders hypothesis, open questions, and the next validation action — it is a thinking surface, not a generic details inspector.
+- **Experiment draft is derived, not stored.** `buildHypothesis()` recomputes the internal `HypothesisSnapshot` from the selected node and its typed children (customer/problem/solution/risk/mvp/competitor). The right-side **Thinking Panel** renders an experiment draft, open questions, and the next experiment action — it is a thinking surface, not a generic details inspector.
 - AI is **mocked/local** in the Alpha. There are no real model calls yet.
 
 ## Product invariants (do not violate)
 
 These come from `docs/CHARTER.md` and define the product:
 
-- IdeaMap Studio is an **AI thinking canvas, not a generic mind-map generator**.
+- MyBrain is an **AI thinking canvas, not a generic mind-map generator**.
 - AI proposes candidates as **ghost nodes**; it must never silently commit nodes. The user accepts before anything becomes confirmed map data.
 - Visible AI suggestions are limited to **6 or fewer**.
-- When real AI is added, output **must be schema-validated before reaching UI state**, and raw user ideas / prompts / provider responses / tokens must never be logged. Treat user business ideas and prompts as sensitive.
-- The right panel stays a Thinking Panel (hypothesis / questions / next action); AI copy stays tentative, evidence-aware, and validation-oriented.
+- When real AI is added, output **must be schema-validated before reaching UI state**, and raw user thinking themes / prompts / provider responses / tokens must never be logged. Treat user thinking themes and prompts as sensitive.
+- The right panel stays a Thinking Panel (experiment draft / questions / next action); AI copy stays tentative, evidence-aware, and experiment-oriented.
 
 ## Scope guardrails
 
