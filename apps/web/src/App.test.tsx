@@ -423,25 +423,7 @@ describe('App behavior', () => {
     expect(screen.getByRole('heading', { level: 1, name: '新しい枝' })).toBeInTheDocument();
   });
 
-  test('shows local evaluation and confidence reasons', async () => {
-    await renderStartedApp();
-
-    expect(screen.getByText('評価・確信度')).toBeInTheDocument();
-    expect(screen.getAllByText('市場性').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('支払い意欲').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('検証容易性').length).toBeGreaterThan(0);
-    expect(screen.getByText(/予算部署と有料PoCの条件はまだ仮説です。/)).toBeInTheDocument();
-  });
-
-  test('shows a local two-axis evaluation map', async () => {
-    await renderStartedApp();
-
-    expect(screen.getByText('2軸評価マップ')).toBeInTheDocument();
-    expect(screen.getByLabelText('市場性 × 検証容易性')).toBeInTheDocument();
-    expect(screen.getByText('検証候補')).toBeInTheDocument();
-  });
-
-  test('adds, edits, and deletes nodes from the thinking panel', async () => {
+  test('edits the selected node title from the thinking panel', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /営業支援/ }));
@@ -449,38 +431,6 @@ describe('App behavior', () => {
     await user.type(screen.getByLabelText('タイトル'), '営業AI支援');
 
     expect(screen.getByRole('heading', { level: 1, name: '営業AI支援' })).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText('新しい仮説枝'), '導入前チェック');
-    await user.click(screen.getByRole('button', { name: '追加' }));
-
-    expect(screen.getByRole('button', { name: /導入前チェック/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { level: 1, name: '導入前チェック' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '削除' }));
-
-    expect(screen.queryByRole('button', { name: /導入前チェック/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: '営業AI支援' })).toBeInTheDocument();
-  });
-
-  test('shows local organizing suggestions for merge clustering and weak idea retreat', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: '整理案を見る' }));
-
-    expect(screen.getByText(/統合候補:/)).toBeInTheDocument();
-    expect(screen.getByText(/クラスタ:/)).toBeInTheDocument();
-    expect(screen.getByText(/退避候補:/)).toBeInTheDocument();
-  });
-
-  test('opens a local submap preview for the selected branch', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-    await user.click(screen.getByRole('button', { name: 'サブマップを開く' }));
-
-    expect(screen.getByText('社内FAQ AI 詳細サブマップ')).toBeInTheDocument();
-    expect(screen.getAllByText('顧客').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('課題').length).toBeGreaterThan(0);
   });
 
   test('shows selected node details from the map data and edits the description', async () => {
@@ -534,40 +484,6 @@ describe('App behavior', () => {
     expect(screen.getByRole('region', { name: '選択ノードの詳細' })).toBeInTheDocument();
   });
 
-  test('records local validation learnings without interview records', async () => {
-    const user = await renderStartedApp();
-
-    await user.type(screen.getByLabelText('検証学習メモ'), '価格条件はまだ弱い');
-    await user.click(screen.getByRole('button', { name: '学びを追加' }));
-
-    expect(screen.getByText('価格条件はまだ弱い')).toBeInTheDocument();
-    expect(screen.getByText(/参加者記録や引用ではありません。/)).toBeInTheDocument();
-  });
-
-  test('records node comments per selected node', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: /営業支援/ }));
-    await user.type(screen.getByLabelText('ノードコメント'), '営業チーム観点で要確認');
-    await user.click(screen.getByRole('button', { name: 'コメントを追加' }));
-
-    expect(screen.getByText('営業チーム観点で要確認')).toBeInTheDocument();
-    expect(screen.getByText(/DB同期済みのマップでは自動保存対象です。/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-    expect(screen.queryByText('営業チーム観点で要確認')).not.toBeInTheDocument();
-  });
-
-  test('shows Notion export as a disabled local contract only', async () => {
-    await renderStartedApp();
-
-    expect(screen.getByLabelText('Notion連携ローカル契約')).toBeInTheDocument();
-    expect(screen.getByText('Markdown外部保存はPost-MVPまで未接続')).toBeInTheDocument();
-    expect(screen.getByText('認証: 未設定 / API送信なし')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Notionへ保存' })).toBeDisabled();
-    expect(screen.getByText(/Notion認証情報、ワークスペースID、外部保存は扱いません。/)).toBeInTheDocument();
-  });
-
   test('autosaves the local map and restores it after remount', async () => {
     const user = await renderStartedApp('製造業向けAI');
 
@@ -575,8 +491,6 @@ describe('App behavior', () => {
     await user.clear(screen.getByLabelText('タイトル'));
     await user.type(screen.getByLabelText('タイトル'), '製造業営業AI');
 
-    expect(screen.getByLabelText('ブラウザ内保存復元')).toBeInTheDocument();
-    expect(screen.getByText('ブラウザ内に自動保存中')).toBeInTheDocument();
     expect(localStorage.getItem(CANVAS_DOC_KEY)).toContain('製造業営業AI');
 
     // Remount lands on the canvas list (the TOP page); reopening the canvas restores the autosaved edit.
@@ -584,22 +498,6 @@ describe('App behavior', () => {
     await user.click(screen.getByRole('button', { name: '製造業向けAI を開く' }));
 
     expect(screen.getAllByRole('heading', { level: 1, name: '製造業営業AI' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/ローカル保存は常に維持されます。/).length).toBeGreaterThan(0);
-  });
-
-  test('generates and copies Markdown output locally', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: 'Markdownを生成' }));
-
-    expect(screen.getByLabelText('Markdown出力プレビュー')).toBeInTheDocument();
-    expect(screen.getByText(/# AI BtoB SaaS/)).toBeInTheDocument();
-    expect(screen.getByText(/## 仮説/)).toBeInTheDocument();
-    expect(screen.getByText(/## マップ概要/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Markdownをコピー' }));
-
-    expect(screen.getByText('Markdownをクリップボードにコピーしました。')).toBeInTheDocument();
   });
 
   test('supports keyboard shortcuts for node navigation, creation, command focus, and ghost generation', async () => {
@@ -764,26 +662,6 @@ describe('App behavior', () => {
     expect(screen.queryByRole('button', { name: /切実な課題/ })).not.toBeInTheDocument();
   });
 
-  test('expands the next validation action into a local interview plan', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-
-    const nextAction = screen.getByRole('button', { name: /検証アクションを作る/ });
-    expect(nextAction).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('30分で確認する質問')).not.toBeInTheDocument();
-
-    await user.click(nextAction);
-
-    expect(nextAction).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('30分で確認する質問')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '検証アクション' })).toBeInTheDocument();
-    expect(screen.getByText(/MVP:/)).toBeInTheDocument();
-    expect(screen.getByText(/LP:/)).toBeInTheDocument();
-    expect(screen.getByText('成功条件')).toBeInTheDocument();
-    expect(screen.getByText(/これはローカルの検証メモで、参加者記録ではありません。/)).toBeInTheDocument();
-  });
-
   test('defaults to the detail display filter on the started map', async () => {
     await renderStartedApp();
 
@@ -944,19 +822,14 @@ describe('App behavior', () => {
     expect(screen.queryByRole('button', { name: 'サイドパネルを開く' })).not.toBeInTheDocument();
   });
 
-  test('closes the local validation plan when selecting another node', async () => {
+  test('updates the panel title when selecting another node', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-    const nextAction = screen.getByRole('button', { name: /検証アクションを作る/ });
-    await user.click(nextAction);
-    expect(nextAction).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('30分で確認する質問')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '社内FAQ AI' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /営業支援/ }));
 
-    expect(screen.getByRole('button', { name: /検証アクションを作る/ })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('30分で確認する質問')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
   });
 
@@ -1049,30 +922,6 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: /新しい枝/ })).toBeInTheDocument();
   });
 
-  test('clears validation logs when switching to a different node', async () => {
-    const user = await renderStartedApp();
-
-    // Add a log entry on the default selected node (root).
-    await user.type(screen.getByLabelText('検証学習メモ'), 'ルートで得た学び');
-    await user.click(screen.getByRole('button', { name: '学びを追加' }));
-    expect(screen.getByText('ルートで得た学び')).toBeInTheDocument();
-
-    // Switch to a different node — logs from the previous node must not be visible.
-    await user.click(screen.getByRole('button', { name: /営業支援/ }));
-    expect(screen.queryByText('ルートで得た学び')).not.toBeInTheDocument();
-  });
-
-  test('validation log form appends local learning notes from the details tools', async () => {
-    const user = await renderStartedApp();
-
-    const logInput = screen.getByLabelText('検証学習メモ');
-    expect(logInput).toHaveAttribute('id', 'validation-log-text');
-
-    await user.type(logInput, '初回ヒアリングで得た学び');
-    await user.click(screen.getByRole('button', { name: '学びを追加' }));
-
-    expect(screen.getByText('初回ヒアリングで得た学び')).toBeInTheDocument();
-  });
 });
 
 describe('Canvas home CRUD', () => {

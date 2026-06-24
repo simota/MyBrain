@@ -351,30 +351,16 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
             </button>
           ) : (
             <ThinkingPanel
-              hypothesis={ideaMap.hypothesis}
               selectedNode={ideaMap.selectedNode}
               childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
-              visibleGhosts={ideaMap.visibleGhosts}
-              selectedNodeComments={ideaMap.selectedNodeComments}
-              selectedNodeValidationLogs={ideaMap.selectedNodeValidationLogs}
-              hypothesisHistory={ideaMap.hypothesisHistory}
-              exportHistory={ideaMap.exportHistory}
-              remoteSaveStatus={ideaMap.remoteSaveStatus}
-              markdownDraft={ideaMap.markdownDraft}
               panelState={panelState}
               richContent={ideaMap.selectedNodeRichContent}
-              onAddNode={ideaMap.addChildNode}
               onEditNode={ideaMap.editSelectedNode}
               onEditNodeDescription={ideaMap.editNodeDescription}
               onAddRichBlock={ideaMap.addRichBlock}
               onUpdateRichBlock={ideaMap.updateRichBlock}
               onDeleteRichBlock={ideaMap.deleteRichBlock}
               onUploadRichImageBlock={ideaMap.uploadRichImageBlock}
-              onDeleteNode={ideaMap.deleteSelectedNode}
-              onAddNodeComment={ideaMap.addNodeComment}
-              onAddValidationLog={ideaMap.addValidationLog}
-              onLoadExportHistory={ideaMap.loadExportHistory}
-              onCopyMarkdown={ideaMap.copyMarkdownToClipboard}
               onCollapse={() => setPanelCollapsed(true)}
               onTogglePanelState={() => setPanelState((current) => (current === 'detail' ? 'mini' : 'detail'))}
             />
