@@ -5,6 +5,7 @@ import {
   richBlockLabel,
   serializeRichBlockForEditing,
 } from '../../domain/richContent';
+import { deriveNodeDisplayMarker } from '../../domain/nodeContent';
 import type {
   GhostSuggestion,
   HypothesisSnapshot,
@@ -78,12 +79,9 @@ function EvaluationList({ evaluationItems }: EvaluationListProps) {
   );
 }
 
-type AddableRichBlockType = Exclude<RichBlockType, 'image'>;
+type AddableRichBlockType = Exclude<RichBlockType, 'image' | 'hypothesis' | 'evidence' | 'validation_action'>;
 
 const richBlockTypes: AddableRichBlockType[] = [
-  'hypothesis',
-  'evidence',
-  'validation_action',
   'paragraph',
   'heading',
   'bullet_list',
@@ -136,8 +134,8 @@ function RichNodeEditor({
   }
 
   return (
-    <section className="panel-section rich-editor" aria-label="リッチノードエディター">
-      <h2>事業仮説の本文</h2>
+    <section className="panel-section rich-editor" aria-label="ノードコンテナ">
+      <h2>コンテナ</h2>
       <form className="rich-block-add" onSubmit={handleAddBlock}>
         <label htmlFor="rich-block-type">ブロック</label>
         <select id="rich-block-type" value={blockType} onChange={(event) => setBlockType(event.target.value as AddableRichBlockType)}>
@@ -170,7 +168,7 @@ function RichNodeEditor({
       </div>
 
       {richContent.blocks.length === 0 ? (
-        <p className="panel-note">本文ブロックはまだありません。事業仮説、根拠、検証アクションや自由メモを追加できます。</p>
+        <p className="panel-note">ブロックはまだありません。</p>
       ) : (
         <div className="rich-block-list">
           {richContent.blocks.map((block) => (
@@ -305,7 +303,6 @@ interface ThinkingPanelProps {
   onDeleteNode: () => boolean;
   onAddNodeComment: (body: string) => boolean;
   onAddValidationLog: (body: string) => boolean;
-  onSaveHypothesisSnapshot: () => Promise<boolean>;
   onLoadExportHistory: () => Promise<boolean>;
   onCopyMarkdown: () => Promise<boolean>;
   // Collapse the panel into the canvas (a reopen affordance lives in the workspace). Optional so the
@@ -337,7 +334,6 @@ export function ThinkingPanel({
   onDeleteNode,
   onAddNodeComment,
   onAddValidationLog,
-  onSaveHypothesisSnapshot,
   onLoadExportHistory,
   onCopyMarkdown,
   onCollapse,
@@ -348,7 +344,6 @@ export function ThinkingPanel({
   const [isSubmapOpen, setIsSubmapOpen] = useState(false);
   const [isMarkdownOpen, setIsMarkdownOpen] = useState(false);
   const [markdownCopyStatus, setMarkdownCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const [hypothesisSaveStatus, setHypothesisSaveStatus] = useState<'idle' | 'saved' | 'failed'>('idle');
   const [exportHistoryStatus, setExportHistoryStatus] = useState<'idle' | 'loaded' | 'failed'>('idle');
   const [newNodeLabel, setNewNodeLabel] = useState('');
   const [editNodeLabel, setEditNodeLabel] = useState(selectedNode.label);
@@ -359,7 +354,7 @@ export function ThinkingPanel({
   const confidenceLabel = hypothesis.confidence === 'high' ? '高' : hypothesis.confidence === 'medium' ? '中' : '低';
   const evaluationItems = [
     { label: '市場性', value: confidenceLabel, reason: `${hypothesis.who}の課題頻度を確認する必要があります。` },
-    { label: '支払い意欲', value: selectedNode.type === 'revenue' ? '中' : '低', reason: '予算部署と有料PoCの条件はまだ仮説です。' },
+    { label: '支払い意欲', value: hasRevenueSignal(richContent) ? '中' : '低', reason: '予算部署と有料PoCの条件はまだ仮説です。' },
     { label: '検証容易性', value: '中', reason: `${hypothesis.validation}から小さく検証できます。` },
   ];
   const validationActions = [
@@ -385,7 +380,6 @@ export function ThinkingPanel({
     setIsSubmapOpen(false);
     setIsMarkdownOpen(false);
     setMarkdownCopyStatus('idle');
-    setHypothesisSaveStatus('idle');
     setExportHistoryStatus('idle');
     setNewNodeLabel('');
     setEditNodeLabel(selectedNode.label);
@@ -398,14 +392,14 @@ export function ThinkingPanel({
     if (onAddNode(newNodeLabel)) setNewNodeLabel('');
   }
 
-  function handleEditNode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onEditNode(editNodeLabel);
+  function handleTitleChange(value: string) {
+    setEditNodeLabel(value);
+    if (value.trim()) onEditNode(value);
   }
 
-  function handleEditDescription(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onEditNodeDescription(selectedNode.id, editDescription);
+  function handleDescriptionChange(value: string) {
+    setEditDescription(value);
+    onEditNodeDescription(selectedNode.id, value);
   }
 
   function handleValidationLogSubmit(event: FormEvent<HTMLFormElement>) {
@@ -424,12 +418,6 @@ export function ThinkingPanel({
   async function handleCopyMarkdown() {
     const copied = await onCopyMarkdown();
     setMarkdownCopyStatus(copied ? 'copied' : 'failed');
-  }
-
-  async function handleSaveHypothesisSnapshot() {
-    setHypothesisSaveStatus('idle');
-    const saved = await onSaveHypothesisSnapshot();
-    setHypothesisSaveStatus(saved ? 'saved' : 'failed');
   }
 
   async function handleLoadExportHistory() {
@@ -495,35 +483,20 @@ export function ThinkingPanel({
 
       <section className="panel-section node-detail" aria-label="選択ノードの詳細">
         <h2>詳細</h2>
-        <p className={selectedNode.description ? 'node-detail-text' : 'node-detail-text empty'}>
-          {selectedNode.description ?? '説明はまだありません。キャンバス上か下のノード操作から追記できます。'}
-        </p>
-        <dl className="node-detail-grid">
-          <div>
-            <dt>種類</dt>
-            <dd>{nodeTypeLabel(selectedNode.type)}</dd>
-          </div>
-          <div>
-            <dt>状態</dt>
-            <dd>{nodeStateLabel(selectedNode.state)}</dd>
-          </div>
-          <div>
-            <dt>確信度</dt>
-            <dd>{confidenceLabelFor(selectedNode.confidence ?? 'unknown')}</dd>
-          </div>
-          <div>
-            <dt>根拠</dt>
-            <dd>{evidenceLevelLabel(selectedNode.evidenceLevel ?? 'assumption')}</dd>
-          </div>
-          <div>
-            <dt>作成</dt>
-            <dd>{selectedNode.createdBy === 'ai' ? 'ゴースト候補から正式化' : 'ユーザー作成'}</dd>
-          </div>
-          <div>
-            <dt>仮説枝</dt>
-            <dd>{childNodes.length}件</dd>
-          </div>
-        </dl>
+        <div className="node-detail-form">
+          <label htmlFor="edit-node-title">タイトル</label>
+          <input id="edit-node-title" value={editNodeLabel} onChange={(event) => handleTitleChange(event.target.value)} />
+        </div>
+        <div className="node-detail-form">
+          <label htmlFor="edit-node-description">詳細</label>
+          <textarea
+            id="edit-node-description"
+            rows={3}
+            value={editDescription}
+            placeholder="詳細を入力"
+            onChange={(event) => handleDescriptionChange(event.target.value)}
+          />
+        </div>
         {selectedNode.subitems?.length ? (
           <ul className="node-detail-list" aria-label="詳細項目">
             {selectedNode.subitems.map((item) => (
@@ -536,24 +509,10 @@ export function ThinkingPanel({
             {childNodes.map((node) => (
               <li key={node.id}>
                 <strong>{node.label}</strong>
-                <span>{node.description ?? nodeTypeLabel(node.type)}</span>
+                <span>{node.description ?? deriveNodeDisplayMarker(node).label}</span>
               </li>
             ))}
           </ul>
-        ) : null}
-      </section>
-
-      <section className="panel-section">
-        <h2>事業仮説</h2>
-        <p>
-          {hypothesis.who}では、{hypothesis.problem}。{hypothesis.solution}ことで、
-          質問対応工数と新人教育コストを削減できるのではないか。最初の検証として、{hypothesis.validation}。
-        </p>
-        <button className="panel-toggle" type="button" onClick={handleSaveHypothesisSnapshot}>
-          仮説を保存
-        </button>
-        {hypothesisSaveStatus !== 'idle' ? (
-          <p className="panel-note">{hypothesisSaveStatus === 'saved' ? '仮説スナップショットをDBに保存しました。' : 'DB未接続または保存に失敗しました。'}</p>
         ) : null}
       </section>
 
@@ -613,25 +572,6 @@ export function ThinkingPanel({
 
       <section className="panel-section node-ops" aria-label="ノード操作">
         <h2>正式ノード操作</h2>
-        <form className="node-op-form" onSubmit={handleEditNode}>
-          <label htmlFor="edit-node-label">表示名</label>
-          <input id="edit-node-label" value={editNodeLabel} onChange={(event) => setEditNodeLabel(event.target.value)} />
-          <button type="submit" disabled={editNodeLabel.trim().length === 0}>
-            名前を更新
-          </button>
-        </form>
-        <form className="node-op-form" onSubmit={handleEditDescription}>
-          <label htmlFor="edit-node-description">詳細</label>
-          <textarea
-            id="edit-node-description"
-            rows={3}
-            value={editDescription}
-            onChange={(event) => setEditDescription(event.target.value)}
-          />
-          <button type="submit">
-            詳細を更新
-          </button>
-        </form>
         <form className="node-op-form" onSubmit={handleAddNode}>
           <label htmlFor="new-node-label">新しい仮説枝</label>
           <input id="new-node-label" value={newNodeLabel} onChange={(event) => setNewNodeLabel(event.target.value)} />
@@ -844,76 +784,27 @@ function remoteSaveStatusLabel(status: ThinkingPanelProps['remoteSaveStatus']) {
   }
 }
 
-function nodeTypeLabel(type: IdeaNode['type']) {
-  switch (type) {
-    case 'root':
-      return 'テーマ';
-    case 'customer':
-      return '顧客';
-    case 'problem':
-      return '課題';
-    case 'solution':
-      return '解決策';
-    case 'revenue':
-      return '収益';
-    case 'competitor':
-      return '競合';
-    case 'risk':
-      return 'リスク';
-    case 'mvp':
-      return 'MVP';
-    case 'learning':
-      return '学び';
-    case 'idea':
-      return 'アイデア';
-  }
-}
-
-function nodeStateLabel(state: IdeaNode['state']) {
-  switch (state) {
-    case 'confirmed':
-      return '正式ノード';
-    case 'edited':
-      return '編集済み';
-    case 'hypothesis':
-      return '仮説';
-    case 'validating':
-      return '検証中';
-    case 'learned':
-      return '学習済み';
-    case 'rejected':
-      return '却下';
-    case 'focused':
-      return '注目';
-  }
-}
-
-function confidenceLabelFor(confidence: HypothesisSnapshot['confidence']) {
-  switch (confidence) {
-    case 'high':
-      return '高';
-    case 'medium':
-      return '中';
-    case 'low':
-      return '低';
-    case 'unknown':
-      return '未設定';
-  }
-}
-
-function evidenceLevelLabel(level: NonNullable<IdeaNode['evidenceLevel']>) {
-  switch (level) {
-    case 'none':
-      return 'なし';
-    case 'assumption':
-      return '仮定';
-    case 'interview':
-      return 'ヒアリング';
-    case 'landing_page':
-      return 'LP検証';
-    case 'paid_commitment':
-      return '有償コミット';
-  }
+function hasRevenueSignal(content: NodeRichContent) {
+  const text = content.blocks.flatMap((block) => {
+    switch (block.type) {
+      case 'paragraph':
+      case 'heading':
+      case 'hypothesis':
+      case 'evidence':
+      case 'validation_action':
+        return [block.text];
+      case 'bullet_list':
+      case 'checklist':
+        return block.items.map((item) => item.text);
+      case 'simple_table':
+        return block.rows.flat();
+      case 'link_quote':
+        return [block.quote, block.note ?? ''];
+      case 'image':
+        return [block.altText];
+    }
+  }).join('\n');
+  return /支払い|有料|価格|課金|収益|月額|予算/.test(text);
 }
 
 function formatDateTimeLabel(value: string) {

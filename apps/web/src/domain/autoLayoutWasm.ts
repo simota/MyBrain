@@ -1,4 +1,5 @@
 import type { IdeaNode, NodePosition } from './types';
+import { isRootNode } from './nodeContent';
 import wasmUrl from '../wasm/canvas_layout.wasm?url';
 
 const RECORD_FIELDS = 3;
@@ -130,7 +131,7 @@ function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[]) {
     const parentIndex = node.parentId ? indexById.get(node.parentId) : undefined;
     const base = inputPtr + index * RECORD_FIELDS * BYTES_PER_I32;
     memory.setInt32(base, parentIndex ?? -1, true);
-    memory.setInt32(base + BYTES_PER_I32, node.id === 'root' || node.type === 'root' ? 1 : 0, true);
+    memory.setInt32(base + BYTES_PER_I32, isRootNode(node) ? 1 : 0, true);
     memory.setInt32(base + BYTES_PER_I32 * 2, node.subitems?.length ?? 0, true);
   }
 }

@@ -1,5 +1,6 @@
 import type { Confidence, GhostSuggestion, HypothesisSnapshot, IdeaNode, MindMapConnection, Mode, NodeComment, NodeType } from '../domain/types';
 import type { PromptActionId } from '../data/constants';
+import { normalizeGhostInitialBlocks, normalizeNodeRichContent } from '../domain/nodeContent';
 
 const LOCAL_SUBJECT_KEY = 'ideamap.persistence-subject.v1';
 const AUTH_TOKEN_KEY = 'ideamap.auth-token.v1';
@@ -285,7 +286,7 @@ function toLocalDraft(value: unknown): RestoredRemoteMap | null {
     if (!localId) return [];
     const description = asString(item.description) ?? '';
     const parentId = typeof item.parent_id === 'string' ? dbToLocalNodeId.get(item.parent_id) : undefined;
-    return [{
+    const node: IdeaNode = {
       id: localId,
       label: item.label,
       type: nodeType(item.type),
@@ -297,7 +298,8 @@ function toLocalDraft(value: unknown): RestoredRemoteMap | null {
       createdBy: createdBy(item.created_by),
       confidence: confidence(item.confidence),
       evidenceLevel: evidenceLevel(item.evidence_level),
-    }];
+    };
+    return [{ ...node, richContent: normalizeNodeRichContent(node) }];
   });
   const nodeIds = new Set(nodes.map((node) => node.id));
   if (nodes.length === 0) return null;
@@ -321,14 +323,16 @@ function toLocalDraft(value: unknown): RestoredRemoteMap | null {
     if (!nodeIds.has(parentId)) return [];
     return item.suggested_nodes_json.flatMap((candidate): GhostSuggestion[] => {
       if (!isRecord(candidate) || typeof candidate.id !== 'string' || typeof candidate.label !== 'string') return [];
-      return [{
+      const ghost: GhostSuggestion = {
         id: candidate.id,
         label: candidate.label,
         type: ghostType(candidate.type),
         reason: asString(candidate.reason) ?? '',
         position: ghostPosition(candidate.position),
         parentId,
-      }];
+        initialBlocks: [],
+      };
+      return [{ ...ghost, initialBlocks: normalizeGhostInitialBlocks(ghost) }];
     });
   }) : [];
   const nodeComments = Array.isArray(value.node_comments) ? value.node_comments.flatMap((item): NodeComment[] => {

@@ -445,9 +445,8 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /営業支援/ }));
-    await user.clear(screen.getByLabelText('表示名'));
-    await user.type(screen.getByLabelText('表示名'), '営業AI支援');
-    await user.click(screen.getByRole('button', { name: '名前を更新' }));
+    await user.clear(screen.getByLabelText('タイトル'));
+    await user.type(screen.getByLabelText('タイトル'), '営業AI支援');
 
     expect(screen.getByRole('heading', { level: 1, name: '営業AI支援' })).toBeInTheDocument();
 
@@ -490,13 +489,12 @@ describe('App behavior', () => {
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
 
     const detailRegion = screen.getByRole('region', { name: '選択ノードの詳細' });
-    expect(detailRegion).toHaveTextContent('仮説・未検証');
-    expect(detailRegion).toHaveTextContent('アイデア');
+    expect(within(detailRegion).getByLabelText('タイトル')).toHaveValue('社内FAQ AI');
+    expect(within(detailRegion).getByLabelText('詳細')).toBeInTheDocument();
 
     const descriptionInput = screen.getByLabelText('詳細');
     await user.clear(descriptionInput);
     await user.type(descriptionInput, '右パネルから更新した詳細');
-    await user.click(screen.getByRole('button', { name: '詳細を更新' }));
 
     expect(detailRegion).toHaveTextContent('右パネルから更新した詳細');
   });
@@ -504,16 +502,17 @@ describe('App behavior', () => {
   test('adds and edits rich node blocks from the thinking panel', async () => {
     const user = await renderStartedApp();
 
-    await user.selectOptions(screen.getByLabelText('ブロック'), 'hypothesis');
+    await user.selectOptions(screen.getByLabelText('ブロック'), 'heading');
     await user.type(screen.getByLabelText('内容'), 'FAQ対応時間を半減できる');
     await user.click(screen.getByRole('button', { name: 'ブロックを追加' }));
 
-    expect(screen.getByText('仮説を編集')).toBeInTheDocument();
+    expect(screen.getByText('見出しを編集')).toBeInTheDocument();
     expect(screen.getByDisplayValue('FAQ対応時間を半減できる')).toBeInTheDocument();
 
-    await user.clear(screen.getByLabelText('仮説を編集'));
-    await user.type(screen.getByLabelText('仮説を編集'), '一次回答を自動化できる');
-    await user.click(screen.getByRole('button', { name: '更新' }));
+    const headingEditor = screen.getByLabelText('見出しを編集');
+    await user.clear(headingEditor);
+    await user.type(headingEditor, '一次回答を自動化できる');
+    await user.click(within(headingEditor.closest('article') as HTMLElement).getByRole('button', { name: '更新' }));
 
     expect(localStorage.getItem(CANVAS_DOC_KEY)).toContain('一次回答を自動化できる');
   });
@@ -573,9 +572,8 @@ describe('App behavior', () => {
     const user = await renderStartedApp('製造業向けAI');
 
     await user.click(screen.getByRole('button', { name: /営業支援/ }));
-    await user.clear(screen.getByLabelText('表示名'));
-    await user.type(screen.getByLabelText('表示名'), '製造業営業AI');
-    await user.click(screen.getByRole('button', { name: '名前を更新' }));
+    await user.clear(screen.getByLabelText('タイトル'));
+    await user.type(screen.getByLabelText('タイトル'), '製造業営業AI');
 
     expect(screen.getByLabelText('ブラウザ内保存復元')).toBeInTheDocument();
     expect(screen.getByText('ブラウザ内に自動保存中')).toBeInTheDocument();

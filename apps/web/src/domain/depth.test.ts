@@ -53,6 +53,7 @@ describe('ghostDepth', () => {
       label: 'g',
       type: 'risk',
       reason: 'r',
+      initialBlocks: [{ id: 'ghost-1-validation-1', type: 'validation_action', text: 'r' }],
       position: { left: '0%', top: '0%' },
       parentId: 'b',
     };

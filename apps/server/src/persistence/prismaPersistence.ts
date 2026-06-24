@@ -399,8 +399,11 @@ export class PrismaPersistenceService implements PersistenceService {
           mapId: input.map_id,
           parentId,
           label: input.suggestion.label,
-          type: upper(input.suggestion.type),
+          type: upper(input.suggestion.type ?? "idea"),
           state: "CONFIRMED",
+          richContentJson: input.suggestion.initialBlocks
+            ? ({ blocks: input.suggestion.initialBlocks, assets: [], updatedAt: new Date().toISOString() } as Prisma.InputJsonValue)
+            : Prisma.DbNull,
           positionX: input.position_x,
           positionY: input.position_y,
           confidence: upper(input.suggestion.confidence),

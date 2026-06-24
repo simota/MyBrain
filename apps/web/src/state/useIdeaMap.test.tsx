@@ -20,6 +20,7 @@ function ghost(index: number): GhostSuggestion {
     label: `追加提案${index}`,
     type: 'risk',
     reason: `理由${index}`,
+    initialBlocks: [{ id: `ghost-extra-${index}-validation-1`, type: 'validation_action', text: `理由${index}` }],
     position: { left: `${index}%`, top: `${index}%` },
     parentId: 'faq',
   };

@@ -4,6 +4,7 @@ import { MAX_VISIBLE_GHOSTS, modeToDefaultAction, modes, promptActions, type Pro
 import { initialGhosts, initialNodes, makeRootNode } from '../data/seed';
 import { computeAutoLayout } from '../domain/autoLayout';
 import { buildHypothesis } from '../domain/hypothesis';
+import { deriveNodeDisplayMarker, isRootNode, normalizeGhostInitialBlocks, normalizeNodeRichContent } from '../domain/nodeContent';
 import { confirmGhost, makeNode } from '../domain/nodeFactory';
 import {
   ALLOWED_RICH_IMAGE_TYPES,
@@ -195,9 +196,9 @@ function readLocalDraft(storageKey: string): IdeaMapDraft | null {
       theme: parsed.theme,
       // Older drafts predate the mode field; fall back to the default thinking mode.
       mode: isMode(parsed.mode) ? parsed.mode : '深掘り',
-      nodes: parsed.nodes as IdeaNode[],
+      nodes: (parsed.nodes as IdeaNode[]).map((node) => ({ ...node, richContent: normalizeNodeRichContent(node) })),
       connections: Array.isArray(parsed.connections) ? (parsed.connections as MindMapConnection[]) : [],
-      ghosts: parsed.ghosts as GhostSuggestion[],
+      ghosts: (parsed.ghosts as GhostSuggestion[]).map((ghost) => ({ ...ghost, initialBlocks: normalizeGhostInitialBlocks(ghost) })),
       nodeComments: parsed.nodeComments as NodeComment[],
       selectedNodeId: parsed.selectedNodeId,
       selectedPromptActionId: parsed.selectedPromptActionId,
@@ -207,8 +208,8 @@ function readLocalDraft(storageKey: string): IdeaMapDraft | null {
   }
 }
 
-function suggestionKey(item: Pick<GhostSuggestion | IdeaNode, 'label' | 'type'>) {
-  return `${item.type}:${item.label.trim().toLocaleLowerCase()}`;
+function suggestionKey(item: GhostSuggestion | IdeaNode) {
+  return item.label.trim().toLocaleLowerCase();
 }
 
 function uniqueFreshGhosts(input: {
@@ -271,7 +272,10 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
     `${input.hypothesis.who}では、${input.hypothesis.problem}。${input.hypothesis.solution}ことで価値を作れるのではないか。`,
     '',
     '## マップ概要',
-    ...confirmedNodes.map((node) => `- ${node.label} (${node.type})${node.description ? `: ${node.description}` : ''}`),
+    ...confirmedNodes.map((node) => {
+      const marker = deriveNodeDisplayMarker(node);
+      return `- ${node.label} [${marker.label}]${node.description ? `: ${node.description}` : ''}`;
+    }),
     '',
     `## 選択中の枝: ${input.selectedNode.label}`,
     ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- 仮説枝はまだありません。']),
@@ -660,7 +664,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     const childNode = makeNode(
       `user-node-${manualNodeSequence.current}`,
       label,
-      parentNode.type === 'root' ? 'idea' : 'learning',
+      isRootNode(parentNode) ? 'idea' : 'learning',
       { left: `${18 + (childCount % 4) * 18}%`, top: `${42 + Math.floor(childCount / 4) * 12}%` },
       {
         parentId: parentNode.id,

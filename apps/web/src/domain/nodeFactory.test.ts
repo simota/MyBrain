@@ -10,6 +10,7 @@ function ghost(overrides: Partial<GhostSuggestion> = {}): GhostSuggestion {
     label: '候補ラベル',
     type: 'problem',
     reason: '重要な課題です',
+    initialBlocks: [{ id: 'ghost-001-hypothesis-1', type: 'hypothesis', text: '課題: 重要な課題です' }],
     position: { left: '20%', top: '30%' },
     parentId: 'parent-1',
     tone: 'blue',

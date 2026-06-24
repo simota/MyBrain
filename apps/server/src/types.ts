@@ -61,9 +61,10 @@ export interface IdeaEdge {
 export interface SuggestionCandidate {
   id: string;
   label: string;
-  type: Exclude<NodeType, "root">;
+  type?: Exclude<NodeType, "root">;
   state: "suggestion";
   reason: string;
+  initial_blocks?: unknown[];
   confidence: "unknown" | "low" | "medium" | "high";
   evidence_level: EvidenceLevel;
   created_by: "ai";

@@ -9,6 +9,7 @@ import {
   type PointerEvent,
 } from 'react';
 import type { IdeaNode } from '../../domain/types';
+import { deriveNodeDisplayMarker, isRootNode } from '../../domain/nodeContent';
 import { depthNodeVars } from '../../theme/depthStyle';
 
 interface MindMapNodeProps {
@@ -101,7 +102,8 @@ export const MindMapNode = memo(function MindMapNode({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once on the autoEdit rising edge; beginEditLabel reads fresh node/editing state each call.
   }, [autoEdit]);
 
-  const variant = node.type === 'root' ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
+  const variant = isRootNode(node) ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
+  const displayMarker = deriveNodeDisplayMarker(node);
   // Colour is driven by tree depth (not the semantic `tone`): each level gets a distinct accent,
   // applied via the inline --node-* custom properties below.
   const classes = [
@@ -232,7 +234,7 @@ export const MindMapNode = memo(function MindMapNode({
       title={isEditing ? undefined : 'Drag to move · Double-click to edit'}
     >
       <span className="node-title">
-        {node.icon ? <span className="node-icon">{node.icon}</span> : null}
+        <span className="node-icon">{node.icon ?? displayMarker.icon}</span>
         {isEditingLabel ? (
           <input
             ref={labelInputRef}
@@ -249,6 +251,7 @@ export const MindMapNode = memo(function MindMapNode({
           node.label
         )}
       </span>
+      {!isEditingLabel ? <span className="node-display-marker">{displayMarker.label}</span> : null}
       {showDetails && isEditingDescription ? (
         <textarea
           ref={descriptionInputRef}

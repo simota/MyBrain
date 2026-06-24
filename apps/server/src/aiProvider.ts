@@ -52,7 +52,7 @@ function node(id: string, mapId: string, label: string, type: NodeType, x: numbe
   };
 }
 
-function candidate(id: string, label: string, type: SuggestionCandidate["type"], reason: string): SuggestionCandidate {
+function candidate(id: string, label: string, type: NonNullable<SuggestionCandidate["type"]>, reason: string): SuggestionCandidate {
   return {
     id,
     label,

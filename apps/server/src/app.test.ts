@@ -258,7 +258,7 @@ class RecordingPersistence implements PersistenceService {
       map_id: input.map_id,
       parent_id: input.parent_id ?? null,
       label: input.suggestion.label,
-      type: input.suggestion.type,
+      type: input.suggestion.type ?? "idea",
       state: "confirmed" as const,
       description: "",
       position_x: input.position_x,

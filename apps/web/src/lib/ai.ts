@@ -1,4 +1,5 @@
 import { initialGhosts } from '../data/seed';
+import { normalizeGhostInitialBlocks } from '../domain/nodeContent';
 import type { GhostSuggestion } from '../domain/types';
 import { isAiV1SuggestionsResponse, parseAiV1SuggestionsResponse } from './schema';
 
@@ -106,12 +107,16 @@ export class MockAiClient implements AiClient {
 
     return {
       status: 'ok',
-      ghosts: templates.map((template, index) => ({
-        ...initialGhosts[index % initialGhosts.length],
-        ...template,
-        id: `${initialGhosts[index % initialGhosts.length].id}-${input.action ?? 'default'}-${input.nodeId}`,
-        parentId: input.nodeId,
-      })),
+      ghosts: templates.map((template, index) => {
+        const base = initialGhosts[index % initialGhosts.length];
+        const ghost = {
+          ...base,
+          ...template,
+          id: `${base.id}-${input.action ?? 'default'}-${input.nodeId}`,
+          parentId: input.nodeId,
+        };
+        return { ...ghost, initialBlocks: normalizeGhostInitialBlocks(ghost) };
+      }),
     };
   }
 }

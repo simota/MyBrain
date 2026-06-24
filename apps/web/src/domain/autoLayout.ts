@@ -1,6 +1,7 @@
 import { pointToPosition } from '../components/canvas/MindMapCanvas.geometry';
 import { computeAutoLayoutWasm, preloadAutoLayoutWasm } from './autoLayoutWasm';
 import { computeNodeDepths } from './depth';
+import { isRootNode } from './nodeContent';
 import type { IdeaNode, NodePosition } from './types';
 
 /**
@@ -21,7 +22,7 @@ import type { IdeaNode, NodePosition } from './types';
  * variable row height). The result reads as radiating from the centre while each branch extends
  * horizontally.
  *
- * Centre: the theme node (the sole root, else the designated `id`/`type === 'root'` node) owns the
+ * Centre: the theme node (the sole root, else the designated structural root node) owns the
  * middle, and every OTHER root is adopted onto its first level. When there is no theme node, the
  * roots themselves are the first-level branches split around a virtual centre point.
  *
@@ -78,9 +79,9 @@ export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition
 
   const roots = nodes.filter((node) => depthOf(node.id) === 0).sort(byIndex);
 
-  // Pick the centre: the sole root if there's exactly one, else the designated theme root (id/type
-  // 'root') if present, else null → a virtual centre point with every root as a first-level branch.
-  const designated = roots.find((node) => node.id === 'root' || node.type === 'root') ?? null;
+  // Pick the centre: the sole root if there's exactly one, else the designated theme root if present,
+  // else null → a virtual centre point with every root as a first-level branch.
+  const designated = roots.find(isRootNode) ?? null;
   const theme = roots.length === 1 ? roots[0] : designated;
 
   // Effective children: the real parent/child links, plus — when a theme node owns the centre —

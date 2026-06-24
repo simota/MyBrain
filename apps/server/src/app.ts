@@ -79,7 +79,7 @@ function isUuid(value: string): boolean {
 }
 
 function acceptedNode(input: {
-  suggestion: { id: string; label: string; type: Exclude<IdeaNode["type"], "root"> };
+  suggestion: { id: string; label: string; type?: Exclude<IdeaNode["type"], "root"> | undefined; initialBlocks?: unknown[] | undefined };
   map_id: string;
   parent_id?: string | null | undefined;
   position_x: number;
@@ -91,9 +91,10 @@ function acceptedNode(input: {
     map_id: input.map_id,
     parent_id: input.parent_id ?? null,
     label: input.suggestion.label,
-    type: input.suggestion.type,
+    type: input.suggestion.type ?? "idea",
     state: "confirmed",
     description: "",
+    rich_content_json: input.suggestion.initialBlocks ? { blocks: input.suggestion.initialBlocks, assets: [], updatedAt: now } : undefined,
     position_x: input.position_x,
     position_y: input.position_y,
     collapsed: false,

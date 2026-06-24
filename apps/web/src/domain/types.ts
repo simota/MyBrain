@@ -28,7 +28,8 @@ export type Mode = '発散' | '深掘り' | '評価' | '検証';
 export interface IdeaNode {
   id: string;
   label: string;
-  type: NodeType;
+  /** Legacy compatibility only. New behavior derives meaning from richContent blocks. */
+  type?: NodeType;
   state: Exclude<NodeState, 'suggestion'>;
   description?: string;
   richContent?: NodeRichContent;
@@ -52,8 +53,10 @@ export interface MindMapConnection {
 export interface GhostSuggestion {
   id: string;
   label: string;
-  type: Exclude<NodeType, 'root'>;
+  /** Legacy compatibility only. Accepted nodes persist initialBlocks, not a node type. */
+  type?: Exclude<NodeType, 'root'>;
   reason: string;
+  initialBlocks: RichBlock[];
   position: NodePosition;
   parentId: string;
   tone?: NodeTone;

@@ -373,7 +373,6 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               onDeleteNode={ideaMap.deleteSelectedNode}
               onAddNodeComment={ideaMap.addNodeComment}
               onAddValidationLog={ideaMap.addValidationLog}
-              onSaveHypothesisSnapshot={ideaMap.saveHypothesisSnapshot}
               onLoadExportHistory={ideaMap.loadExportHistory}
               onCopyMarkdown={ideaMap.copyMarkdownToClipboard}
               onCollapse={() => setPanelCollapsed(true)}

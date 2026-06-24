@@ -122,7 +122,7 @@ export const LocalNodeSchema = z
   .object({
     id: z.string().trim().min(1).max(120),
     label: z.string().trim().min(1).max(120),
-    type: z.enum(nodeTypeValues),
+    type: z.enum(nodeTypeValues).optional(),
     state: z.enum(confirmedNodeStateValues),
     description: z.string().max(1000).optional(),
     position: LocalNodePositionSchema,
@@ -150,8 +150,9 @@ export const LocalGhostSuggestionSchema = z
   .object({
     id: z.string().trim().min(1).max(120),
     label: z.string().trim().min(1).max(120),
-    type: z.enum(suggestionNodeTypeValues),
+    type: z.enum(suggestionNodeTypeValues).optional(),
     reason: z.string().trim().min(1).max(500),
+    initialBlocks: z.array(RichBlockSchema).max(20).optional(),
     position: LocalNodePositionSchema,
     parentId: z.string().trim().min(1).max(120),
     tone: z.string().trim().max(40).optional()
@@ -262,7 +263,7 @@ export interface PersistenceNodeDraft {
   localId: string;
   parentLocalId: string | null;
   label: string;
-  type: Uppercase<LocalIdeaMapDraft["nodes"][number]["type"]>;
+  type: Uppercase<NonNullable<LocalIdeaMapDraft["nodes"][number]["type"]>>;
   state: Uppercase<LocalIdeaMapDraft["nodes"][number]["state"]>;
   description: string;
   positionX: number;
@@ -297,8 +298,9 @@ export interface PersistenceMapDocumentDraft {
     suggestedNodesJson: Array<{
       id: string;
       label: string;
-      type: LocalIdeaMapDraft["ghosts"][number]["type"];
+      type?: LocalIdeaMapDraft["ghosts"][number]["type"];
       reason: string;
+      initialBlocks?: LocalIdeaMapDraft["ghosts"][number]["initialBlocks"];
       position: LocalIdeaMapDraft["ghosts"][number]["position"];
     }>;
     suggestedQuestionsJson: string[];
@@ -352,7 +354,7 @@ export function toPersistenceMapDocument(draft: LocalIdeaMapDraft): PersistenceM
       localId: node.id,
       parentLocalId: node.parentId ?? null,
       label: node.label,
-      type: node.type.toUpperCase() as PersistenceNodeDraft["type"],
+      type: (node.type ?? (node.parentId ? "idea" : "root")).toUpperCase() as PersistenceNodeDraft["type"],
       state: node.state.toUpperCase() as PersistenceNodeDraft["state"],
       description: node.description ?? "",
       positionX: toAxisCoordinate(node.position, "left", "right"),
@@ -380,8 +382,9 @@ export function toPersistenceMapDocument(draft: LocalIdeaMapDraft): PersistenceM
         {
           id: ghost.id,
           label: ghost.label,
-          type: ghost.type,
+          ...(ghost.type ? { type: ghost.type } : {}),
           reason: ghost.reason,
+          ...(ghost.initialBlocks ? { initialBlocks: ghost.initialBlocks } : {}),
           position: ghost.position
         }
       ],
