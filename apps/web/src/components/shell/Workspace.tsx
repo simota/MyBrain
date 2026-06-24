@@ -4,6 +4,7 @@ import { NavDrawer, type DrawerKind } from './NavDrawer';
 import { ThinkingPanel } from '../panel/ThinkingPanel';
 import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
+import type { DisplayFilterId } from '../../data/constants';
 import { type PersistedCanvasMeta, useIdeaMap } from '../../state/useIdeaMap';
 import type { RemoteMapRef } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
@@ -53,6 +54,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
   // hands its grid track to the canvas; a reopen affordance floats at the canvas's right edge.
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [panelState, setPanelState] = useState<'mini' | 'detail'>('detail');
+  const [displayFilter, setDisplayFilter] = useState<DisplayFilterId>('details');
 
   useEffect(() => {
     preloadAutoLayoutWasm();
@@ -258,8 +260,8 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
           onBackToHome={onBackToHome}
           theme={theme}
           onChangeTheme={onChangeTheme}
-          mode={ideaMap.mode}
-          onSelectMode={ideaMap.setMode}
+          displayFilter={displayFilter}
+          onSelectDisplayFilter={setDisplayFilter}
         />
       )}
 
@@ -289,7 +291,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
           visibleGhosts={ideaMap.visibleGhosts}
           acceptedCount={ideaMap.acceptedCount}
           aiRequestStatus={ideaMap.aiRequestStatus}
-          mode={ideaMap.mode}
+          displayFilter={displayFilter}
           selectedPromptActionId={ideaMap.selectedPromptActionId}
           canUndo={ideaMap.canUndo}
           canRedo={ideaMap.canRedo}
@@ -335,7 +337,6 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
             <ThinkingPanel
               hypothesis={ideaMap.hypothesis}
               selectedNode={ideaMap.selectedNode}
-              mode={ideaMap.mode}
               childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
               visibleGhosts={ideaMap.visibleGhosts}
               selectedNodeComments={ideaMap.selectedNodeComments}

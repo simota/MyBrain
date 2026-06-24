@@ -34,6 +34,7 @@ function renderNode(overrides: Partial<IdeaNode> = {}) {
     <MindMapNode
       node={node}
       depth={1}
+      showDetails
       isRelated
       isSelected
       isConnectionSource={false}
@@ -77,6 +78,7 @@ describe('MindMapNode inline editing', () => {
       <MindMapNode
         node={node}
         depth={1}
+        showDetails
         isRelated
         isSelected
         isConnectionSource={false}
@@ -378,6 +380,7 @@ describe('MindMapNode memoization', () => {
     const props = {
       node,
       depth: 1,
+      showDetails: true,
       isRelated: true,
       isSelected: false,
       isConnectionSource: false,
@@ -409,14 +412,14 @@ describe('MindMapNode memoization', () => {
     };
 
     const { rerender } = render(
-      <MindMapNode node={node} depth={1} isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} autoEdit={false} {...handlers} />,
+      <MindMapNode node={node} depth={1} showDetails isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} autoEdit={false} {...handlers} />,
     );
 
     expect(screen.getByRole('button')).toHaveTextContent('最初のラベル');
 
     const updatedNode = makeTestNode({ label: '更新されたラベル' });
     rerender(
-      <MindMapNode node={updatedNode} depth={1} isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} autoEdit={false} {...handlers} />,
+      <MindMapNode node={updatedNode} depth={1} showDetails isRelated isSelected={false} isConnectionSource={false} isConnectionTarget={false} autoEdit={false} {...handlers} />,
     );
 
     // memo allows re-render when a prop changes — confirm the updated label is shown.

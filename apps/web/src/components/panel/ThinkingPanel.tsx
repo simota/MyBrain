@@ -9,7 +9,6 @@ import type {
   GhostSuggestion,
   HypothesisSnapshot,
   IdeaNode,
-  Mode,
   NodeComment,
   NodeRichContent,
   RichAsset,
@@ -286,7 +285,6 @@ function resolveRichAssetPreview(asset: RichAsset) {
 interface ThinkingPanelProps {
   hypothesis: HypothesisSnapshot;
   selectedNode: IdeaNode;
-  mode: Mode;
   childNodes: IdeaNode[];
   visibleGhosts: GhostSuggestion[];
   selectedNodeComments: NodeComment[];
@@ -319,7 +317,6 @@ interface ThinkingPanelProps {
 export function ThinkingPanel({
   hypothesis,
   selectedNode,
-  mode,
   childNodes,
   visibleGhosts,
   selectedNodeComments,
@@ -359,17 +356,6 @@ export function ThinkingPanel({
   const [commentText, setCommentText] = useState('');
   const [validationLogText, setValidationLogText] = useState('');
   const validationPlanId = 'validation-plan';
-  // Mode shapes which surface is brought to the front. The detailed tools stay available inside the
-  // <details> for every mode; modes only promote the matching surface above it.
-  const modeCopy: Record<Mode, string> = {
-    発散: 'AI候補を広げ、まだ確定していない選択肢を並べる段階です。',
-    深掘り: '選択した案を分解し、仮説と子ノードを掘り下げる段階です。',
-    評価: '案を比較し、市場性・支払い意欲・検証容易性で優先順位を付ける段階です。',
-    検証: '仮説を行動に変え、最初の検証アクションへ落とし込む段階です。',
-  };
-  const isDivergeMode = mode === '発散';
-  const isEvaluateMode = mode === '評価';
-  const isValidateMode = mode === '検証';
   const confidenceLabel = hypothesis.confidence === 'high' ? '高' : hypothesis.confidence === 'medium' ? '中' : '低';
   const evaluationItems = [
     { label: '市場性', value: confidenceLabel, reason: `${hypothesis.who}の課題頻度を確認する必要があります。` },
@@ -387,7 +373,7 @@ export function ThinkingPanel({
     ...visibleGhosts.slice(0, 2).map((ghost) => `${ghost.label}を採用判断`),
   ].slice(0, 6);
   const organizingSuggestions = [
-    `統合候補: ${childNodes[0]?.label ?? selectedNode.label} と ${visibleGhosts[0]?.label ?? '近いゴースト'} の重複を確認する。`,
+    `統合候補: ${childNodes[0]?.label ?? selectedNode.label} と ${visibleGhosts[0]?.label ?? '近い候補'} の重複を確認する。`,
     `クラスタ: 顧客、課題、解決策、収益モデルの4視点で枝を並べ直す。`,
     `退避候補: 根拠が弱い案は削除せず、検証後に戻せる保留扱いにする。`,
   ];
@@ -453,7 +439,7 @@ export function ThinkingPanel({
 
   if (panelState === 'mini') {
     return (
-      <aside className="thinking-panel mini" data-mode={mode} aria-label="Thinking Panel">
+      <aside className="thinking-panel mini" aria-label="Thinking Panel">
         <div className="panel-titlebar">
           <h1>{selectedNode.label}</h1>
           <div className="panel-title-actions">
@@ -482,7 +468,7 @@ export function ThinkingPanel({
   }
 
   return (
-    <aside className="thinking-panel" data-mode={mode} aria-label="Thinking Panel">
+    <aside className="thinking-panel" aria-label="Thinking Panel">
       <div className="panel-titlebar">
         <h1>{selectedNode.label}</h1>
         <div className="panel-title-actions">
@@ -506,11 +492,6 @@ export function ThinkingPanel({
         </div>
       </div>
       <span className="status-pill">{selectedNode.state === 'confirmed' ? '採用済み・仮説' : '仮説・未検証'}</span>
-
-      <div className="mode-banner" role="note" aria-label="現在のモード">
-        <strong className="mode-banner-name">{mode}モード</strong>
-        <span>{modeCopy[mode]}</span>
-      </div>
 
       <section className="panel-section node-detail" aria-label="選択ノードの詳細">
         <h2>詳細</h2>
@@ -536,7 +517,7 @@ export function ThinkingPanel({
           </div>
           <div>
             <dt>作成</dt>
-            <dd>{selectedNode.createdBy === 'ai' ? 'AI候補から採用' : 'ユーザー作成'}</dd>
+            <dd>{selectedNode.createdBy === 'ai' ? '候補から採用' : 'ユーザー作成'}</dd>
           </div>
           <div>
             <dt>子ノード</dt>
@@ -585,55 +566,8 @@ export function ThinkingPanel({
         onUploadRichImageBlock={onUploadRichImageBlock}
       />
 
-      {isDivergeMode ? (
-        <section className="panel-section mode-front diverge-candidates" aria-label="発散モードの候補">
-          <h2>広げる候補</h2>
-          <p className="panel-note">
-            {visibleGhosts.length > 0
-              ? `${visibleGhosts.length}件のAI候補が出ています。採用するまで正式ノードには入りません。`
-              : 'まだ候補がありません。下のコマンドバーから候補生成を依頼してください。'}
-          </p>
-          {visibleGhosts.length > 0 ? (
-            <ul className="diverge-candidate-list">
-              {visibleGhosts.map((ghost) => (
-                <li key={ghost.id}>
-                  <strong>{ghost.label}</strong>
-                  <span>{ghost.reason}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-      ) : null}
-
-      {isEvaluateMode ? (
-        <section className="panel-section mode-front evaluate-front" aria-label="評価モードの評価指標">
-          <h2>評価・確信度</h2>
-          <EvaluationList evaluationItems={evaluationItems} />
-          <div className="axis-map" aria-label="評価モード 市場性 × 検証容易性">
-            <span className="axis-label axis-market">市場性</span>
-            <span className="axis-label axis-validation">検証容易性</span>
-            <span className="axis-dot selected">{selectedNode.label}</span>
-            <span className="axis-dot secondary">検証候補</span>
-          </div>
-        </section>
-      ) : null}
-
-      {isValidateMode ? (
-        <section className="panel-section mode-front validate-front" aria-label="検証モードの検証ログ">
-          <h2>検証ログ</h2>
-          <ValidationLogSection
-            inputId="validate-mode-log-text"
-            validationLogText={validationLogText}
-            validationLogs={selectedNodeValidationLogs}
-            onLogTextChange={setValidationLogText}
-            onLogSubmit={handleValidationLogSubmit}
-          />
-        </section>
-      ) : null}
-
       <section className="panel-section">
-        <h2>AIからの問い</h2>
+        <h2>未検証の問い</h2>
         {hypothesis.openQuestions.map((question) => (
           <div className="question" key={question}>
             {question}
@@ -641,7 +575,7 @@ export function ThinkingPanel({
         ))}
       </section>
 
-      <section className={['panel-section', isValidateMode ? 'mode-emphasis' : ''].join(' ').trim()}>
+      <section className="panel-section">
         <h2>次の一手</h2>
         <button
           className="next-action"
@@ -729,7 +663,7 @@ export function ThinkingPanel({
         </section>
 
         <section className="panel-section">
-          <h2>整理AI</h2>
+          <h2>整理</h2>
           <button className="panel-toggle" type="button" aria-expanded={isOrganizingOpen} onClick={() => setIsOrganizingOpen((current) => !current)}>
             整理案を見る
           </button>
@@ -885,7 +819,7 @@ export function ThinkingPanel({
         </section>
 
         <section className="panel-section">
-          <h2>表示中のゴースト</h2>
+          <h2>表示中の採用前候補</h2>
           <p className="panel-note">{visibleGhosts.length}件。採用するまで正式ノードには入りません。</p>
         </section>
       </details>

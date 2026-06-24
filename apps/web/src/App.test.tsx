@@ -190,11 +190,11 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /営業支援/ }));
-    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
+    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
 
     expect(screen.getByRole('button', { name: /営業支援/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
-    expect(screen.getByText(/AIに依頼：営業支援で顧客像を具体化して/)).toBeInTheDocument();
+    expect(screen.getByText(/営業支援で顧客像を具体化して/)).toBeInTheDocument();
   });
 
   test('moves a node with pointer drag and keeps links reactive', async () => {
@@ -614,25 +614,25 @@ describe('App behavior', () => {
     expect(screen.getByRole('heading', { level: 1, name: '新規ノード' })).toBeInTheDocument();
 
     await user.keyboard('{Meta>}k{/Meta}');
-    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
+    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
     await user.keyboard('{Meta>}k{/Meta}');
     expect(screen.getByRole('button', { name: '送信' })).toHaveFocus();
 
     await user.keyboard('[Space]');
     // An explicit request auto-reveals the ghost frame, so the candidates show without a manual expand.
-    expect(await screen.findByLabelText('顧客セグメント AI提案')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /AI提案.*を最小化/ })).toBeInTheDocument();
+    expect(await screen.findByLabelText('顧客セグメント 採用前候補')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /候補.*を最小化/ })).toBeInTheDocument();
   });
 
   test('accepting a ghost turns it into a selected confirmed node', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
-    const ghost = screen.getByLabelText('競合を考える AI提案');
+    await user.click(await screen.findByRole('button', { name: /候補.*を表示/ }));
+    const ghost = screen.getByLabelText('競合を考える 採用前候補');
     await user.click(within(ghost).getByRole('button', { name: '採用' }));
 
-    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('競合を考える 採用前候補')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /競合を考える/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1, name: '競合を考える' })).toBeInTheDocument();
     expect(screen.getByText('採用済み・仮説')).toBeInTheDocument();
@@ -667,33 +667,33 @@ describe('App behavior', () => {
     expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
   });
 
-  test('AI suggestion frame is minimized by default and toggles open and closed', async () => {
+  test('candidate frame is minimized by default and toggles open and closed', async () => {
     const user = await renderStartedApp();
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
 
     // Default minimized: ghost cards are not rendered, only a count toggle.
-    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('競合を考える 採用前候補')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /AI提案.*を表示/ }));
-    expect(screen.getByLabelText('競合を考える AI提案')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /候補.*を表示/ }));
+    expect(screen.getByLabelText('競合を考える 採用前候補')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /AI提案.*を最小化/ }));
-    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /候補.*を最小化/ }));
+    expect(screen.queryByLabelText('競合を考える 採用前候補')).not.toBeInTheDocument();
   });
 
-  test('an explicit AI request auto-reveals the minimized ghost frame', async () => {
+  test('an explicit candidate request auto-reveals the minimized ghost frame', async () => {
     const user = await renderStartedApp();
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
 
     // Seeded candidates stay minimized until the user asks — no auto-show on mere selection.
-    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('競合を考える 採用前候補')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
+    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
     await user.click(screen.getByRole('button', { name: '送信' }));
 
     // The request expands the frame on its own, so the fresh candidates are visible immediately.
-    expect(await screen.findByLabelText('顧客セグメント AI提案')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /AI提案.*を最小化/ })).toBeInTheDocument();
+    expect(await screen.findByLabelText('顧客セグメント 採用前候補')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /候補.*を最小化/ })).toBeInTheDocument();
   });
 
   test('a long-press on a node opens its context menu (touch parity for right-click)', async () => {
@@ -719,20 +719,20 @@ describe('App behavior', () => {
     }
   });
 
-  test('requesting AI suggestions refreshes ghost candidates without confirming them', async () => {
+  test('requesting candidates refreshes ghost candidates without confirming them', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
-    const ghost = screen.getByLabelText('競合を考える AI提案');
+    await user.click(await screen.findByRole('button', { name: /候補.*を表示/ }));
+    const ghost = screen.getByLabelText('競合を考える 採用前候補');
     await user.click(within(ghost).getByRole('button', { name: '消す' }));
-    expect(screen.queryByLabelText('競合を考える AI提案')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('競合を考える 採用前候補')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
+    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
     await user.click(screen.getByRole('button', { name: '送信' }));
 
-    expect(await screen.findByLabelText('顧客セグメント AI提案')).toBeInTheDocument();
-    expect(screen.getByText('ゴースト候補を更新しました。採用するまで正式ノードではありません。')).toBeInTheDocument();
+    expect(await screen.findByLabelText('顧客セグメント 採用前候補')).toBeInTheDocument();
+    expect(screen.getByText('候補を更新しました。採用するまで正式ノードではありません。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /顧客セグメント/ })).not.toBeInTheDocument();
   });
 
@@ -740,29 +740,29 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
-    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
+    await user.click(await screen.findByRole('button', { name: /候補.*を表示/ }));
+    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
     await user.click(screen.getByRole('button', { name: 'MVPを小さくする' }));
     expect(screen.getByRole('button', { name: 'MVPを小さくする' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/AIに依頼：社内FAQ AIで最小MVPに絞って/)).toBeInTheDocument();
+    expect(screen.getByText(/社内FAQ AIで最小MVPに絞って/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '送信' }));
 
-    expect(await screen.findByLabelText('手動で代替 AI提案')).toBeInTheDocument();
-    expect(screen.queryByLabelText('顧客セグメント AI提案')).not.toBeInTheDocument();
+    expect(await screen.findByLabelText('手動で代替 採用前候補')).toBeInTheDocument();
+    expect(screen.queryByLabelText('顧客セグメント 採用前候補')).not.toBeInTheDocument();
   });
 
   test('generates deepening ghost candidates for the problem category', async () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-    await user.click(await screen.findByRole('button', { name: /AI提案.*を表示/ }));
-    await user.click(screen.getByRole('button', { name: /AIに提案を依頼/ }));
+    await user.click(await screen.findByRole('button', { name: /候補.*を表示/ }));
+    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
     await user.click(screen.getByRole('button', { name: '課題を深掘り' }));
     await user.click(screen.getByRole('button', { name: '送信' }));
 
-    expect(await screen.findByLabelText('切実な課題 AI提案')).toBeInTheDocument();
-    expect(screen.getByText(/AIに依頼：社内FAQ AIで切実な課題を深掘りして/)).toBeInTheDocument();
+    expect(await screen.findByLabelText('切実な課題 採用前候補')).toBeInTheDocument();
+    expect(screen.getByText(/社内FAQ AIで切実な課題を深掘りして/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /切実な課題/ })).not.toBeInTheDocument();
   });
 
@@ -786,46 +786,39 @@ describe('App behavior', () => {
     expect(screen.getByText(/これはローカルの検証メモで、参加者記録ではありません。/)).toBeInTheDocument();
   });
 
-  test('defaults to the 深掘り mode tab on the started map', async () => {
+  test('defaults to the detail display filter on the started map', async () => {
     await renderStartedApp();
 
-    expect(screen.getByRole('button', { name: '深掘り' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByLabelText('現在のモード')).toHaveTextContent('深掘りモード');
-    // Mode-promoted surfaces are not shown in 深掘り (they stay inside the detail tools).
-    expect(screen.queryByLabelText('評価モードの評価指標')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('検証モードの検証ログ')).not.toBeInTheDocument();
+    const canvas = screen.getByLabelText('Mind-map Canvas');
+    expect(screen.getByRole('button', { name: '詳細まで' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(canvas).getByText('提案書生成AI / 顧客分析AI')).toBeInTheDocument();
   });
 
-  test('評価 mode promotes evaluation metrics to the front of the Thinking Panel', async () => {
+  test('display filters control canvas depth and node detail density', async () => {
     const user = await renderStartedApp();
+    const canvas = screen.getByLabelText('Mind-map Canvas');
 
-    await user.click(screen.getByRole('button', { name: '評価' }));
+    await user.click(screen.getByRole('button', { name: '親ノードのみ' }));
 
-    expect(screen.getByRole('button', { name: '評価' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByLabelText('現在のモード')).toHaveTextContent('評価モード');
-    expect(screen.getByLabelText('評価モードの評価指標')).toBeInTheDocument();
-    expect(screen.getByLabelText('評価モード 市場性 × 検証容易性')).toBeInTheDocument();
-  });
+    expect(screen.getByRole('button', { name: '親ノードのみ' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(canvas).getByRole('button', { name: /社内FAQ AI/ })).toBeInTheDocument();
+    expect(canvas.querySelector('[data-node-id="customer"]')).not.toBeInTheDocument();
 
-  test('検証 mode promotes the validation log to the front of the Thinking Panel', async () => {
-    const user = await renderStartedApp();
+    await user.click(screen.getByRole('button', { name: '子ノードまで' }));
 
-    await user.click(screen.getByRole('button', { name: '検証' }));
+    expect(screen.getByRole('button', { name: '子ノードまで' })).toHaveAttribute('aria-pressed', 'true');
+    expect(canvas.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: '検証' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByLabelText('検証モードの検証ログ')).toBeInTheDocument();
-  });
+    await user.click(screen.getByRole('button', { name: 'すべて' }));
 
-  test('発散 mode promotes the candidate surface and never exceeds the ghost cap', async () => {
-    const user = await renderStartedApp();
+    expect(screen.getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true');
+    expect(canvas.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
+    expect(within(canvas).queryByText('提案書生成AI / 顧客分析AI')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /社内FAQ AI/ }));
-    await user.click(screen.getByRole('button', { name: '発散' }));
+    await user.click(screen.getByRole('button', { name: '詳細まで' }));
 
-    const candidates = screen.getByLabelText('発散モードの候補');
-    expect(candidates).toBeInTheDocument();
-    // The promoted candidate list mirrors visibleGhosts, which the hook clamps to MAX_VISIBLE_GHOSTS (6).
-    expect(within(candidates).queryAllByRole('listitem').length).toBeLessThanOrEqual(6);
+    expect(screen.getByRole('button', { name: '詳細まで' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(canvas).getByText('提案書生成AI / 顧客分析AI')).toBeInTheDocument();
   });
 
   test('left rail + button adds a new node to the canvas', async () => {
@@ -956,7 +949,7 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: /ショートカットを表示/ }));
     const dialog = screen.getByRole('dialog', { name: 'キーボードショートカット一覧' });
-    expect(within(dialog).getByText('AI提案（ゴースト）を取得')).toBeInTheDocument();
+    expect(within(dialog).getByText('採用前の候補を作成')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'ヘルプを閉じる' }));
     expect(screen.queryByRole('dialog', { name: 'キーボードショートカット一覧' })).not.toBeInTheDocument();
@@ -1031,23 +1024,16 @@ describe('App behavior', () => {
     expect(screen.queryByText('ルートで得た学び')).not.toBeInTheDocument();
   });
 
-  test('検証 mode validation log form and details section form share state without DOM-id collision', async () => {
+  test('validation log form appends local learning notes from the details tools', async () => {
     const user = await renderStartedApp();
 
-    // Switch to 検証 mode to surface the promoted section.
-    await user.click(screen.getByRole('button', { name: '検証' }));
+    const logInput = screen.getByLabelText('学びメモ');
+    expect(logInput).toHaveAttribute('id', 'validation-log-text');
 
-    // Both the promoted section and the details section render a "学びメモ" input.
-    // They must have distinct ids (validate-mode-log-text vs validation-log-text).
-    const allLogInputs = screen.getAllByLabelText('学びメモ');
-    expect(allLogInputs.length).toBe(2);
-    const ids = allLogInputs.map((el) => el.getAttribute('id'));
-    expect(new Set(ids).size).toBe(2);
+    await user.type(logInput, '初回ヒアリングで得た学び');
+    await user.click(screen.getByRole('button', { name: '学びを追加' }));
 
-    // A log written via the promoted-section input also appears in the details section list.
-    await user.type(allLogInputs[0], '検証モードで得た学び');
-    await user.click(screen.getAllByRole('button', { name: '学びを追加' })[0]);
-    expect(screen.getAllByText('検証モードで得た学び').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('初回ヒアリングで得た学び')).toBeInTheDocument();
   });
 });
 

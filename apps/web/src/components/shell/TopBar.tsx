@@ -1,5 +1,4 @@
-import { modes } from '../../data/constants';
-import type { Mode } from '../../domain/types';
+import { displayFilters, type DisplayFilterId } from '../../data/constants';
 import { THEMES, type ThemeId } from '../../theme/themes';
 
 interface TopBarProps {
@@ -8,11 +7,19 @@ interface TopBarProps {
   onBackToHome?: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
-  mode: Mode;
-  onSelectMode: (mode: Mode) => void;
+  displayFilter: DisplayFilterId;
+  onSelectDisplayFilter: (filter: DisplayFilterId) => void;
 }
 
-export function TopBar({ projectTitle = 'AI BtoB SaaS', onToggleFullscreen, onBackToHome, theme, onChangeTheme, mode, onSelectMode }: TopBarProps) {
+export function TopBar({
+  projectTitle = 'AI BtoB SaaS',
+  onToggleFullscreen,
+  onBackToHome,
+  theme,
+  onChangeTheme,
+  displayFilter,
+  onSelectDisplayFilter,
+}: TopBarProps) {
   return (
     <header className="top-bar" aria-label="Top Bar">
       {onBackToHome ? (
@@ -23,16 +30,17 @@ export function TopBar({ projectTitle = 'AI BtoB SaaS', onToggleFullscreen, onBa
         <div className="brand">IdeaMap Studio</div>
       )}
       <div className="project-title">{projectTitle}</div>
-      <nav className="mode-tabs" aria-label="モード">
-        {modes.map((item) => (
+      <nav className="display-filter-tabs" aria-label="表示フィルター">
+        {displayFilters.map((item) => (
           <button
-            key={item}
+            key={item.id}
             type="button"
-            className={item === mode ? 'mode-tab active' : 'mode-tab'}
-            aria-pressed={item === mode}
-            onClick={() => onSelectMode(item)}
+            className={item.id === displayFilter ? 'display-filter-tab active' : 'display-filter-tab'}
+            aria-pressed={item.id === displayFilter}
+            title={item.description}
+            onClick={() => onSelectDisplayFilter(item.id)}
           >
-            {item}
+            {item.label}
           </button>
         ))}
       </nav>

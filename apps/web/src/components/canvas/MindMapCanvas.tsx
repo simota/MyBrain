@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import type { PromptActionId } from '../../data/constants';
+import type { DisplayFilterId, PromptActionId } from '../../data/constants';
 import { computeNodeDepths } from '../../domain/depth';
-import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode } from '../../domain/types';
+import type { GhostSuggestion, IdeaNode, MindMapConnection } from '../../domain/types';
 import type { AiRequestStatus } from '../../state/useIdeaMap';
 import { depthLinkStroke } from '../../theme/depthStyle';
 import { CommandBar } from './CommandBar';
@@ -35,6 +35,12 @@ const SHOW_CONNECT_HANDLE = false;
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_MOVE_TOLERANCE = 8;
 
+function isVisibleForDisplayFilter(node: IdeaNode, depth: number, displayFilter: DisplayFilterId) {
+  if (displayFilter === 'parents') return node.id === 'root' || !node.parentId;
+  if (displayFilter === 'children') return node.id === 'root' || !node.parentId || depth <= 1;
+  return true;
+}
+
 // Re-export viewport types/functions so existing test imports keep working.
 export type { Viewport };
 export { canvasPointToPercent, zoomToward } from './MindMapCanvas.geometry';
@@ -46,7 +52,7 @@ interface MindMapCanvasProps {
   visibleGhosts: GhostSuggestion[];
   acceptedCount: number;
   aiRequestStatus: AiRequestStatus;
-  mode: Mode;
+  displayFilter: DisplayFilterId;
   selectedPromptActionId: PromptActionId;
   canUndo: boolean;
   canRedo: boolean;
@@ -95,7 +101,7 @@ export function MindMapCanvas({
   visibleGhosts,
   acceptedCount,
   aiRequestStatus,
-  mode,
+  displayFilter,
   selectedPromptActionId,
   canUndo,
   canRedo,
@@ -153,13 +159,28 @@ export function MindMapCanvas({
   // `ready` (suggestions just landed) and auto-reveal the otherwise-minimized ghost frame.
   const previousAiStatusRef = useRef(aiRequestStatus);
 
+  const nodeDepths = useMemo(() => computeNodeDepths(nodes), [nodes]);
+  const visibleNodeIds = useMemo(() => {
+    const ids = new Set<string>();
+    nodes.forEach((node) => {
+      if (isVisibleForDisplayFilter(node, nodeDepths.get(node.id) ?? 0, displayFilter)) ids.add(node.id);
+    });
+    return ids;
+  }, [displayFilter, nodeDepths, nodes]);
+  const visibleNodes = useMemo(() => nodes.filter((node) => visibleNodeIds.has(node.id)), [nodes, visibleNodeIds]);
+  const visibleGhostsForCanvas = useMemo(
+    () => visibleGhosts.filter((ghost) => visibleNodeIds.has(ghost.parentId)),
+    [visibleGhosts, visibleNodeIds],
+  );
+  const selectedNodeIsVisible = visibleNodeIds.has(selectedNode.id);
+
   const { viewport, isPanning, handleZoomButton, fitView, revealNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
-    useCanvasViewport({ canvasRef, nodes, selectedNodeId: selectedNode.id });
+    useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id });
 
   const { canvasSize, baseCenters } = useCanvasCenters({
     canvasRef,
-    nodes,
-    visibleGhosts,
+    nodes: visibleNodes,
+    visibleGhosts: visibleGhostsForCanvas,
     ghostsExpanded,
     selectedNodeId: selectedNode.id,
     dragState,
@@ -174,9 +195,7 @@ export function MindMapCanvas({
   viewportRef.current = viewport;
   connectionSourceIdRef.current = connectionSourceId;
 
-  const nodeLookup = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-  // Tree depth per node, driving the per-level node colour and the hierarchy link colour.
-  const nodeDepths = useMemo(() => computeNodeDepths(nodes), [nodes]);
+  const nodeLookup = useMemo(() => new Map(visibleNodes.map((node) => [node.id, node])), [visibleNodes]);
   const depthOf = (nodeId: string) => nodeDepths.get(nodeId) ?? 0;
 
   // Live on-screen link endpoints: re-apply the viewport transform to the viewport-independent base
@@ -211,7 +230,7 @@ export function MindMapCanvas({
 
   const nodeLinks = useMemo(
     () =>
-      nodes.flatMap((node) => {
+      visibleNodes.flatMap((node) => {
         if (!node.parentId) return [];
         const parent = nodeLookup.get(node.parentId);
         if (!parent) return [];
@@ -226,11 +245,11 @@ export function MindMapCanvas({
         });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween/depthOf are stable derivations of (centers, nodeLookup, nodeDepths); listing the inputs they read keeps this correct without re-creating the closures.
-    [nodes, centers, nodeLookup, nodeDepths, selectedNode.id],
+    [visibleNodes, centers, nodeLookup, nodeDepths, selectedNode.id],
   );
   const ghostLinks = useMemo(
     () =>
-      visibleGhosts.flatMap((ghost) => {
+      visibleGhostsForCanvas.flatMap((ghost) => {
         const parent = nodeLookup.get(ghost.parentId);
         if (!parent) return [];
 
@@ -242,7 +261,7 @@ export function MindMapCanvas({
         });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween reads (centers, nodeLookup); listed here.
-    [visibleGhosts, centers, nodeLookup, selectedNode.id],
+    [visibleGhostsForCanvas, centers, nodeLookup, selectedNode.id],
   );
   const customLinks = useMemo(
     () =>
@@ -676,11 +695,12 @@ export function MindMapCanvas({
         className="canvas-viewport"
         style={{ transform: `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})` }}
       >
-        {nodes.map((node) => (
+        {visibleNodes.map((node) => (
           <MindMapNode
             key={node.id}
             node={node}
             depth={depthOf(node.id)}
+            showDetails={displayFilter === 'details'}
             isRelated={node.id === selectedNode.id || node.parentId === selectedNode.id || selectedNode.parentId === node.id}
             isSelected={node.id === selectedNode.id}
             onSelect={handleNodeSelect}
@@ -697,11 +717,11 @@ export function MindMapCanvas({
           />
         ))}
         {ghostsExpanded
-          ? visibleGhosts.map((ghost) => (
+          ? visibleGhostsForCanvas.map((ghost) => (
               <GhostNode key={ghost.id} ghost={ghost} onAccept={onAcceptGhost} onDismiss={onDismissGhost} onAlternative={onAlternativeGhost} />
             ))
           : null}
-        {!connectionSourceId && !dragState ? (
+        {selectedNodeIsVisible && !connectionSourceId && !dragState ? (
           <button
             className="add-child-handle"
             type="button"
@@ -736,7 +756,7 @@ export function MindMapCanvas({
           </button>
         ) : null}
       </div>
-      {visibleGhosts.length > 0 ? (
+      {visibleGhostsForCanvas.length > 0 ? (
         <button
           type="button"
           className="ghost-toggle"
@@ -744,7 +764,7 @@ export function MindMapCanvas({
           onClick={() => setGhostsExpanded((current) => !current)}
         >
           <span className="node-icon">✦</span>
-          AI提案 {visibleGhosts.length}件{ghostsExpanded ? 'を最小化' : 'を表示'}
+          候補 {visibleGhostsForCanvas.length}件{ghostsExpanded ? 'を最小化' : 'を表示'}
         </button>
       ) : null}
       <div className="canvas-zoom-controls" role="group" aria-label="表示倍率">
@@ -789,7 +809,6 @@ export function MindMapCanvas({
         selectedNode={selectedNode}
         acceptedCount={acceptedCount}
         aiRequestStatus={aiRequestStatus}
-        mode={mode}
         selectedPromptActionId={selectedPromptActionId}
         onSelectPromptAction={onSelectPromptAction}
         onRequestGhosts={onRequestGhosts}

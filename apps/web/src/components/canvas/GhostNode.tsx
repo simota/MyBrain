@@ -27,7 +27,7 @@ export function GhostNode({ ghost, onAccept, onDismiss, onAlternative }: GhostNo
       className={['map-node', 'ghost', ghost.tone ?? 'blue'].join(' ')}
       style={ghost.position}
       data-ghost-id={ghost.id}
-      aria-label={`${ghost.label} AI提案`}
+      aria-label={`${ghost.label} 採用前候補`}
     >
       <span className="node-title">
         <span className="node-icon">✦</span>

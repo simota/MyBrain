@@ -4,6 +4,21 @@ export const MAX_VISIBLE_GHOSTS = 6;
 
 export const modes: Mode[] = ['発散', '深掘り', '評価', '検証'];
 
+export type DisplayFilterId = 'parents' | 'children' | 'all' | 'details';
+
+export interface DisplayFilter {
+  id: DisplayFilterId;
+  label: string;
+  description: string;
+}
+
+export const displayFilters: DisplayFilter[] = [
+  { id: 'parents', label: '親ノードのみ', description: '中心テーマと親ノードだけを表示' },
+  { id: 'children', label: '子ノードまで', description: '親ノードと直下の子ノードまで表示' },
+  { id: 'all', label: 'すべて', description: '全ノードをラベル中心で表示' },
+  { id: 'details', label: '詳細まで', description: '全ノードと詳細情報を表示' },
+];
+
 // Left rail items. `id` is a stable key for wiring/active state; `label` is the visible glyph/text.
 // `add` and `idea` are momentary actions (they act and keep the map view active); `map`/`search`/
 // `memo`/`settings` toggle the canvas view or a side drawer.

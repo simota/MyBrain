@@ -14,6 +14,7 @@ import { depthNodeVars } from '../../theme/depthStyle';
 interface MindMapNodeProps {
   node: IdeaNode;
   depth: number;
+  showDetails: boolean;
   isRelated: boolean;
   isSelected: boolean;
   onSelect: (nodeId: string) => void;
@@ -53,6 +54,7 @@ const nudgeByKey: Record<string, { x: number; y: number }> = {
 export const MindMapNode = memo(function MindMapNode({
   node,
   depth,
+  showDetails,
   isRelated,
   isSelected,
   onSelect,
@@ -87,6 +89,10 @@ export const MindMapNode = memo(function MindMapNode({
     field?.focus();
     field?.select();
   }, [editingField]);
+
+  useEffect(() => {
+    if (!showDetails && editing?.field === 'description') setEditing(null);
+  }, [editing?.field, showDetails]);
 
   // A freshly created node opens straight into label editing so the user can name it immediately.
   // Runs only on the false→true edge of autoEdit; beginEditLabel no-ops if editing is already open.
@@ -243,7 +249,7 @@ export const MindMapNode = memo(function MindMapNode({
           node.label
         )}
       </span>
-      {isEditingDescription ? (
+      {showDetails && isEditingDescription ? (
         <textarea
           ref={descriptionInputRef}
           className="node-description-input"
@@ -256,7 +262,7 @@ export const MindMapNode = memo(function MindMapNode({
           onBlur={commitDescription}
           {...fieldPointerGuards}
         />
-      ) : node.description ? (
+      ) : showDetails && node.description ? (
         <small
           className="node-description"
           // Stop pointer-down from reaching the button: otherwise handleNodePointerDown calls
@@ -272,7 +278,7 @@ export const MindMapNode = memo(function MindMapNode({
         >
           {node.description}
         </small>
-      ) : (
+      ) : showDetails ? (
         // No description yet: a subtle placeholder gives an edit trigger for empty nodes.
         <small
           className="node-description-placeholder"
@@ -285,12 +291,14 @@ export const MindMapNode = memo(function MindMapNode({
         >
           ＋ 詳細を追加
         </small>
-      )}
-      {node.subitems?.map((subitem) => (
-        <span className="node-subitem" key={subitem}>
-          {subitem}
-        </span>
-      ))}
+      ) : null}
+      {showDetails
+        ? node.subitems?.map((subitem) => (
+            <span className="node-subitem" key={subitem}>
+              {subitem}
+            </span>
+          ))
+        : null}
     </button>
   );
 });
