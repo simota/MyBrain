@@ -36,6 +36,7 @@ interface ThinkingPanelProps {
   panelState: 'mini' | 'detail';
   markdownContent: NodeMarkdownContent;
   onEditNode: (label: string) => boolean;
+  onEditNodeDisplayLabel: (nodeId: string, displayLabel: string) => boolean;
   onEditNodeDescription: (nodeId: string, description: string) => boolean;
   onUpdateMarkdown: (nodeId: string, body: string) => boolean;
   // Collapse the panel into the canvas (a reopen affordance lives in the workspace). Optional so the
@@ -50,22 +51,30 @@ export function ThinkingPanel({
   panelState,
   markdownContent,
   onEditNode,
+  onEditNodeDisplayLabel,
   onEditNodeDescription,
   onUpdateMarkdown,
   onCollapse,
   onTogglePanelState,
 }: ThinkingPanelProps) {
   const [editNodeLabel, setEditNodeLabel] = useState(selectedNode.label);
+  const [editDisplayLabel, setEditDisplayLabel] = useState(selectedNode.displayLabel ?? '');
   const [editDescription, setEditDescription] = useState(selectedNode.description ?? '');
 
   useEffect(() => {
     setEditNodeLabel(selectedNode.label);
+    setEditDisplayLabel(selectedNode.displayLabel ?? '');
     setEditDescription(selectedNode.description ?? '');
-  }, [selectedNode.id]);
+  }, [selectedNode.description, selectedNode.displayLabel, selectedNode.id, selectedNode.label]);
 
   function handleTitleChange(value: string) {
     setEditNodeLabel(value);
     if (value.trim()) onEditNode(value);
+  }
+
+  function handleDisplayLabelChange(value: string) {
+    setEditDisplayLabel(value);
+    onEditNodeDisplayLabel(selectedNode.id, value);
   }
 
   function handleDescriptionChange(value: string) {
@@ -91,7 +100,6 @@ export function ThinkingPanel({
             ) : null}
           </div>
         </div>
-        <span className="status-pill">{selectedNode.state === 'confirmed' ? '正式ノード・仮説' : '仮説・未検証'}</span>
       </aside>
     );
   }
@@ -120,13 +128,20 @@ export function ThinkingPanel({
           ) : null}
         </div>
       </div>
-      <span className="status-pill">{selectedNode.state === 'confirmed' ? '正式ノード・仮説' : '仮説・未検証'}</span>
-
       <section className="panel-section node-detail" aria-label="選択ノードの基本情報">
         <h2>基本情報</h2>
         <div className="node-detail-form">
           <label htmlFor="edit-node-title">タイトル</label>
           <input id="edit-node-title" value={editNodeLabel} onChange={(event) => handleTitleChange(event.target.value)} />
+        </div>
+        <div className="node-detail-form">
+          <label htmlFor="edit-node-display-label">ラベル</label>
+          <input
+            id="edit-node-display-label"
+            value={editDisplayLabel}
+            placeholder="任意で入力"
+            onChange={(event) => handleDisplayLabelChange(event.target.value)}
+          />
         </div>
         <div className="node-detail-form">
           <label htmlFor="edit-node-description">概要</label>
@@ -146,11 +161,11 @@ export function ThinkingPanel({
           </ul>
         ) : null}
         {childNodes.length > 0 ? (
-          <ul className="node-detail-list" aria-label="仮説枝">
+          <ul className="node-detail-list" aria-label="ノード">
             {childNodes.map((node) => (
               <li key={node.id}>
                 <strong>{node.label}</strong>
-                <span>{node.description ?? deriveNodeDisplayMarker(node).label}</span>
+                {node.description || deriveNodeDisplayMarker(node).label ? <span>{node.description ?? deriveNodeDisplayMarker(node).label}</span> : null}
               </li>
             ))}
           </ul>

@@ -28,6 +28,7 @@ export type Mode = '発散' | '深掘り' | '評価' | '検証';
 export interface IdeaNode {
   id: string;
   label: string;
+  displayLabel?: string;
   type?: NodeType;
   state: Exclude<NodeState, 'suggestion'>;
   description?: string;

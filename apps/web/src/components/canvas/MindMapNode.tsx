@@ -97,8 +97,8 @@ export const MindMapNode = memo(function MindMapNode({
     if (!showDetails && editing?.field === 'description') setEditing(null);
   }, [editing?.field, showDetails]);
 
-  // A freshly created node opens straight into label editing so the user can name it immediately.
-  // Runs only on the false→true edge of autoEdit; beginEditLabel no-ops if editing is already open.
+  // Legacy auto-edit support. New manual nodes are named from the details panel, but externally
+  // flagged nodes can still open the inline editor.
   useEffect(() => {
     if (autoEdit) beginEditLabel();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once on the autoEdit rising edge; beginEditLabel reads fresh node/editing state each call.
@@ -137,7 +137,7 @@ export const MindMapNode = memo(function MindMapNode({
     if (editing?.field !== 'label') return;
     const label = editing.draft.trim();
     setEditing(null);
-    // Mirror editNode's validation: reject empty, skip no-op edits.
+    // Title edits keep a non-empty node name; display labels are edited separately in the panel.
     if (!label || label === node.label) return;
     onCommitEdit(node.id, label);
   }
@@ -256,7 +256,7 @@ export const MindMapNode = memo(function MindMapNode({
           node.label
         )}
       </span>
-      {!isEditingLabel ? <span className="node-display-marker">{displayMarker.label}</span> : null}
+      {!isEditingLabel && displayMarker.label ? <span className="node-display-marker">{displayMarker.label}</span> : null}
       {showDetails && isEditingDescription ? (
         <textarea
           ref={descriptionInputRef}

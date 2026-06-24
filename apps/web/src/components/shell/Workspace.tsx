@@ -356,6 +356,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               panelState={panelState}
               markdownContent={ideaMap.selectedNodeMarkdownContent}
               onEditNode={ideaMap.editSelectedNode}
+              onEditNodeDisplayLabel={ideaMap.editNodeDisplayLabel}
               onEditNodeDescription={ideaMap.editNodeDescription}
               onUpdateMarkdown={ideaMap.updateNodeMarkdown}
               onCollapse={() => setPanelCollapsed(true)}

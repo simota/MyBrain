@@ -10,7 +10,7 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
   {
     title: 'ノード操作',
     items: [
-      { keys: 'Enter', label: '選択仮説に仮説枝を追加（そのまま名前を入力）' },
+      { keys: 'Enter', label: '選択ノードにノードを追加（そのまま名前を入力）' },
       { keys: 'F2 / ダブルクリック', label: 'ラベルを編集' },
       { keys: 'Delete / Backspace', label: '選択ノードを削除（子孫ごと・⌘/Ctrl+Zで復元）' },
       { keys: 'Alt + 矢印', label: 'ノードを微移動（Shift+Alt+矢印で大きく）' },

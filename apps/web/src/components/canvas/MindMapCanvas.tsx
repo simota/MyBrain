@@ -302,9 +302,8 @@ export function MindMapCanvas({
 
   useEffect(() => clearLongPress, [clearLongPress]);
 
-  // A node-creating action flags the new node for immediate label editing. Once it has rendered
-  // (and the node's own effect has opened the editor — child effects run before this parent one,
-  // so editing is already armed), clear the flag on the next frame so it never re-triggers.
+  // Older flows may still pass a transient edit intent. Clear it after render so it never
+  // re-triggers; new manual nodes are named from the details panel instead.
   useEffect(() => {
     if (!pendingEditNodeId) return undefined;
     const frame = requestAnimationFrame(() => onConsumePendingEdit());
@@ -734,8 +733,8 @@ export function MindMapCanvas({
             }}
             // Accessible name is kept label-free on purpose: the handle is visually anchored to the
             // selected node, and embedding the node's label would collide with label-based queries.
-            aria-label="仮説枝を追加"
-            title="仮説枝を追加（Enter）"
+            aria-label="ノードを追加"
+            title="ノードを追加（Enter）"
             onClick={() => onAddChildNode(selectedNode.id, '新しい枝')}
             onPointerDown={(event) => event.stopPropagation()}
           >
@@ -843,7 +842,7 @@ export function MindMapCanvas({
             このノードへ接続
           </button>
           <button type="button" role="menuitem" onClick={() => addBranch(contextNode.id)}>
-            仮説枝を追加
+            ノードを追加
           </button>
           {connectedToContextNode.map((connection) => (
             <button

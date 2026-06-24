@@ -239,11 +239,11 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
     '## マップ概要',
     ...confirmedNodes.map((node) => {
       const marker = deriveNodeDisplayMarker(node);
-      return `- ${node.label} [${marker.label}]${node.description ? `: ${node.description}` : ''}`;
+      return `- ${node.label}${marker.label ? ` [${marker.label}]` : ''}${node.description ? `: ${node.description}` : ''}`;
     }),
     '',
     `## 選択中の枝: ${input.selectedNode.label}`,
-    ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- 仮説枝はまだありません。']),
+    ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- ノードはまだありません。']),
     ...(selectedMarkdown ? ['', '## 選択ノード本文', selectedMarkdown] : []),
     '',
     '## 未検証の問い',
@@ -282,9 +282,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const [hypothesisHistory, setHypothesisHistory] = useState<HypothesisHistoryEntry[]>([]);
   const [remoteSaveStatus, setRemoteSaveStatus] = useState<RemoteSaveStatus>(options.remoteMapId && !persistenceClient ? 'unconfigured' : 'idle');
   const [selectedNodeId, setSelectedNodeId] = useState(restoredDraft?.selectedNodeId ?? 'faq');
-  // The id of a just-created node that should open straight into label editing (create-then-name in
-  // one motion, the mind-map norm). Set by node-creating actions, consumed once by the canvas after
-  // the node has entered edit mode. Never persisted — it is transient creation intent, not map state.
+  // The id of a just-created node that should open straight into title editing.
   const [pendingEditNodeId, setPendingEditNodeId] = useState<string | null>(null);
   const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>(
     restoredDraft?.selectedPromptActionId ?? 'customer_profile',
@@ -615,7 +613,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     return true;
   }
 
-  function addChildNodeFor(parentNodeId: string, rawLabel: string) {
+  function addChildNodeFor(parentNodeId: string, rawLabel = '') {
     const label = rawLabel.trim();
     if (!label) return false;
 
@@ -640,18 +638,15 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     invalidatePendingAiRequest();
     setNodes((current) => [...current, childNode]);
     setSelectedNodeId(childNode.id);
-    // Open the fresh node straight into label editing so the user names it in one motion instead of
-    // being left with the「新しい枝」placeholder and having to hunt for the rename gesture.
     setPendingEditNodeId(childNode.id);
     return true;
   }
 
-  function addChildNode(rawLabel: string) {
+  function addChildNode(rawLabel = '') {
     return addChildNodeFor(selectedNode.id, rawLabel);
   }
 
-  // Clear the create-then-name intent once the canvas has handed it to the node. Called after the
-  // target node has entered edit mode so the flag never re-triggers on later renders.
+  // Clear title-edit intent after the canvas has consumed it.
   function consumePendingEdit() {
     setPendingEditNodeId(null);
   }
@@ -672,7 +667,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     invalidatePendingAiRequest();
     setNodes((current) => [...current, node]);
     setSelectedNodeId(node.id);
-    // Same create-then-name flow as child nodes: a standalone node opens straight into editing.
     setPendingEditNodeId(node.id);
     return true;
   }
@@ -694,6 +688,25 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
 
   function editSelectedNode(rawLabel: string) {
     return editNode(selectedNode.id, rawLabel);
+  }
+
+  function editNodeDisplayLabel(nodeId: string, rawDisplayLabel: string) {
+    if (!nodes.some((node) => node.id === nodeId)) return false;
+
+    const displayLabel = rawDisplayLabel.trim();
+    invalidatePendingAiRequest();
+    setNodes((current) =>
+      current.map((node) => {
+        if (node.id !== nodeId) return node;
+        const state = node.id === 'root' ? node.state : 'edited';
+        if (!displayLabel) {
+          const { displayLabel: _removed, ...rest } = node;
+          return { ...rest, state };
+        }
+        return { ...node, displayLabel, state };
+      }),
+    );
+    return true;
   }
 
   function editNodeDescription(nodeId: string, rawDescription: string) {
@@ -1076,6 +1089,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     addNode,
     editNode,
     editSelectedNode,
+    editNodeDisplayLabel,
     editNodeDescription,
     updateNodeMarkdown,
     deleteSelectedNode,

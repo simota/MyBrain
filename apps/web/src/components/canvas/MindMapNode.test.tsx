@@ -137,7 +137,7 @@ describe('MindMapNode inline editing', () => {
     expect(screen.getByRole('button')).toHaveTextContent('元のラベル');
   });
 
-  test('an empty (whitespace-only) label is rejected on commit', async () => {
+  test('an empty (whitespace-only) title is rejected on commit', async () => {
     const user = userEvent.setup();
     const { onCommitEdit } = renderNode();
 

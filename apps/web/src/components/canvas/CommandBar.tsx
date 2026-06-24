@@ -108,7 +108,7 @@ export function CommandBar({
         <ul>
           <li><kbd>⌘/Ctrl</kbd>+<kbd>K</kbd> 候補生成へ移動</li>
           <li><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> 次／前のノードを選択</li>
-          <li><kbd>Enter</kbd> 仮説枝を追加（そのまま入力）</li>
+          <li><kbd>Enter</kbd> ノードを追加（そのまま入力）</li>
           <li><kbd>Delete</kbd> 選択ノードを削除</li>
           <li><kbd>Space</kbd> ゴースト候補を作成</li>
           <li><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> 選択を移動（↑親／↓子／←→兄弟）</li>

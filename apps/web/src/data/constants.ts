@@ -13,10 +13,10 @@ export interface DisplayFilter {
 }
 
 export const displayFilters: DisplayFilter[] = [
-  { id: 'parents', label: '主要仮説のみ', description: '中心テーマと主要な仮説ノードだけを表示' },
-  { id: 'children', label: '検証枝まで', description: '主要仮説と直下の検証枝まで表示' },
-  { id: 'all', label: '正式ノードすべて', description: '正式ノードをラベル中心で表示' },
-  { id: 'details', label: '仮説詳細まで', description: '正式ノードと仮説の詳細情報を表示' },
+  { id: 'parents', label: '主要', description: '中心テーマと主要ノードだけを表示' },
+  { id: 'children', label: '子まで', description: '主要ノードと直下のノードまで表示' },
+  { id: 'all', label: 'すべて', description: '正式ノードをすべて表示' },
+  { id: 'details', label: '詳細', description: 'ノードの詳細も表示' },
 ];
 
 // Left rail items. `id` is a stable key for wiring/active state; `label` is the visible glyph/text.

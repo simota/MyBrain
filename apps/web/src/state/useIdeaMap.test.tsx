@@ -103,7 +103,7 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.find((node) => node.id === 'sales')?.label).toBe('営業支援AI');
   });
 
-  test('editNode rejects an empty label and an unknown node id', () => {
+  test('editNode rejects an empty title and an unknown node id', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
@@ -134,6 +134,20 @@ describe('useIdeaMap', () => {
     });
 
     expect(result.current.nodes.find((node) => node.id === 'sales')?.description).toBe('営業向けの詳細');
+  });
+
+  test('editNodeDisplayLabel updates and clears the optional node label', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      expect(result.current.editNodeDisplayLabel('sales', '  主要  ')).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.displayLabel).toBe('主要');
+
+    act(() => {
+      expect(result.current.editNodeDisplayLabel('sales', '   ')).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.displayLabel).toBeUndefined();
   });
 
   test('editNodeDescription with an empty value clears the description', () => {
@@ -273,7 +287,7 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.some((node) => node.id === 'user-node-1')).toBe(false);
   });
 
-  test('a newly created child is flagged for immediate label editing, then cleared on consume', () => {
+  test('a newly created child is flagged for immediate title editing, then cleared on consume', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
