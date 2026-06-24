@@ -311,7 +311,7 @@ export class PrismaPersistenceService implements PersistenceService {
             type: node.type,
             state: node.state,
             description: node.description,
-            richContentJson: node.richContentJson ?? Prisma.DbNull,
+            richContentJson: node.markdownContentJson ?? Prisma.DbNull,
             positionX: node.positionX,
             positionY: node.positionY,
             collapsed: node.collapsed,
@@ -327,7 +327,7 @@ export class PrismaPersistenceService implements PersistenceService {
             type: node.type,
             state: node.state,
             description: node.description,
-            richContentJson: node.richContentJson ?? Prisma.DbNull,
+            richContentJson: node.markdownContentJson ?? Prisma.DbNull,
             positionX: node.positionX,
             positionY: node.positionY,
             collapsed: node.collapsed,
@@ -401,8 +401,8 @@ export class PrismaPersistenceService implements PersistenceService {
           label: input.suggestion.label,
           type: upper(input.suggestion.type ?? "idea"),
           state: "CONFIRMED",
-          richContentJson: input.suggestion.initialBlocks
-            ? ({ blocks: input.suggestion.initialBlocks, assets: [], updatedAt: new Date().toISOString() } as Prisma.InputJsonValue)
+          richContentJson: input.suggestion.initialMarkdown
+            ? ({ body: input.suggestion.initialMarkdown, updatedAt: new Date().toISOString() } as Prisma.InputJsonValue)
             : Prisma.DbNull,
           positionX: input.position_x,
           positionY: input.position_y,
@@ -831,7 +831,7 @@ export class PrismaPersistenceService implements PersistenceService {
           type: node.type,
           state: node.state,
           description: node.description,
-          richContentJson: node.richContentJson ?? Prisma.DbNull,
+          richContentJson: node.markdownContentJson ?? Prisma.DbNull,
           positionX: node.positionX,
           positionY: node.positionY,
           collapsed: node.collapsed,
@@ -1048,7 +1048,7 @@ function ideaNode(node: {
   type: string;
   state: string;
   description: string;
-  richContentJson?: Prisma.JsonValue | null;
+  markdownContentJson?: Prisma.JsonValue | null;
   positionX: number;
   positionY: number;
   collapsed: boolean;
@@ -1066,7 +1066,7 @@ function ideaNode(node: {
     type: lower(node.type) as IdeaNode["type"],
     state: lower(node.state) as IdeaNode["state"],
     description: node.description,
-    rich_content_json: node.richContentJson,
+    rich_content_json: node.markdownContentJson,
     position_x: node.positionX,
     position_y: node.positionY,
     collapsed: node.collapsed,
@@ -1088,8 +1088,8 @@ function buildMapMarkdown(document: PersistedMapDocument): string {
     "## Nodes",
     ...document.nodes.map((node) => `- ${node.label} (${node.type.toLowerCase()})${node.description ? `: ${node.description}` : ""}`),
     ...document.nodes.flatMap((node) => {
-      const rich = richContentMarkdown(node.rich_content_json);
-      return rich ? ["", `### ${node.label} rich content`, rich] : [];
+      const markdown = nodeMarkdown(node.rich_content_json);
+      return markdown ? ["", `### ${node.label} body`, markdown] : [];
     }),
     "",
     "## Next Actions",
@@ -1099,72 +1099,9 @@ function buildMapMarkdown(document: PersistedMapDocument): string {
   ].join("\n");
 }
 
-function richContentMarkdown(value: unknown): string {
-  if (!value || typeof value !== "object" || !("blocks" in value) || !Array.isArray((value as { blocks?: unknown }).blocks)) return "";
-  const content = value as { blocks: unknown[]; assets?: unknown };
-  const assets = Array.isArray(content.assets) ? content.assets : [];
-  const assetById = new Map(assets.flatMap((asset): Array<[string, Record<string, unknown>]> => {
-    if (!asset || typeof asset !== "object" || typeof (asset as { id?: unknown }).id !== "string") return [];
-    return [[(asset as { id: string }).id, asset as Record<string, unknown>]];
-  }));
-  return content.blocks.map((block) => richBlockMarkdown(block, assetById)).filter(Boolean).join("\n\n");
-}
-
-function richBlockMarkdown(block: unknown, assetById: Map<string, Record<string, unknown>>): string {
-  if (!block || typeof block !== "object" || typeof (block as { type?: unknown }).type !== "string") return "";
-  const record = block as Record<string, unknown>;
-  const text = typeof record["text"] === "string" ? record["text"] : "";
-  switch (record["type"]) {
-    case "heading":
-      return `#### ${text}`;
-    case "paragraph":
-      return text;
-    case "hypothesis":
-      return `#### 仮説\n${text}`;
-    case "evidence":
-      return `#### 根拠\n${text}`;
-    case "validation_action":
-      return `#### 検証アクション\n${text}`;
-    case "bullet_list":
-      return richItems(record["items"]).map((item) => `- ${item.text}`).join("\n");
-    case "checklist":
-      return richItems(record["items"]).map((item) => `- [${item.checked ? "x" : " "}] ${item.text}`).join("\n");
-    case "simple_table":
-      return richTable(record["rows"]);
-    case "link_quote":
-      return [`> ${typeof record["quote"] === "string" ? record["quote"] : ""}`, typeof record["url"] === "string" ? `Source: ${record["url"]}` : ""].filter(Boolean).join("\n");
-    case "image": {
-      const assetId = typeof record["assetId"] === "string" ? record["assetId"] : "";
-      const asset = assetById.get(assetId);
-      const label = typeof record["altText"] === "string" && record["altText"] ? record["altText"] : typeof asset?.["displayName"] === "string" ? asset["displayName"] : "image";
-      const objectKey = typeof asset?.["objectKey"] === "string" ? asset["objectKey"] : label;
-      return `![${label}](${objectKey})`;
-    }
-    default:
-      return "";
-  }
-}
-
-function richItems(value: unknown): Array<{ text: string; checked?: boolean }> {
-  return Array.isArray(value)
-    ? value.flatMap((item): Array<{ text: string; checked?: boolean }> => {
-      if (!item || typeof item !== "object" || typeof (item as { text?: unknown }).text !== "string") return [];
-      return [{ text: (item as { text: string }).text, checked: (item as { checked?: unknown }).checked === true }];
-    })
-    : [];
-}
-
-function richTable(value: unknown): string {
-  if (!Array.isArray(value) || value.length === 0) return "";
-  const rows = value.map((row) => Array.isArray(row) ? row.map((cell) => typeof cell === "string" ? cell : "") : [""]);
-  const width = Math.max(...rows.map((row) => row.length), 1);
-  const normalized = rows.map((row) => Array.from({ length: width }, (_item, index) => row[index] ?? ""));
-  const [head = Array.from({ length: width }, () => ""), ...body] = normalized;
-  return [
-    `| ${head.join(" | ")} |`,
-    `| ${Array.from({ length: width }, () => "---").join(" | ")} |`,
-    ...body.map((row) => `| ${row.join(" | ")} |`)
-  ].join("\n");
+function nodeMarkdown(value: unknown): string {
+  if (!value || typeof value !== "object" || typeof (value as { body?: unknown }).body !== "string") return "";
+  return (value as { body: string }).body.trim();
 }
 
 function lower(value: string): string {

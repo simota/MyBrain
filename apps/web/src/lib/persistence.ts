@@ -1,6 +1,6 @@
 import type { Confidence, GhostSuggestion, HypothesisSnapshot, IdeaNode, MindMapConnection, Mode, NodeComment, NodeType } from '../domain/types';
 import type { PromptActionId } from '../data/constants';
-import { normalizeGhostInitialBlocks, normalizeNodeRichContent } from '../domain/nodeContent';
+import { normalizeGhostInitialMarkdown, normalizeNodeMarkdownContent } from '../domain/nodeContent';
 
 const LOCAL_SUBJECT_KEY = 'ideamap.persistence-subject.v1';
 const AUTH_TOKEN_KEY = 'ideamap.auth-token.v1';
@@ -155,6 +155,14 @@ function asLocalId(value: Record<string, unknown>): string | null {
   return asString(value.local_id) ?? asString(value.id);
 }
 
+function remoteMarkdownContent(value: unknown): IdeaNode['markdownContent'] | undefined {
+  if (!isRecord(value) || typeof value.body !== 'string') return undefined;
+  return {
+    body: value.body,
+    updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : typeof value.updated_at === 'string' ? value.updated_at : new Date().toISOString(),
+  };
+}
+
 function dbModeToLocal(value: unknown): Mode {
   switch (value) {
     case 'DIVERGENCE':
@@ -292,14 +300,14 @@ function toLocalDraft(value: unknown): RestoredRemoteMap | null {
       type: nodeType(item.type),
       state: nodeState(item.state),
       ...(description ? { description } : {}),
-      ...(isRecord(item.rich_content_json) ? { richContent: item.rich_content_json as unknown as IdeaNode['richContent'] } : {}),
+      ...(remoteMarkdownContent(item.rich_content_json) ? { markdownContent: remoteMarkdownContent(item.rich_content_json) } : {}),
       position: { left: toPercent(item.position_x), top: toPercent(item.position_y) },
       ...(parentId ? { parentId } : {}),
       createdBy: createdBy(item.created_by),
       confidence: confidence(item.confidence),
       evidenceLevel: evidenceLevel(item.evidence_level),
     };
-    return [{ ...node, richContent: normalizeNodeRichContent(node) }];
+    return [{ ...node, markdownContent: normalizeNodeMarkdownContent(node) }];
   });
   const nodeIds = new Set(nodes.map((node) => node.id));
   if (nodes.length === 0) return null;
@@ -330,9 +338,9 @@ function toLocalDraft(value: unknown): RestoredRemoteMap | null {
         reason: asString(candidate.reason) ?? '',
         position: ghostPosition(candidate.position),
         parentId,
-        initialBlocks: [],
+        initialMarkdown: asString(candidate.initialMarkdown) ?? asString(candidate.initial_markdown) ?? '',
       };
-      return [{ ...ghost, initialBlocks: normalizeGhostInitialBlocks(ghost) }];
+      return [{ ...ghost, initialMarkdown: normalizeGhostInitialMarkdown(ghost) }];
     });
   }) : [];
   const nodeComments = Array.isArray(value.node_comments) ? value.node_comments.flatMap((item): NodeComment[] => {

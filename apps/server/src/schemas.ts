@@ -81,7 +81,7 @@ export const AcceptSuggestionRequestSchema = z.object({
     type: z.enum(suggestionNodeTypeValues).optional(),
     state: z.literal("suggestion"),
     reason: z.string().trim().min(1).max(500),
-    initialBlocks: z.array(z.unknown()).max(20).optional(),
+    initialMarkdown: z.string().trim().min(1).max(20000),
     confidence: z.enum(["unknown", "low", "medium", "high"]),
     evidence_level: z.enum(evidenceLevelValues),
     created_by: z.literal("ai")
@@ -213,6 +213,7 @@ export const aiV1SuggestionCandidateJsonSchema = {
     "label",
     "state",
     "reason",
+    "initial_markdown",
     "confidence",
     "evidence_level",
     "created_by"
@@ -223,22 +224,7 @@ export const aiV1SuggestionCandidateJsonSchema = {
     type: suggestionNodeTypeSchema,
     state: { const: "suggestion" },
     reason: { type: "string", minLength: 1, maxLength: 500 },
-    initial_blocks: {
-      type: "array",
-      maxItems: 20,
-      items: {
-        type: "object",
-        additionalProperties: true,
-        required: ["type"],
-        properties: {
-          id: stringSchema,
-          type: { enum: ["paragraph", "heading", "bullet_list", "checklist", "simple_table", "hypothesis", "evidence", "validation_action"] },
-          text: { type: "string", maxLength: 5000 },
-          items: { type: "array", maxItems: 50 },
-          rows: { type: "array", maxItems: 10 }
-        }
-      }
-    },
+    initial_markdown: { type: "string", minLength: 1, maxLength: 20000 },
     confidence: confidenceSchema,
     evidence_level: evidenceLevelSchema,
     created_by: { const: "ai" }

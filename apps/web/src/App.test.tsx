@@ -449,24 +449,33 @@ describe('App behavior', () => {
     expect(detailRegion).toHaveTextContent('右パネルから更新した概要');
   });
 
-  test('adds and edits rich node blocks from the thinking panel', async () => {
+  test('edits markdown node body from the thinking panel in realtime', async () => {
     const user = await renderStartedApp();
 
-    await user.selectOptions(screen.getByLabelText('ブロック'), 'heading');
-    await user.type(screen.getByLabelText('内容'), 'FAQ対応時間を半減できる');
-    await user.click(screen.getByRole('button', { name: 'ブロックを追加' }));
+    const markdownInput = screen.getByLabelText('Markdown');
+    await user.type(markdownInput, '### FAQ対応時間を半減できる');
 
-    expect(screen.getByText('見出しを編集')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('FAQ対応時間を半減できる')).toBeInTheDocument();
+    expect(screen.queryByLabelText('ブロック')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ブロックを追加' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /FAQ対応時間を半減できる/ })).toBeInTheDocument();
 
-    const headingEditor = screen.getByLabelText('見出しを編集');
-    await user.clear(headingEditor);
-    await user.type(headingEditor, '一次回答を自動化できる');
+    await user.clear(markdownInput);
+    await user.type(markdownInput, '一次回答を自動化できる');
 
-    expect(within(headingEditor.closest('article') as HTMLElement).queryByRole('button', { name: '更新' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '更新' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /一次回答を自動化できる/ })).toBeInTheDocument();
     expect(localStorage.getItem(CANVAS_DOC_KEY)).toContain('一次回答を自動化できる');
+
+    await user.clear(markdownInput);
+    await user.type(markdownInput, '導入後の問い合わせを分類する\n\n一次回答を自動化できる');
+
+    const selectedNode = screen
+      .getAllByRole('button', { name: /AI BtoB SaaS/ })
+      .find((button) => button.getAttribute('aria-pressed') === 'true');
+    expect(selectedNode).toHaveTextContent(/導入後の問い合わせを分類する[\s\S]*一次回答を自動化できる/);
+
+    const persistedCanvas = localStorage.getItem(CANVAS_DOC_KEY) ?? '';
+    expect(persistedCanvas.indexOf('導入後の問い合わせを分類する')).toBeLessThan(persistedCanvas.indexOf('一次回答を自動化できる'));
   });
 
   test('switches the right panel between detail, mini, and closed states', async () => {

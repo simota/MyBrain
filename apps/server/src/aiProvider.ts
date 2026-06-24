@@ -59,6 +59,7 @@ function candidate(id: string, label: string, type: NonNullable<SuggestionCandid
     type,
     state: "suggestion",
     reason,
+    initial_markdown: reason,
     confidence: "low",
     evidence_level: "assumption",
     created_by: "ai"

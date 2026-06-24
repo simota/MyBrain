@@ -43,71 +43,16 @@ const createdByValues = ["user", "ai"] as const;
 export const PersistedResourceIdSchema = z.string().trim().uuid();
 
 const cssCoordinateSchema = z.union([z.string().trim().min(1).max(32), z.number().finite()]);
-const safeRichTextSchema = z.string().max(5000).refine((value) => !/<\s*(script|iframe|embed|object)\b/i.test(value) && !/\son[a-z]+\s*=/i.test(value), {
-  message: "Unsafe HTML is not allowed in rich content."
+const safeMarkdownSchema = z.string().max(20000).refine((value) => !/<\s*(script|iframe|embed|object)\b/i.test(value) && !/\son[a-z]+\s*=/i.test(value) && !/javascript:/i.test(value), {
+  message: "Unsafe HTML is not allowed in markdown content."
 });
 
-const RichListItemSchema = z
+const NodeMarkdownContentSchema = z
   .object({
-    id: z.string().trim().min(1).max(120),
-    text: safeRichTextSchema,
-    checked: z.boolean().optional()
-  })
-  .strict();
-
-const RichAssetSchema = z
-  .object({
-    id: z.string().trim().min(1).max(120),
-    type: z.literal("image"),
-    objectKey: z.string().trim().min(1).max(500),
-    displayUrl: z.string().trim().min(1).max(1000),
-    mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]),
-    size: z.number().int().nonnegative().max(5 * 1024 * 1024),
-    displayName: z.string().trim().min(1).max(255),
-    createdAt: z.string().trim().min(1).max(120)
-  })
-  .strict();
-
-const RichBlockSchema = z.discriminatedUnion("type", [
-  z.object({ id: z.string().trim().min(1).max(120), type: z.literal("paragraph"), text: safeRichTextSchema }).strict(),
-  z.object({ id: z.string().trim().min(1).max(120), type: z.literal("heading"), text: safeRichTextSchema.max(240) }).strict(),
-  z.object({ id: z.string().trim().min(1).max(120), type: z.literal("hypothesis"), text: safeRichTextSchema }).strict(),
-  z.object({ id: z.string().trim().min(1).max(120), type: z.literal("evidence"), text: safeRichTextSchema }).strict(),
-  z.object({ id: z.string().trim().min(1).max(120), type: z.literal("validation_action"), text: safeRichTextSchema }).strict(),
-  z.object({ id: z.string().trim().min(1).max(120), type: z.literal("bullet_list"), items: z.array(RichListItemSchema).max(50) }).strict(),
-  z.object({ id: z.string().trim().min(1).max(120), type: z.literal("checklist"), items: z.array(RichListItemSchema).max(50) }).strict(),
-  z.object({ id: z.string().trim().min(1).max(120), type: z.literal("simple_table"), rows: z.array(z.array(safeRichTextSchema.max(500)).max(12)).max(10) }).strict(),
-  z.object({
-    id: z.string().trim().min(1).max(120),
-    type: z.literal("image"),
-    assetId: z.string().trim().min(1).max(120),
-    altText: safeRichTextSchema.max(500),
-    displayName: z.string().trim().min(1).max(255)
-  }).strict(),
-  z.object({
-    id: z.string().trim().min(1).max(120),
-    type: z.literal("link_quote"),
-    url: z.string().trim().max(1000),
-    quote: safeRichTextSchema,
-    note: safeRichTextSchema.optional()
-  }).strict()
-]);
-
-const NodeRichContentSchema = z
-  .object({
-    blocks: z.array(RichBlockSchema).max(80),
-    assets: z.array(RichAssetSchema).max(20),
+    body: safeMarkdownSchema,
     updatedAt: z.string().trim().min(1).max(120)
   })
-  .strict()
-  .superRefine((content, ctx) => {
-    const assetIds = new Set(content.assets.map((asset) => asset.id));
-    for (const block of content.blocks) {
-      if (block.type === "image" && !assetIds.has(block.assetId)) {
-        ctx.addIssue({ code: "custom", path: ["blocks"], message: `Image block references missing asset: ${block.assetId}` });
-      }
-    }
-  });
+  .strict();
 
 export const LocalNodePositionSchema = z
   .object({
@@ -133,7 +78,7 @@ export const LocalNodeSchema = z
     tone: z.string().trim().max(40).optional(),
     icon: z.string().trim().max(80).optional(),
     subitems: z.array(z.string().trim().max(160)).max(20).optional(),
-    richContent: NodeRichContentSchema.optional()
+    markdownContent: NodeMarkdownContentSchema.optional()
   })
   .strict();
 
@@ -152,7 +97,7 @@ export const LocalGhostSuggestionSchema = z
     label: z.string().trim().min(1).max(120),
     type: z.enum(suggestionNodeTypeValues).optional(),
     reason: z.string().trim().min(1).max(500),
-    initialBlocks: z.array(RichBlockSchema).max(20).optional(),
+    initialMarkdown: safeMarkdownSchema,
     position: LocalNodePositionSchema,
     parentId: z.string().trim().min(1).max(120),
     tone: z.string().trim().max(40).optional()
@@ -272,7 +217,7 @@ export interface PersistenceNodeDraft {
   confidence: Uppercase<NonNullable<LocalIdeaMapDraft["nodes"][number]["confidence"]>>;
   evidenceLevel: Uppercase<NonNullable<LocalIdeaMapDraft["nodes"][number]["evidenceLevel"]>>;
   createdBy: Uppercase<LocalIdeaMapDraft["nodes"][number]["createdBy"]>;
-  richContentJson: LocalIdeaMapDraft["nodes"][number]["richContent"] | null;
+  markdownContentJson: LocalIdeaMapDraft["nodes"][number]["markdownContent"] | null;
 }
 
 export interface PersistenceMapDocumentDraft {
@@ -300,7 +245,7 @@ export interface PersistenceMapDocumentDraft {
       label: string;
       type?: LocalIdeaMapDraft["ghosts"][number]["type"];
       reason: string;
-      initialBlocks?: LocalIdeaMapDraft["ghosts"][number]["initialBlocks"];
+      initialMarkdown: LocalIdeaMapDraft["ghosts"][number]["initialMarkdown"];
       position: LocalIdeaMapDraft["ghosts"][number]["position"];
     }>;
     suggestedQuestionsJson: string[];
@@ -363,7 +308,7 @@ export function toPersistenceMapDocument(draft: LocalIdeaMapDraft): PersistenceM
       confidence: (node.confidence ?? "unknown").toUpperCase() as PersistenceNodeDraft["confidence"],
       evidenceLevel: (node.evidenceLevel ?? "assumption").toUpperCase() as PersistenceNodeDraft["evidenceLevel"],
       createdBy: node.createdBy.toUpperCase() as PersistenceNodeDraft["createdBy"],
-      richContentJson: node.richContent ?? null
+      markdownContentJson: node.markdownContent ?? null
     })),
     edges: draft.connections.map((connection) => ({
       localId: connection.id,
@@ -384,7 +329,7 @@ export function toPersistenceMapDocument(draft: LocalIdeaMapDraft): PersistenceM
           label: ghost.label,
           ...(ghost.type ? { type: ghost.type } : {}),
           reason: ghost.reason,
-          ...(ghost.initialBlocks ? { initialBlocks: ghost.initialBlocks } : {}),
+          initialMarkdown: ghost.initialMarkdown,
           position: ghost.position
         }
       ],

@@ -20,6 +20,7 @@ describe('HttpAiClient', () => {
               type: 'competitor',
               state: 'suggestion',
               reason: '既存の手作業や検索運用も比較対象です。',
+              initial_markdown: '既存の手作業や検索運用も比較対象です。',
               confidence: 'low',
               evidence_level: 'assumption',
               created_by: 'ai',

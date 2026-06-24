@@ -11,6 +11,7 @@ function candidate(overrides: Record<string, unknown> = {}): Record<string, unkn
     type: 'problem',
     state: 'suggestion',
     reason: '理由です',
+    initial_markdown: '理由です',
     confidence: 'low',
     evidence_level: 'assumption',
     created_by: 'ai',

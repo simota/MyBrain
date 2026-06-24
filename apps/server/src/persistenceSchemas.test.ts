@@ -21,29 +21,8 @@ const validDraft: LocalIdeaMapDraft = {
       type: "customer",
       state: "edited",
       description: "見積もり前の情報整理に時間がかかる。",
-      richContent: {
-        blocks: [
-          { id: "rich-block-1", type: "hypothesis", text: "見積もり準備を短縮できる" },
-          {
-            id: "rich-block-2",
-            type: "image",
-            assetId: "rich-asset-1",
-            altText: "現状フロー",
-            displayName: "flow.png"
-          }
-        ],
-        assets: [
-          {
-            id: "rich-asset-1",
-            type: "image",
-            objectKey: "maps/map-1/nodes/customer-1/rich-asset-1-flow.png",
-            displayUrl: "ideamap-object://maps/map-1/nodes/customer-1/rich-asset-1-flow.png",
-            mimeType: "image/png",
-            size: 128,
-            displayName: "flow.png",
-            createdAt: "2026-06-23T00:00:00.000Z"
-          }
-        ],
+      markdownContent: {
+        body: "### 仮説\n見積もり準備を短縮できる\n\n![現状フロー](maps/map-1/nodes/customer-1/flow.png)",
         updatedAt: "2026-06-23T00:00:00.000Z"
       },
       position: { right: "25%", bottom: "40%" },
@@ -67,6 +46,7 @@ const validDraft: LocalIdeaMapDraft = {
       label: "情報が散らばる",
       type: "problem",
       reason: "深掘り候補として保持する。",
+      initialMarkdown: "深掘り候補として保持する。",
       position: { left: "75%", top: "60%" },
       parentId: "customer-1"
     }
@@ -100,8 +80,8 @@ describe("persistence draft schemas", () => {
       selectedPromptActionId: "customer_profile"
     });
     expect(mapped.nodes).toHaveLength(2);
-    expect(mapped.nodes.find((node) => node.localId === "customer-1")?.richContentJson).toEqual(expect.objectContaining({
-      blocks: expect.arrayContaining([{ id: "rich-block-1", type: "hypothesis", text: "見積もり準備を短縮できる" }])
+    expect(mapped.nodes.find((node) => node.localId === "customer-1")?.markdownContentJson).toEqual(expect.objectContaining({
+      body: expect.stringContaining("見積もり準備を短縮できる")
     }));
     expect(mapped.nodes.some((node) => node.localId === "ghost-problem-1")).toBe(false);
     expect(mapped.suggestions).toHaveLength(1);
@@ -139,36 +119,15 @@ describe("persistence draft schemas", () => {
     expect(parsed.success).toBe(false);
   });
 
-  it("rejects unsafe rich content HTML", () => {
+  it("rejects unsafe markdown HTML", () => {
     const parsed = LocalIdeaMapDraftSchema.safeParse({
       ...validDraft,
       nodes: validDraft.nodes.map((node) =>
         node.id === "customer-1"
           ? {
             ...node,
-            richContent: {
-              blocks: [{ id: "rich-block-bad", type: "paragraph", text: "<script>alert(1)</script>" }],
-              assets: [],
-              updatedAt: "2026-06-23T00:00:00.000Z"
-            }
-          }
-          : node
-      )
-    });
-
-    expect(parsed.success).toBe(false);
-  });
-
-  it("rejects image blocks whose asset reference is missing", () => {
-    const parsed = LocalIdeaMapDraftSchema.safeParse({
-      ...validDraft,
-      nodes: validDraft.nodes.map((node) =>
-        node.id === "customer-1"
-          ? {
-            ...node,
-            richContent: {
-              blocks: [{ id: "rich-block-image", type: "image", assetId: "missing", altText: "", displayName: "missing.png" }],
-              assets: [],
+            markdownContent: {
+              body: "<script>alert(1)</script>",
               updatedAt: "2026-06-23T00:00:00.000Z"
             }
           }

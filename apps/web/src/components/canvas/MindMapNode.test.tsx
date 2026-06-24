@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { memo } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -290,53 +290,52 @@ describe('MindMapNode description editing', () => {
     expect(screen.getByLabelText('ノードの概要を編集')).toBeInTheDocument();
   });
 
-  test('shows rich block content on the node card before the legacy description', () => {
+  test('shows markdown content on the node card before the description', () => {
     renderNode({
       description: '古い概要',
-      richContent: {
-        blocks: [{ id: 'block-1', type: 'paragraph', text: 'ブロックエディタの本文' }],
-        assets: [],
+      markdownContent: {
+        body: 'Markdownの本文',
         updatedAt: '2026-01-01T00:00:00.000Z',
       },
     });
 
-    expect(screen.getByText('ブロックエディタの本文')).toBeInTheDocument();
+    expect(screen.getByText('Markdownの本文')).toBeInTheDocument();
     expect(screen.queryByText('古い概要')).not.toBeInTheDocument();
   });
 
-  test('renders list rich blocks as node card HTML content', () => {
+  test('renders markdown blank lines as HTML breaks', () => {
     renderNode({
-      richContent: {
-        blocks: [
-          {
-            id: 'block-1',
-            type: 'bullet_list',
-            items: [
-              { id: 'item-1', text: '顧客' },
-              { id: 'item-2', text: '課題' },
-            ],
-          },
-        ],
-        assets: [],
+      markdownContent: {
+        body: '1行目\n\n2行目',
         updatedAt: '2026-01-01T00:00:00.000Z',
       },
     });
 
-    expect(screen.getByRole('list')).toBeInTheDocument();
+    expect(document.querySelector('.node-markdown-preview > br')).toBeInTheDocument();
+    expect(screen.getByRole('button')).toHaveTextContent(/1行目\s*2行目/);
+  });
+
+  test('renders markdown lists as node card HTML content', () => {
+    renderNode({
+      markdownContent: {
+        body: '- 顧客\n- 課題',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    const list = screen.getByRole('list');
+    expect(list).toBeInTheDocument();
+    expect(list).toHaveClass('node-markdown-list');
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(within(list).getAllByText('•')).toHaveLength(2);
     expect(screen.getByText(/顧客/)).toBeInTheDocument();
     expect(screen.getByText(/課題/)).toBeInTheDocument();
   });
 
-  test('renders all rich blocks on the node card in saved order', () => {
+  test('renders markdown blocks on the node card in saved order', () => {
     renderNode({
-      richContent: {
-        blocks: [
-          { id: 'block-1', type: 'heading', text: '見出しブロック' },
-          { id: 'block-2', type: 'paragraph', text: '本文ブロック' },
-          { id: 'block-3', type: 'validation_action', text: '検証ブロック' },
-        ],
-        assets: [],
+      markdownContent: {
+        body: '### 見出しブロック\n\n本文ブロック\n\n- [ ] 検証ブロック',
         updatedAt: '2026-01-01T00:00:00.000Z',
       },
     });
@@ -344,62 +343,33 @@ describe('MindMapNode description editing', () => {
     expect(screen.getByText('見出しブロック')).toBeInTheDocument();
     expect(screen.getByText('本文ブロック')).toBeInTheDocument();
     expect(screen.getByText('検証ブロック')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '未完了チェック項目' })).not.toBeChecked();
+    expect(screen.getByRole('button')).toHaveTextContent(/見出しブロック[\s\S]*本文ブロック[\s\S]*検証ブロック/);
   });
 
-  test('renders simple table blocks as real HTML tables', () => {
+  test('renders markdown tables as real HTML tables', () => {
     renderNode({
-      richContent: {
-        blocks: [{ id: 'block-1', type: 'simple_table', rows: [['項目', '値'], ['削減時間', '30%']] }],
-        assets: [],
-        updatedAt: '2026-01-01T00:00:00.000Z',
-      },
-    });
-
-    expect(screen.getByRole('table').tagName).toBe('TABLE');
-    expect(screen.getByText('項目').tagName).toBe('TD');
-    expect(screen.getByText('30%').tagName).toBe('TD');
-  });
-
-  test('renders allowed inline HTML from rich blocks and drops unsafe tags', () => {
-    renderNode({
-      richContent: {
-        blocks: [{ id: 'block-1', type: 'paragraph', text: '<strong>重要</strong><script>alert(1)</script>です' }],
-        assets: [],
-        updatedAt: '2026-01-01T00:00:00.000Z',
-      },
-    });
-
-    expect(screen.getByText('重要').tagName).toBe('STRONG');
-    expect(screen.getByRole('button')).toHaveTextContent('重要です');
-    expect(screen.queryByText(/alert/)).not.toBeInTheDocument();
-  });
-
-  test('renders common HTML list content without showing tag text', () => {
-    renderNode({
-      richContent: {
-        blocks: [{ id: 'block-1', type: 'paragraph', text: '<ul><li>顧客</li><li>課題</li></ul>' }],
-        assets: [],
-        updatedAt: '2026-01-01T00:00:00.000Z',
-      },
-    });
-
-    expect(screen.getByRole('list')).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.queryByText(/<li>/)).not.toBeInTheDocument();
-  });
-
-  test('renders common HTML table content as a real table', () => {
-    renderNode({
-      richContent: {
-        blocks: [{ id: 'block-1', type: 'paragraph', text: '<table><tr><th>項目</th><td>値</td></tr></table>' }],
-        assets: [],
+      markdownContent: {
+        body: '| 項目 | 値 |\n| --- | --- |\n| 削減時間 | 30% |',
         updatedAt: '2026-01-01T00:00:00.000Z',
       },
     });
 
     expect(screen.getByRole('table').tagName).toBe('TABLE');
     expect(screen.getByText('項目').tagName).toBe('TH');
-    expect(screen.getByText('値').tagName).toBe('TD');
+    expect(screen.getByText('30%').tagName).toBe('TD');
+  });
+
+  test('renders markdown emphasis and treats unsafe HTML as text', () => {
+    renderNode({
+      markdownContent: {
+        body: '**重要** <script>alert(1)</script>です',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByText('重要').tagName).toBe('STRONG');
+    expect(screen.getByRole('button')).toHaveTextContent('<script>alert(1)</script>です');
   });
 
   test('blur commits the description', async () => {

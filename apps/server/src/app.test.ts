@@ -26,6 +26,7 @@ class TooManySuggestionsProvider extends MockAIProvider {
       type: "problem",
       state: "suggestion",
       reason: "Schema should reject the seventh candidate.",
+      initial_markdown: "Schema should reject the seventh candidate.",
       confidence: "low",
       evidence_level: "assumption",
       created_by: "ai"
@@ -57,6 +58,7 @@ class DuplicateSuggestionIdsProvider extends MockAIProvider {
         type: "problem",
         state: "suggestion",
         reason: "Duplicate ids make later accept or dismiss actions ambiguous.",
+        initial_markdown: "Duplicate ids make later accept or dismiss actions ambiguous.",
         confidence: "low",
         evidence_level: "assumption",
         created_by: "ai"
@@ -67,6 +69,7 @@ class DuplicateSuggestionIdsProvider extends MockAIProvider {
         type: "risk",
         state: "suggestion",
         reason: "The server contract should reject duplicates before UI state exists.",
+        initial_markdown: "The server contract should reject duplicates before UI state exists.",
         confidence: "low",
         evidence_level: "assumption",
         created_by: "ai"
@@ -91,6 +94,7 @@ class LongSuggestionIdProvider extends MockAIProvider {
           type: "problem",
           state: "suggestion",
           reason: "Suggestion ids must stay compatible with the accept contract.",
+          initial_markdown: "Suggestion ids must stay compatible with the accept contract.",
           confidence: "low",
           evidence_level: "assumption",
           created_by: "ai"
@@ -485,6 +489,7 @@ const localDraftPayload = {
         label: "情報が散らばる",
         type: "problem",
         reason: "次の深掘り候補。",
+        initialMarkdown: "次の深掘り候補。",
         position: { left: "70%", top: "50%" },
         parentId: "customer-1"
       }
@@ -972,6 +977,7 @@ describe("IdeaMap backend contract", () => {
           type: "problem",
           state: "suggestion",
           reason: "This was proposed as an AI candidate before the user accepted it.",
+          initialMarkdown: "This was proposed as an AI candidate before the user accepted it.",
           confidence: "low",
           evidence_level: "assumption",
           created_by: "ai"
@@ -1006,6 +1012,7 @@ describe("IdeaMap backend contract", () => {
           type: "problem",
           state: "suggestion",
           reason: "Authenticated persisted maps should record the accept action.",
+          initialMarkdown: "Authenticated persisted maps should record the accept action.",
           confidence: "low",
           evidence_level: "assumption",
           created_by: "ai"
@@ -1033,6 +1040,7 @@ describe("IdeaMap backend contract", () => {
           type: "problem",
           state: "suggestion",
           reason: "The map is not accessible.",
+          initialMarkdown: "The map is not accessible.",
           confidence: "low",
           evidence_level: "assumption",
           created_by: "ai"
@@ -1089,6 +1097,7 @@ describe("IdeaMap backend contract", () => {
           type: "root",
           state: "suggestion",
           reason: "Accepting a root suggestion would create a second map root.",
+          initialMarkdown: "Accepting a root suggestion would create a second map root.",
           confidence: "low",
           evidence_level: "assumption",
           created_by: "ai"

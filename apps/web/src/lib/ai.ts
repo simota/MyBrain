@@ -1,5 +1,5 @@
 import { initialGhosts } from '../data/seed';
-import { normalizeGhostInitialBlocks } from '../domain/nodeContent';
+import { normalizeGhostInitialMarkdown } from '../domain/nodeContent';
 import type { GhostSuggestion } from '../domain/types';
 import { isAiV1SuggestionsResponse, parseAiV1SuggestionsResponse } from './schema';
 
@@ -115,7 +115,7 @@ export class MockAiClient implements AiClient {
           id: `${base.id}-${input.action ?? 'default'}-${input.nodeId}`,
           parentId: input.nodeId,
         };
-        return { ...ghost, initialBlocks: normalizeGhostInitialBlocks(ghost) };
+        return { ...ghost, initialMarkdown: normalizeGhostInitialMarkdown(ghost) };
       }),
     };
   }

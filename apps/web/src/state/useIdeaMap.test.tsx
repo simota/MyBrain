@@ -20,7 +20,7 @@ function ghost(index: number): GhostSuggestion {
     label: `追加提案${index}`,
     type: 'risk',
     reason: `理由${index}`,
-    initialBlocks: [{ id: `ghost-extra-${index}-validation-1`, type: 'validation_action', text: `理由${index}` }],
+    initialMarkdown: `理由${index}`,
     position: { left: `${index}%`, top: `${index}%` },
     parentId: 'faq',
   };
@@ -150,7 +150,7 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.find((node) => node.id === 'sales')?.description).toBeUndefined();
   });
 
-  test('stores rich content separately from description in the map draft', () => {
+  test('stores markdown content separately from description in the map draft', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
@@ -160,36 +160,40 @@ describe('useIdeaMap', () => {
       expect(result.current.editNodeDescription('root', '説明フィールド')).toBe(true);
     });
     act(() => {
-      expect(result.current.addRichBlock('root', 'hypothesis', 'FAQ対応時間を半減できる')).toBe(true);
-      expect(result.current.addRichBlock('root', 'bullet_list', '顧客\n課題')).toBe(true);
+      expect(result.current.updateNodeMarkdown('root', '### 仮説\nFAQ対応時間を半減できる\n\n- 顧客\n- 課題')).toBe(true);
     });
 
     const node = result.current.nodes.find((item) => item.id === 'root');
     expect(node?.description).toBe('説明フィールド');
-    expect(node?.richContent?.blocks).toHaveLength(2);
+    expect(node?.markdownContent?.body).toContain('FAQ対応時間を半減できる');
     expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('FAQ対応時間を半減できる');
+    expect(localStorage.getItem('ideamap.local-draft.v1')).not.toContain('richContent');
   });
 
-  test('updates and deletes rich content blocks without changing description', () => {
+  test('updates and clears markdown content without changing description', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
       result.current.editNodeDescription('faq', '既存説明');
-      result.current.addRichBlock('faq', 'paragraph', '最初の本文');
-    });
-    const blockId = result.current.nodes.find((node) => node.id === 'faq')?.richContent?.blocks[0]?.id;
-    expect(blockId).toBeTruthy();
-
-    act(() => {
-      expect(result.current.updateRichBlock('faq', blockId as string, '更新した本文')).toBe(true);
+      result.current.updateNodeMarkdown('faq', '最初の本文');
+      expect(result.current.updateNodeMarkdown('faq', '更新した本文')).toBe(true);
     });
     expect(result.current.nodes.find((node) => node.id === 'faq')?.description).toBe('既存説明');
     expect(result.current.markdownDraft).toContain('更新した本文');
 
     act(() => {
-      expect(result.current.deleteRichBlock('faq', blockId as string)).toBe(true);
+      expect(result.current.updateNodeMarkdown('faq', '')).toBe(true);
     });
-    expect(result.current.nodes.find((node) => node.id === 'faq')?.richContent?.blocks).toHaveLength(0);
+    expect(result.current.nodes.find((node) => node.id === 'faq')?.markdownContent?.body).toBe('');
+  });
+
+  test('does not expose rich block mutation APIs', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    expect('addRichBlock' in result.current).toBe(false);
+    expect('updateRichBlock' in result.current).toBe(false);
+    expect('deleteRichBlock' in result.current).toBe(false);
+    expect('moveRichBlock' in result.current).toBe(false);
   });
 
   test('editNodeDescription rejects an unknown node id but allows the root node', () => {
@@ -618,12 +622,11 @@ describe('useIdeaMap', () => {
     expect(result.current.markdownDraft).toContain('## 次の検証アクション');
   });
 
-  test('includes rich blocks in the Markdown draft', () => {
+  test('includes markdown body in the Markdown draft', () => {
     const { result } = renderHook(() => useIdeaMap());
 
     act(() => {
-      result.current.addRichBlock('faq', 'evidence', '3社がFAQ工数を課題に挙げた');
-      result.current.addRichBlock('faq', 'simple_table', '項目 | 値\n削減時間 | 30%');
+      result.current.updateNodeMarkdown('faq', '### 根拠\n3社がFAQ工数を課題に挙げた\n\n| 項目 | 値 |\n| --- | --- |\n| 削減時間 | 30% |');
     });
 
     expect(result.current.markdownDraft).toContain('## 選択ノード本文');

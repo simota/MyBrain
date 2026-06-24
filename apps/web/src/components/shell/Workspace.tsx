@@ -354,13 +354,10 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
               selectedNode={ideaMap.selectedNode}
               childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
               panelState={panelState}
-              richContent={ideaMap.selectedNodeRichContent}
+              markdownContent={ideaMap.selectedNodeMarkdownContent}
               onEditNode={ideaMap.editSelectedNode}
               onEditNodeDescription={ideaMap.editNodeDescription}
-              onAddRichBlock={ideaMap.addRichBlock}
-              onUpdateRichBlock={ideaMap.updateRichBlock}
-              onDeleteRichBlock={ideaMap.deleteRichBlock}
-              onUploadRichImageBlock={ideaMap.uploadRichImageBlock}
+              onUpdateMarkdown={ideaMap.updateNodeMarkdown}
               onCollapse={() => setPanelCollapsed(true)}
               onTogglePanelState={() => setPanelState((current) => (current === 'detail' ? 'mini' : 'detail'))}
             />

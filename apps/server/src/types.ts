@@ -64,7 +64,7 @@ export interface SuggestionCandidate {
   type?: Exclude<NodeType, "root">;
   state: "suggestion";
   reason: string;
-  initial_blocks?: unknown[];
+  initial_markdown: string;
   confidence: "unknown" | "low" | "medium" | "high";
   evidence_level: EvidenceLevel;
   created_by: "ai";

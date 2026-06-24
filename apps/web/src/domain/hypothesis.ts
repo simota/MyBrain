@@ -1,18 +1,17 @@
-import { normalizeNodeRichContent } from './nodeContent';
-import type { HypothesisSnapshot, IdeaNode, NodeType, RichBlock } from './types';
+import { markdownPlainText } from './markdownContent';
+import type { HypothesisSnapshot, IdeaNode, NodeType } from './types';
 
 export function buildHypothesis(selectedNode: IdeaNode, nodes: IdeaNode[]): HypothesisSnapshot {
   const activeNodes = nodes.filter((node) => node.state !== 'rejected');
-  const blockTexts = (type: RichBlock['type']) =>
-    activeNodes.flatMap((node) => normalizeNodeRichContent(node).blocks.flatMap((block) => blockText(block, type)));
+  const markdownTexts = activeNodes.flatMap((node) => markdownPlainText(node.markdownContent?.body ?? ''));
   const labelsByLegacyType = (type: NodeType) =>
     nodes
       .filter((node) => node.type === type && node.state !== 'rejected')
       .flatMap((node) => node.subitems ?? [node.label]);
 
-  const hypothesisTexts = blockTexts('hypothesis');
-  const evidenceTexts = blockTexts('evidence');
-  const validationTexts = blockTexts('validation_action');
+  const hypothesisTexts = markdownTexts;
+  const evidenceTexts = markdownTexts;
+  const validationTexts = pickByKeyword(markdownTexts, ['検証', 'MVP', '確認', 'ヒアリング']);
   const labels = activeNodes.map((node) => node.label);
   const customers = unique([...pickByKeyword(hypothesisTexts, ['顧客', '利用者', '対象']).map(stripSemanticPrefix), ...labelsByLegacyType('customer')]);
   const problems = unique([...pickByKeyword(hypothesisTexts, ['課題', '困', '損失']).map(stripSemanticPrefix), ...labelsByLegacyType('problem')]);
@@ -33,27 +32,6 @@ export function buildHypothesis(selectedNode: IdeaNode, nodes: IdeaNode[]): Hypo
       risks.length > 0 ? `${risks[0]}を最初にどう検証しますか？` : '導入の決め手になりそうな成果指標は何ですか？',
     ],
   };
-}
-
-function blockText(block: RichBlock, expectedType: RichBlock['type']) {
-  if (block.type !== expectedType) return [];
-  switch (block.type) {
-    case 'paragraph':
-    case 'heading':
-    case 'hypothesis':
-    case 'evidence':
-    case 'validation_action':
-      return [block.text].filter(Boolean);
-    case 'bullet_list':
-    case 'checklist':
-      return block.items.map((item) => item.text).filter(Boolean);
-    case 'simple_table':
-      return block.rows.flat().filter(Boolean);
-    case 'link_quote':
-      return [block.quote, block.note ?? ''].filter(Boolean);
-    case 'image':
-      return [block.altText].filter(Boolean);
-  }
 }
 
 function pickByKeyword(values: string[], keywords: string[]) {

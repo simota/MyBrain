@@ -1,5 +1,5 @@
 import type { GhostSuggestion, IdeaNode, NodePosition, NodeTone, NodeType } from './types';
-import { initialBlocksFromLegacyType, richContentFromBlocks } from './nodeContent';
+import { initialMarkdownFromText, markdownContentFromBody } from './markdownContent';
 
 export function makeNode(
   id: string,
@@ -30,8 +30,8 @@ export function makeGhost(
   reason: string,
   tone: NodeTone = 'blue',
 ): GhostSuggestion {
-  const initialBlocks = initialBlocksFromLegacyType({ idPrefix: id, type, label, reason });
-  return { id, label, type, initialBlocks, position, parentId, reason, tone };
+  const initialMarkdown = initialMarkdownFromText({ label, reason });
+  return { id, label, type, initialMarkdown, position, parentId, reason, tone };
 }
 
 export function confirmGhost(ghost: GhostSuggestion, edited = false, editedLabel?: string): IdeaNode {
@@ -41,7 +41,7 @@ export function confirmGhost(ghost: GhostSuggestion, edited = false, editedLabel
   return makeNode(id, label, ghost.type ?? 'idea', ghost.position, {
     parentId: ghost.parentId,
     description: ghost.reason,
-    richContent: richContentFromBlocks(ghost.initialBlocks, new Date().toISOString()),
+    markdownContent: markdownContentFromBody(ghost.initialMarkdown, new Date().toISOString()),
     state: edited ? 'edited' : 'confirmed',
     tone: ghost.tone,
     icon: edited ? '✎' : '✓',
