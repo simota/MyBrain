@@ -156,11 +156,11 @@ describe('App behavior', () => {
     expect(screen.queryByRole('button', { name: /営業支援/ })).not.toBeInTheDocument();
   });
 
-  test('一覧へ returns to the canvas home with the canvas listed', async () => {
+  test('canvas list button returns to the canvas home with the canvas listed', async () => {
     const user = await renderStartedApp('製造業向け業務支援');
     expect(screen.getByRole('heading', { level: 1, name: '製造業向け業務支援' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /一覧へ/ }));
+    await user.click(screen.getByRole('button', { name: /キャンバス一覧/ }));
 
     expect(screen.getByLabelText('思考キャンバス一覧')).toBeInTheDocument();
     expect(screen.queryByLabelText('思考キャンバス領域')).not.toBeInTheDocument();
@@ -686,15 +686,19 @@ describe('App behavior', () => {
     expect(screen.queryByRole('button', { name: /切実な課題/ })).not.toBeInTheDocument();
   });
 
-  test('defaults to the detail display filter on the started map', async () => {
+  test('defaults to all nodes with node content visible on the started map', async () => {
     await renderStartedApp();
 
     const canvas = screen.getByLabelText('思考キャンバス領域');
-    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByLabelText('表示フィルター')).getByRole('button', { name: 'すべて' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: '内容' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(canvas).getByText('提案書生成 / 顧客分析')).toBeInTheDocument();
   });
 
-  test('display filters control canvas depth and node detail density', async () => {
+  test('display filters control canvas depth separately from node content', async () => {
     const user = await renderStartedApp();
     const canvas = screen.getByLabelText('思考キャンバス領域');
 
@@ -713,12 +717,12 @@ describe('App behavior', () => {
 
     expect(screen.getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true');
     expect(canvas.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
-    expect(within(canvas).queryByText('提案書生成 / 顧客分析')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '詳細' }));
-
-    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(canvas).getByText('提案書生成 / 顧客分析')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '内容' }));
+
+    expect(screen.getByRole('button', { name: '内容' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(canvas).queryByText('提案書生成 / 顧客分析')).not.toBeInTheDocument();
   });
 
   test('left rail + button adds a new node to the canvas', async () => {
@@ -785,6 +789,9 @@ describe('App behavior', () => {
       'true',
     );
     expect(screen.getByLabelText('思考キャンバス領域').querySelector('[data-node-id="customer"]')).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole('button', { name: '内容を表示' }));
+    expect(screen.getByRole('button', { name: '内容' })).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(within(drawer).getByRole('button', { name: 'ミニ' }));
     expect(within(drawer).getByRole('button', { name: 'ミニ' })).toHaveAttribute('aria-pressed', 'true');

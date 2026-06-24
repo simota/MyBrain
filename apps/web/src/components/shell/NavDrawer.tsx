@@ -13,11 +13,13 @@ interface NavDrawerProps {
   selectedNodeComments: NodeComment[];
   theme: ThemeId;
   displayFilter: DisplayFilterId;
+  showNodeDetails: boolean;
   panelChoice: SettingsPanelChoice;
   onSelectNode: (nodeId: string) => void;
   onAddNodeComment: (body: string) => boolean;
   onChangeTheme: (theme: ThemeId) => void;
   onSelectDisplayFilter: (filter: DisplayFilterId) => void;
+  onToggleNodeDetails: () => void;
   onSelectPanelChoice: (choice: SettingsPanelChoice) => void;
   onClose: () => void;
 }
@@ -35,11 +37,13 @@ export function NavDrawer({
   selectedNodeComments,
   theme,
   displayFilter,
+  showNodeDetails,
   panelChoice,
   onSelectNode,
   onAddNodeComment,
   onChangeTheme,
   onSelectDisplayFilter,
+  onToggleNodeDetails,
   onSelectPanelChoice,
   onClose,
 }: NavDrawerProps) {
@@ -64,9 +68,11 @@ export function NavDrawer({
         <SettingsDrawer
           theme={theme}
           displayFilter={displayFilter}
+          showNodeDetails={showNodeDetails}
           panelChoice={panelChoice}
           onChangeTheme={onChangeTheme}
           onSelectDisplayFilter={onSelectDisplayFilter}
+          onToggleNodeDetails={onToggleNodeDetails}
           onSelectPanelChoice={onSelectPanelChoice}
         />
       ) : null}
@@ -180,16 +186,20 @@ function MemoDrawer({
 function SettingsDrawer({
   theme,
   displayFilter,
+  showNodeDetails,
   panelChoice,
   onChangeTheme,
   onSelectDisplayFilter,
+  onToggleNodeDetails,
   onSelectPanelChoice,
 }: {
   theme: ThemeId;
   displayFilter: DisplayFilterId;
+  showNodeDetails: boolean;
   panelChoice: SettingsPanelChoice;
   onChangeTheme: (theme: ThemeId) => void;
   onSelectDisplayFilter: (filter: DisplayFilterId) => void;
+  onToggleNodeDetails: () => void;
   onSelectPanelChoice: (choice: SettingsPanelChoice) => void;
 }) {
   return (
@@ -223,6 +233,16 @@ function SettingsDrawer({
               {item.label}
             </button>
           ))}
+        </div>
+        <div className="settings-button-grid" role="group" aria-label="設定 ノード内容">
+          <button
+            type="button"
+            className={showNodeDetails ? 'settings-choice active' : 'settings-choice'}
+            aria-pressed={showNodeDetails}
+            onClick={onToggleNodeDetails}
+          >
+            内容を表示
+          </button>
         </div>
       </section>
 

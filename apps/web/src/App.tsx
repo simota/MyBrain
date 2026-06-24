@@ -6,8 +6,8 @@ import { useTheme } from './theme/useTheme';
 
 // Top-level router between the canvas list (home) and a single open canvas (workspace). The TOP page
 // is always the list: on load no canvas is active (the persisted active id is ignored), so a refresh
-// or revisit lands on the list. Opening a canvas activates it for the session and "一覧へ" returns to
-// the list. Color theme is owned here so both views share it.
+// or revisit lands on the list. Opening a canvas activates it for the session, and the top-bar canvas
+// list action returns there. Color theme is owned here so both views share it.
 function App() {
   const { theme, setTheme } = useTheme();
   const library = useCanvasLibrary();

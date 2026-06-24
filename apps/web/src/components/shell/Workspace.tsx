@@ -54,7 +54,8 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
   // hands its grid track to the canvas; a reopen affordance floats at the canvas's right edge.
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [panelState, setPanelState] = useState<'mini' | 'detail'>('detail');
-  const [displayFilter, setDisplayFilter] = useState<DisplayFilterId>('details');
+  const [displayFilter, setDisplayFilter] = useState<DisplayFilterId>('all');
+  const [showNodeDetails, setShowNodeDetails] = useState(true);
 
   useEffect(() => {
     preloadAutoLayoutWasm();
@@ -269,7 +270,9 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
           onBackToHome={onBackToHome}
           displayFilter={displayFilter}
+          showNodeDetails={showNodeDetails}
           onSelectDisplayFilter={setDisplayFilter}
+          onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
         />
       )}
 
@@ -288,11 +291,13 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
             selectedNodeComments={ideaMap.selectedNodeComments}
             theme={theme}
             displayFilter={displayFilter}
+            showNodeDetails={showNodeDetails}
             panelChoice={panelCollapsed ? 'closed' : panelState}
             onSelectNode={ideaMap.setSelectedNodeId}
             onAddNodeComment={ideaMap.addNodeComment}
             onChangeTheme={onChangeTheme}
             onSelectDisplayFilter={setDisplayFilter}
+            onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
             onSelectPanelChoice={handleSettingsPanelChoice}
             onClose={() => setNavDrawer(null)}
           />
@@ -306,6 +311,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
           acceptedCount={ideaMap.acceptedCount}
           aiRequestStatus={ideaMap.aiRequestStatus}
           displayFilter={displayFilter}
+          showNodeDetails={showNodeDetails}
           selectedPromptActionId={ideaMap.selectedPromptActionId}
           canUndo={ideaMap.canUndo}
           canRedo={ideaMap.canRedo}

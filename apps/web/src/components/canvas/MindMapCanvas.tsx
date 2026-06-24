@@ -53,6 +53,7 @@ interface MindMapCanvasProps {
   acceptedCount: number;
   aiRequestStatus: AiRequestStatus;
   displayFilter: DisplayFilterId;
+  showNodeDetails: boolean;
   selectedPromptActionId: PromptActionId;
   canUndo: boolean;
   canRedo: boolean;
@@ -102,6 +103,7 @@ export function MindMapCanvas({
   acceptedCount,
   aiRequestStatus,
   displayFilter,
+  showNodeDetails,
   selectedPromptActionId,
   canUndo,
   canRedo,
@@ -699,7 +701,7 @@ export function MindMapCanvas({
             key={node.id}
             node={node}
             depth={depthOf(node.id)}
-            showDetails={displayFilter === 'details'}
+            showDetails={showNodeDetails}
             isRelated={node.id === selectedNode.id || node.parentId === selectedNode.id || selectedNode.parentId === node.id}
             isSelected={node.id === selectedNode.id}
             onSelect={handleNodeSelect}

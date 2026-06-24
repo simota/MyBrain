@@ -4,7 +4,7 @@ export const MAX_VISIBLE_GHOSTS = 6;
 
 export const modes: Mode[] = ['発散', '深掘り', '評価', '実験'];
 
-export type DisplayFilterId = 'parents' | 'children' | 'all' | 'details';
+export type DisplayFilterId = 'parents' | 'children' | 'all';
 
 export interface DisplayFilter {
   id: DisplayFilterId;
@@ -16,7 +16,6 @@ export const displayFilters: DisplayFilter[] = [
   { id: 'parents', label: '主要', description: '中心テーマと主要ノードだけを表示' },
   { id: 'children', label: '子まで', description: '主要ノードと直下のノードまで表示' },
   { id: 'all', label: 'すべて', description: '正式ノードをすべて表示' },
-  { id: 'details', label: '詳細', description: 'ノードの詳細も表示' },
 ];
 
 // Left rail items. `id` is a stable key for wiring/active state; `label` is the visible glyph/text.

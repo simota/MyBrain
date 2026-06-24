@@ -4,14 +4,16 @@ import { describe, expect, test, vi } from 'vitest';
 import { TopBar } from './TopBar';
 import type { DisplayFilterId } from '../../data/constants';
 
-function renderTopBar(displayFilter: DisplayFilterId, onSelectDisplayFilter = vi.fn()) {
+function renderTopBar(displayFilter: DisplayFilterId, onSelectDisplayFilter = vi.fn(), showNodeDetails = false, onToggleNodeDetails = vi.fn()) {
   render(
     <TopBar
       displayFilter={displayFilter}
+      showNodeDetails={showNodeDetails}
       onSelectDisplayFilter={onSelectDisplayFilter}
+      onToggleNodeDetails={onToggleNodeDetails}
     />,
   );
-  return onSelectDisplayFilter;
+  return { onSelectDisplayFilter, onToggleNodeDetails };
 }
 
 describe('TopBar display filters', () => {
@@ -19,16 +21,28 @@ describe('TopBar display filters', () => {
     renderTopBar('all');
 
     expect(screen.getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
   });
 
   test('calls onSelectDisplayFilter when a filter is clicked', async () => {
     const user = userEvent.setup();
-    const onSelectDisplayFilter = renderTopBar('details');
+    const { onSelectDisplayFilter } = renderTopBar('all');
 
     await user.click(screen.getByRole('button', { name: '主要' }));
 
     expect(onSelectDisplayFilter).toHaveBeenCalledWith('parents');
+  });
+
+  test('toggles node content separately from display filters', async () => {
+    const user = userEvent.setup();
+    const onToggleNodeDetails = vi.fn();
+    renderTopBar('all', vi.fn(), true, onToggleNodeDetails);
+
+    expect(screen.getByRole('button', { name: '内容' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: '内容' }));
+
+    expect(onToggleNodeDetails).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -38,8 +52,10 @@ describe('TopBar logo navigation', () => {
     const onBackToHome = vi.fn();
     render(
       <TopBar
-        displayFilter="details"
+        displayFilter="all"
+        showNodeDetails
         onSelectDisplayFilter={vi.fn()}
+        onToggleNodeDetails={vi.fn()}
         onBackToHome={onBackToHome}
       />,
     );
@@ -50,7 +66,7 @@ describe('TopBar logo navigation', () => {
   });
 
   test('renders the logo as static text when there is nowhere to go back to', () => {
-    render(<TopBar displayFilter="details" onSelectDisplayFilter={vi.fn()} />);
+    render(<TopBar displayFilter="all" showNodeDetails onSelectDisplayFilter={vi.fn()} onToggleNodeDetails={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: 'MyBrain' })).not.toBeInTheDocument();
     expect(screen.getByText('MyBrain')).toBeInTheDocument();
@@ -59,7 +75,7 @@ describe('TopBar logo navigation', () => {
 
 describe('TopBar chrome', () => {
   test('does not render the theme selector because it lives in settings', () => {
-    render(<TopBar displayFilter="details" onSelectDisplayFilter={vi.fn()} />);
+    render(<TopBar displayFilter="all" showNodeDetails onSelectDisplayFilter={vi.fn()} onToggleNodeDetails={vi.fn()} />);
 
     expect(screen.queryByLabelText('カラーテーマ')).not.toBeInTheDocument();
   });
