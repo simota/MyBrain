@@ -290,6 +290,41 @@ describe('MindMapNode description editing', () => {
     expect(screen.getByLabelText('ノードの概要を編集')).toBeInTheDocument();
   });
 
+  test('shows rich block content on the node card before the legacy description', () => {
+    renderNode({
+      description: '古い概要',
+      richContent: {
+        blocks: [{ id: 'block-1', type: 'paragraph', text: 'ブロックエディタの本文' }],
+        assets: [],
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByText('ブロックエディタの本文')).toBeInTheDocument();
+    expect(screen.queryByText('古い概要')).not.toBeInTheDocument();
+  });
+
+  test('summarizes list rich blocks on the node card', () => {
+    renderNode({
+      richContent: {
+        blocks: [
+          {
+            id: 'block-1',
+            type: 'bullet_list',
+            items: [
+              { id: 'item-1', text: '顧客' },
+              { id: 'item-2', text: '課題' },
+            ],
+          },
+        ],
+        assets: [],
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    expect(screen.getByText('顧客 / 課題')).toBeInTheDocument();
+  });
+
   test('blur commits the description', async () => {
     const user = userEvent.setup();
     const { onCommitDescription } = renderNode({ description: '元の概要' });

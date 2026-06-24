@@ -458,12 +458,14 @@ describe('App behavior', () => {
 
     expect(screen.getByText('見出しを編集')).toBeInTheDocument();
     expect(screen.getByDisplayValue('FAQ対応時間を半減できる')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /FAQ対応時間を半減できる/ })).toBeInTheDocument();
 
     const headingEditor = screen.getByLabelText('見出しを編集');
     await user.clear(headingEditor);
     await user.type(headingEditor, '一次回答を自動化できる');
     await user.click(within(headingEditor.closest('article') as HTMLElement).getByRole('button', { name: '更新' }));
 
+    expect(screen.getByRole('button', { name: /一次回答を自動化できる/ })).toBeInTheDocument();
     expect(localStorage.getItem(CANVAS_DOC_KEY)).toContain('一次回答を自動化できる');
   });
 

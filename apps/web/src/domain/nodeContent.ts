@@ -7,6 +7,11 @@ export type NodeDisplayMarker = {
   source: 'structure' | 'block' | 'legacy' | 'default';
 };
 
+export type NodeDisplaySummary = {
+  text: string;
+  source: 'block' | 'description';
+};
+
 const legacyDisplayLabels: Record<NodeType, string> = {
   root: '中心',
   idea: 'アイデア',
@@ -131,6 +136,36 @@ export function deriveNodeDisplayMarker(node: IdeaNode): NodeDisplayMarker {
   }
 
   return { label: 'メモ', icon: '•', source: 'default' };
+}
+
+export function deriveNodeDisplaySummary(node: IdeaNode): NodeDisplaySummary | null {
+  const blockText = [...normalizeRichContent(node.richContent).blocks].reverse().map(richBlockDisplayText).find(Boolean);
+  if (blockText) return { text: blockText, source: 'block' };
+
+  const description = node.description?.trim();
+  if (description) return { text: description, source: 'description' };
+
+  return null;
+}
+
+function richBlockDisplayText(block: RichBlock) {
+  switch (block.type) {
+    case 'paragraph':
+    case 'heading':
+    case 'hypothesis':
+    case 'evidence':
+    case 'validation_action':
+      return block.text.trim();
+    case 'bullet_list':
+    case 'checklist':
+      return block.items.map((item) => item.text.trim()).filter(Boolean).join(' / ');
+    case 'simple_table':
+      return block.rows.flat().map((cell) => cell.trim()).filter(Boolean).join(' / ');
+    case 'link_quote':
+      return [block.quote, block.note, block.url].map((value) => value?.trim()).filter(Boolean).join(' / ');
+    case 'image':
+      return (block.altText || block.displayName).trim();
+  }
 }
 
 export function legacyNodeTypeForStorage(node: Pick<IdeaNode, 'type' | 'parentId' | 'id'>): NodeType {

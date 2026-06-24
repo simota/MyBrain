@@ -1373,8 +1373,7 @@ button {
   color: var(--color-text-muted);
 }
 
-/* Always-visible "add child" affordance attached to the selected node — makes the most common
-   mind-map action discoverable instead of hiding it behind Enter / the right-click menu. */
+/* Hover-revealed "add child" affordance attached to the selected node. */
 .add-child-handle {
   position: absolute;
   z-index: 6;
@@ -1390,7 +1389,7 @@ button {
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-e2);
   cursor: pointer;
-  opacity: 0.92;
+  opacity: 0;
   /* Position is driven by the inline transform, so no node-enter animation here (it would animate
      transform and fight the inline value). The transition smoothly slides the handle between nodes
      as the selection changes. */
@@ -1400,8 +1399,13 @@ button {
     opacity 160ms ease;
 }
 
+.canvas:has(.map-node[aria-pressed="true"]:hover) .add-child-handle,
+.add-child-handle:focus-visible,
 .add-child-handle:hover {
   opacity: 1;
+}
+
+.add-child-handle:hover {
   box-shadow: var(--shadow-e3);
 }
 

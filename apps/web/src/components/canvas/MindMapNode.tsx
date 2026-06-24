@@ -9,7 +9,7 @@ import {
   type PointerEvent,
 } from 'react';
 import type { IdeaNode } from '../../domain/types';
-import { deriveNodeDisplayMarker, isRootNode } from '../../domain/nodeContent';
+import { deriveNodeDisplayMarker, deriveNodeDisplaySummary, isRootNode } from '../../domain/nodeContent';
 import { depthNodeVars } from '../../theme/depthStyle';
 
 interface MindMapNodeProps {
@@ -104,6 +104,7 @@ export const MindMapNode = memo(function MindMapNode({
 
   const variant = isRootNode(node) ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   const displayMarker = deriveNodeDisplayMarker(node);
+  const displaySummary = deriveNodeDisplaySummary(node);
   // Colour is driven by tree depth (not the semantic `tone`): each level gets a distinct accent,
   // applied via the inline --node-* custom properties below.
   const classes = [
@@ -265,9 +266,9 @@ export const MindMapNode = memo(function MindMapNode({
           onBlur={commitDescription}
           {...fieldPointerGuards}
         />
-      ) : showDetails && node.description ? (
+      ) : showDetails && displaySummary ? (
         <small
-          className="node-description"
+          className={displaySummary.source === 'block' ? 'node-description node-block-summary' : 'node-description'}
           // Stop pointer-down from reaching the button: otherwise handleNodePointerDown calls
           // setPointerCapture on the button, which retargets the subsequent dblclick to the button
           // (firing label editing) so this element's onDoubleClick never runs. The node stays
@@ -279,7 +280,7 @@ export const MindMapNode = memo(function MindMapNode({
             beginEditDescription();
           }}
         >
-          {node.description}
+          {displaySummary.text}
         </small>
       ) : showDetails ? (
         // No description yet: a subtle placeholder gives an edit trigger for empty nodes.
