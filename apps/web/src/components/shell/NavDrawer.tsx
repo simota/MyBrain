@@ -267,15 +267,6 @@ function SettingsDrawer({
         </div>
       </section>
 
-      <section className="settings-section" aria-labelledby="settings-shortcuts-title">
-        <h3 id="settings-shortcuts-title">ショートカット</h3>
-        <p className="nav-drawer-note">ショートカットヘルプは ? キーで開きます。</p>
-      </section>
-
-      <section className="settings-section" aria-labelledby="settings-boundary-title">
-        <h3 id="settings-boundary-title">この画面で扱わないこと</h3>
-        <p className="nav-drawer-note">保存/同期、API、アカウント、課金、権限、データ削除は初期設定画面では操作しません。</p>
-      </section>
     </div>
   );
 }

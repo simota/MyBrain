@@ -295,7 +295,6 @@ export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, 
           onAddNode={ideaMap.addNode}
           onDeleteNode={ideaMap.deleteNode}
           onEditNode={ideaMap.editNode}
-          onEditNodeDescription={ideaMap.editNodeDescription}
           pendingEditNodeId={ideaMap.pendingEditNodeId}
           onConsumePendingEdit={ideaMap.consumePendingEdit}
         />

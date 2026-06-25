@@ -26,7 +26,6 @@ function renderNode(overrides: Partial<IdeaNode> = {}) {
     onNudge: vi.fn(),
     onContextMenu: vi.fn(),
     onCommitEdit: vi.fn(),
-    onCommitDescription: vi.fn(),
   };
   const node = makeTestNode(overrides);
 
@@ -70,7 +69,6 @@ describe('MindMapNode inline editing', () => {
       onNudge: vi.fn(),
       onContextMenu: vi.fn(),
       onCommitEdit: vi.fn(),
-      onCommitDescription: vi.fn(),
     };
     const node = makeTestNode({ label: '新しい枝' });
 
@@ -214,80 +212,40 @@ describe('MindMapNode inline editing', () => {
   });
 });
 
-describe('MindMapNode description editing', () => {
+describe('MindMapNode canvas detail display', () => {
   afterEach(cleanup);
 
-  test('double-clicking the description enters description edit mode and selects the node', async () => {
+  test('double-clicking the description starts title editing, not description editing', async () => {
     const user = userEvent.setup();
     const { onSelect } = renderNode({ description: '元の概要' });
 
     await user.dblClick(screen.getByText('元の概要'));
 
-    expect(screen.getByLabelText('ノードの概要を編集')).toHaveFocus();
+    expect(screen.getByLabelText('ノードのラベルを編集')).toHaveFocus();
+    expect(screen.queryByLabelText('ノードの概要を編集')).not.toBeInTheDocument();
     expect(onSelect).toHaveBeenCalledWith('node-1');
   });
 
-  test('Cmd/Ctrl+Enter commits the trimmed description via onCommitDescription', async () => {
-    const user = userEvent.setup();
-    const { onCommitDescription } = renderNode({ description: '元の概要' });
-
-    await user.dblClick(screen.getByText('元の概要'));
-    const textarea = screen.getByLabelText('ノードの概要を編集');
-    await user.clear(textarea);
-    await user.type(textarea, '  新しい概要  ');
-    await user.keyboard('{Control>}{Enter}{/Control}');
-
-    expect(onCommitDescription).toHaveBeenCalledWith('node-1', '新しい概要');
-    expect(screen.queryByLabelText('ノードの概要を編集')).not.toBeInTheDocument();
-  });
-
-  test('plain Enter inserts a newline rather than committing', async () => {
-    const user = userEvent.setup();
-    const { onCommitDescription } = renderNode({ description: '一行目' });
-
-    await user.dblClick(screen.getByText('一行目'));
-    const textarea = screen.getByLabelText('ノードの概要を編集');
-    await user.clear(textarea);
-    await user.type(textarea, '一行目{Enter}二行目');
-
-    expect(onCommitDescription).not.toHaveBeenCalled();
-    expect(textarea).toHaveValue('一行目\n二行目');
-  });
-
-  test('Escape cancels description editing without committing', async () => {
-    const user = userEvent.setup();
-    const { onCommitDescription } = renderNode({ description: '元の概要' });
-
-    await user.dblClick(screen.getByText('元の概要'));
-    const textarea = screen.getByLabelText('ノードの概要を編集');
-    await user.clear(textarea);
-    await user.type(textarea, '破棄される{Escape}');
-
-    expect(onCommitDescription).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText('ノードの概要を編集')).not.toBeInTheDocument();
-    expect(screen.getByText('元の概要')).toBeInTheDocument();
-  });
-
-  test('an empty description commits (clearing the description)', async () => {
-    const user = userEvent.setup();
-    const { onCommitDescription } = renderNode({ description: '消される概要' });
-
-    await user.dblClick(screen.getByText('消される概要'));
-    const textarea = screen.getByLabelText('ノードの概要を編集');
-    await user.clear(textarea);
-    await user.keyboard('{Control>}{Enter}{/Control}');
-
-    expect(onCommitDescription).toHaveBeenCalledWith('node-1', '');
-  });
-
-  test('a node without a description shows a placeholder that opens the editor', async () => {
-    const user = userEvent.setup();
+  test('a node without detail content does not show an add-description placeholder on the canvas', () => {
     renderNode({ description: undefined });
 
-    const placeholder = screen.getByText('＋ 概要を追加');
-    await user.dblClick(placeholder);
+    expect(screen.queryByText('＋ 概要を追加')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('ノードの概要を編集')).not.toBeInTheDocument();
+  });
 
-    expect(screen.getByLabelText('ノードの概要を編集')).toBeInTheDocument();
+  test('double-clicking markdown content starts title editing, not detail editing', async () => {
+    const user = userEvent.setup();
+    renderNode({
+      markdownContent: {
+        body: 'Markdownの本文',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    await user.dblClick(screen.getByText('Markdownの本文'));
+
+    expect(screen.getByLabelText('ノードのラベルを編集')).toBeInTheDocument();
+    expect(screen.queryByLabelText('ノードの概要を編集')).not.toBeInTheDocument();
   });
 
   test('shows markdown content on the node card before the description', () => {
@@ -372,66 +330,13 @@ describe('MindMapNode description editing', () => {
     expect(screen.getByRole('button')).toHaveTextContent('<script>alert(1)</script>です');
   });
 
-  test('blur commits the description', async () => {
-    const user = userEvent.setup();
-    const { onCommitDescription } = renderNode({ description: '元の概要' });
-
-    await user.dblClick(screen.getByText('元の概要'));
-    const textarea = screen.getByLabelText('ノードの概要を編集');
-    await user.clear(textarea);
-    await user.type(textarea, 'blur確定');
-    fireEvent.blur(textarea);
-
-    expect(onCommitDescription).toHaveBeenCalledWith('node-1', 'blur確定');
-  });
-
-  test('label and description editing are mutually exclusive', async () => {
+  test('title editing does not expose a description editor', async () => {
     const user = userEvent.setup();
     renderNode({ description: '元の概要' });
 
-    // Start label editing, then try to start description editing while it is active.
     await user.dblClick(screen.getByRole('button'));
     expect(screen.getByLabelText('ノードのラベルを編集')).toBeInTheDocument();
-    // The description <small> is no longer rendered while the label input is open, so editing
-    // cannot overlap. Confirm the description editor is absent.
     expect(screen.queryByLabelText('ノードの概要を編集')).not.toBeInTheDocument();
-  });
-
-  test('pointer-down on the description display does not propagate to the node drag handler', () => {
-    // Regression: the parent button's pointer-down calls setPointerCapture, which retargets the
-    // following dblclick to the button (firing label editing) so the description could never be
-    // edited. The display element must stop pointer-down from reaching the drag handler.
-    const { onPointerDown } = renderNode({ description: '元の概要' });
-
-    fireEvent.pointerDown(screen.getByText('元の概要'));
-
-    expect(onPointerDown).not.toHaveBeenCalled();
-  });
-
-  test('pointer-down on the empty-description placeholder does not propagate to the drag handler', () => {
-    const { onPointerDown } = renderNode({ description: undefined });
-
-    fireEvent.pointerDown(screen.getByText('＋ 概要を追加'));
-
-    expect(onPointerDown).not.toHaveBeenCalled();
-  });
-
-  test('while editing the description, pointer/keys do not start drag or nudge', async () => {
-    const user = userEvent.setup();
-    const { onPointerDown, onSelect, onNudge } = renderNode({ description: '元の概要' });
-
-    await user.dblClick(screen.getByText('元の概要'));
-    onSelect.mockClear();
-    onPointerDown.mockClear();
-    const textarea = screen.getByLabelText('ノードの概要を編集');
-
-    fireEvent.pointerDown(textarea);
-    fireEvent.click(textarea);
-    fireEvent.keyDown(textarea, { key: 'ArrowRight' });
-
-    expect(onPointerDown).not.toHaveBeenCalled();
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(onNudge).not.toHaveBeenCalled();
   });
 });
 
@@ -457,7 +362,6 @@ describe('MindMapNode memoization', () => {
       onNudge: vi.fn(),
       onContextMenu: vi.fn(),
       onCommitEdit: vi.fn(),
-      onCommitDescription: vi.fn(),
     };
     const props = {
       node,
@@ -490,7 +394,6 @@ describe('MindMapNode memoization', () => {
       onNudge: vi.fn(),
       onContextMenu: vi.fn(),
       onCommitEdit: vi.fn(),
-      onCommitDescription: vi.fn(),
     };
 
     const { rerender } = render(

@@ -63,7 +63,6 @@ interface MindMapCanvasProps {
   onAddNode: (label: string, position: IdeaNode['position']) => boolean;
   onDeleteNode: (nodeId: string) => boolean;
   onEditNode: (nodeId: string, label: string) => boolean;
-  onEditNodeDescription: (nodeId: string, description: string) => boolean;
   // Id of a just-created node that should open straight into label editing, plus the callback to
   // clear that intent once it has been handed to the node.
   pendingEditNodeId: string | null;
@@ -104,7 +103,6 @@ export function MindMapCanvas({
   onAddNode,
   onDeleteNode,
   onEditNode,
-  onEditNodeDescription,
   pendingEditNodeId,
   onConsumePendingEdit,
 }: MindMapCanvasProps) {
@@ -650,7 +648,6 @@ export function MindMapCanvas({
             onNudge={handleNodeNudge}
             onContextMenu={handleNodeContextMenu}
             onCommitEdit={onEditNode}
-            onCommitDescription={onEditNodeDescription}
             isConnectionSource={connectionSourceId === node.id}
             isConnectionTarget={Boolean(connectionSourceId && connectionSourceId !== node.id)}
             autoEdit={node.id === pendingEditNodeId}

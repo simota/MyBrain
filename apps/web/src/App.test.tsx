@@ -702,8 +702,10 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: 'サイドパネルを開く' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /BtoB SaaS/ })).toHaveAttribute('aria-pressed', 'true');
 
-    expect(within(drawer).getByText('ショートカットヘルプは ? キーで開きます。')).toBeInTheDocument();
-    expect(within(drawer).getByText(/保存\/同期、API、アカウント、課金、権限、データ削除/)).toBeInTheDocument();
+    expect(within(drawer).queryByText('ショートカット')).not.toBeInTheDocument();
+    expect(within(drawer).queryByText('ショートカットヘルプは ? キーで開きます。')).not.toBeInTheDocument();
+    expect(within(drawer).queryByText('この画面で扱わないこと')).not.toBeInTheDocument();
+    expect(within(drawer).queryByText(/保存\/同期、API、アカウント、課金、権限、データ削除/)).not.toBeInTheDocument();
 
     // Clicking 設定 again (now active) closes the drawer.
     await user.click(screen.getByRole('button', { name: '設定' }));
