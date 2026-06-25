@@ -139,9 +139,9 @@ const tools = [
 ] as const;
 
 export function resolveMcpServerOptions(env: NodeJS.ProcessEnv = process.env): McpServerOptions {
-  const enabled = env["IDEAMAP_MCP_ENABLED"] === "true";
-  const token = env["IDEAMAP_MCP_TOKEN"]?.trim();
-  const subject = env["IDEAMAP_MCP_SUBJECT"]?.trim();
+  const enabled = (env["MYBRAIN_MCP_ENABLED"] ?? env["IDEAMAP_MCP_ENABLED"]) === "true";
+  const token = (env["MYBRAIN_MCP_TOKEN"] ?? env["IDEAMAP_MCP_TOKEN"])?.trim();
+  const subject = (env["MYBRAIN_MCP_SUBJECT"] ?? env["IDEAMAP_MCP_SUBJECT"])?.trim();
   return {
     enabled,
     ...(token ? { token } : {}),
@@ -226,7 +226,7 @@ async function callTool(persistence: PersistenceService, runtime: McpRuntime, na
   if (name === "get_schema_catalog") {
     ListMapsArgsSchema.parse(args);
     return {
-      version: "ideamap.mcp.v1",
+      version: "mybrain.mcp.v1",
       tools: tools.map((item) => ({ name: item.name, description: item.description, requiredScope: item.scope })),
       limits: {
         mapsPerWriteCall: 1,

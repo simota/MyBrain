@@ -12,7 +12,7 @@ VITE_API_BASE_URL ?= http://localhost:8787
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev dev-web dev-server dev-all preview build build-web build-server test test-web test-server typecheck db-up db-down db-ensure db-validate db-generate db-migrate db-deploy validate-json verify loop-verify loop-status static doctor
+.PHONY: help install dev dev-web dev-server dev-desktop dev-all preview build build-web build-server build-desktop test test-web test-server typecheck db-up db-down db-ensure db-validate db-generate db-migrate db-deploy validate-json verify loop-verify loop-status static doctor
 
 help: ## Show available commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "MyBrain commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -27,6 +27,9 @@ dev-web: ## Start the Vite web dev server.
 
 dev-server: db-ensure ## Start the API dev server; health: http://localhost:8787/v1/healthz.
 	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' $(NPM) --workspace apps/server run dev
+
+dev-desktop: ## Start the Tauri desktop app.
+	$(NPM) run desktop:dev
 
 dev-all: db-ensure ## Start web and API dev servers together.
 	@set -e; \
@@ -46,6 +49,9 @@ build-web: ## Build only the web workspace.
 
 build-server: ## Build only the server workspace.
 	$(NPM) --workspace apps/server run build
+
+build-desktop: ## Build the Tauri desktop app.
+	$(NPM) run desktop:build
 
 test: ## Run all workspace tests.
 	$(NPM) test

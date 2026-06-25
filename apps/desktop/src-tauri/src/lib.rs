@@ -220,16 +220,16 @@ fn ensure_local_api(
             "tauri://localhost,http://tauri.localhost,http://127.0.0.1:5173,http://localhost:5173",
         );
     if mcp.enabled {
-        command.env("IDEAMAP_MCP_ENABLED", "true");
+        command.env("MYBRAIN_MCP_ENABLED", "true");
         if let Some(token) = &mcp.token {
-            command.env("IDEAMAP_MCP_TOKEN", token);
+            command.env("MYBRAIN_MCP_TOKEN", token);
         }
         command.env(
-            "IDEAMAP_MCP_SUBJECT",
-            env::var("IDEAMAP_MCP_SUBJECT").unwrap_or_else(|_| "mcp|local".to_string()),
+            "MYBRAIN_MCP_SUBJECT",
+            mcp_subject().unwrap_or_else(|| "mcp|local".to_string()),
         );
     } else {
-        command.env("IDEAMAP_MCP_ENABLED", "false");
+        command.env("MYBRAIN_MCP_ENABLED", "false");
     }
     command
         .stdin(Stdio::null())
@@ -249,17 +249,13 @@ fn ensure_local_api(
 }
 
 fn desktop_mcp_config(base_url: &str) -> DesktopMcpConfig {
-    if env::var("IDEAMAP_MCP_ENABLED")
+    if mcp_enabled_override()
         .map(|value| value == "false")
         .unwrap_or(false)
     {
         return disabled_mcp_config();
     }
-    let token = env::var("IDEAMAP_MCP_TOKEN")
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(generate_mcp_token);
+    let token = mcp_token().unwrap_or_else(generate_mcp_token);
     DesktopMcpConfig {
         enabled: true,
         endpoint_url: Some(format!("{base_url}/mcp")),
@@ -276,7 +272,29 @@ fn disabled_mcp_config() -> DesktopMcpConfig {
 }
 
 fn generate_mcp_token() -> String {
-    format!("ideamap-mcp-{}", Uuid::new_v4().simple())
+    format!("mybrain-mcp-{}", Uuid::new_v4().simple())
+}
+
+fn mcp_enabled_override() -> Option<String> {
+    env::var("MYBRAIN_MCP_ENABLED")
+        .ok()
+        .or_else(|| env::var("IDEAMAP_MCP_ENABLED").ok())
+}
+
+fn mcp_token() -> Option<String> {
+    env::var("MYBRAIN_MCP_TOKEN")
+        .ok()
+        .or_else(|| env::var("IDEAMAP_MCP_TOKEN").ok())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn mcp_subject() -> Option<String> {
+    env::var("MYBRAIN_MCP_SUBJECT")
+        .ok()
+        .or_else(|| env::var("IDEAMAP_MCP_SUBJECT").ok())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 fn local_api_command() -> Result<Command, String> {

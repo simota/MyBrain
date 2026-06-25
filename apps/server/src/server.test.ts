@@ -32,8 +32,8 @@ describe("local API server bootstrap", () => {
       env: {
         ...process.env,
         IDEAMAP_DESKTOP_MODE: "true",
-        IDEAMAP_MCP_ENABLED: "true",
-        IDEAMAP_MCP_TOKEN: "server-test-mcp-token",
+        MYBRAIN_MCP_ENABLED: "true",
+        MYBRAIN_MCP_TOKEN: "server-test-mcp-token",
         DATABASE_URL: "file::memory:"
       }
     });

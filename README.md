@@ -132,10 +132,10 @@ IDEAMAP_AUTH_SUBJECT_CLAIM=sub
 
 `VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では `configurePersistenceAuthTokenProvider(() => getSessionToken())` のように auth provider/session getter から token を渡す構成にしてください。
 
-ローカル MCP endpoint を手動確認する場合は、通常の `/v1` API 認証とは別に MCP 専用 token を設定します。MCP は既定では無効で、`IDEAMAP_MCP_ENABLED=true` のときだけ `POST /mcp` が登録されます。
+ローカル MCP endpoint を手動確認する場合は、通常の `/v1` API 認証とは別に MCP 専用 token を設定します。MCP は既定では無効で、`MYBRAIN_MCP_ENABLED=true` のときだけ `POST /mcp` が登録されます。
 
 ```bash
-IDEAMAP_MCP_ENABLED=true IDEAMAP_MCP_TOKEN=<local-mcp-token> npm --workspace apps/server run dev
+MYBRAIN_MCP_ENABLED=true MYBRAIN_MCP_TOKEN=<local-mcp-token> npm --workspace apps/server run dev
 ```
 
 ```bash
@@ -146,6 +146,7 @@ curl -s http://localhost:8787/mcp \
 ```
 
 MCP の有効化とクライアント設定は `docs/specs/mcp_server_setup.md`、LLM/MCP クライアント向けの呼び出し規約は `docs/specs/mcp_server_llm_guide.md` を参照してください。
+Claude Code に登録する MCP server name は `mybrain` を使ってください。
 
 SQLite + Prisma persistence をローカルで確認する場合:
 
@@ -161,7 +162,7 @@ make db-migrate
 npm run desktop:dev
 ```
 
-desktop mode では Tauri がローカルAPIを `127.0.0.1` の動的ポートで起動し、SQLite DB は OS の app data directory 配下に置かれます。MCP は desktop 起動時に既定で有効化され、起動ごとの local token が runtime config に渡されます。無効化したい場合は `IDEAMAP_MCP_ENABLED=false` を指定してください。
+desktop mode では Tauri がローカルAPIを `127.0.0.1` の動的ポートで起動し、SQLite DB は OS の app data directory 配下に置かれます。MCP は desktop 起動時に既定で有効化され、起動ごとの local token が runtime config に渡されます。無効化したい場合は `MYBRAIN_MCP_ENABLED=false` を指定してください。
 
 検証コマンド:
 
