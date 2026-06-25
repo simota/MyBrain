@@ -428,6 +428,7 @@ describe('useIdeaMap', () => {
       importLocalDraft: vi.fn(),
       saveMap,
       deleteMap: vi.fn(),
+      subscribeMapChanges: vi.fn(() => () => undefined),
     };
 
     try {

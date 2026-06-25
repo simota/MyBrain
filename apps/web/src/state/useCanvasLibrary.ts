@@ -71,15 +71,26 @@ export function useCanvasLibrary() {
   const [canvases, setCanvases] = useState<CanvasIndexEntry[]>([]);
   const [activeCanvasId, setActiveCanvasId] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<LocalIdeaMapDraft | null>(null);
+  const [activeDraftVersion, setActiveDraftVersion] = useState(0);
   const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
   const draftsByMapId = useRef<Map<string, LocalIdeaMapDraft>>(new Map());
   const refreshInFlight = useRef(false);
+  const activeCanvasIdRef = useRef<string | null>(null);
+  const activeRemoteRevisionRef = useRef<number | undefined>(undefined);
 
   const sortedCanvases = useMemo(
     () => [...canvases].sort((a, b) => b.updatedAt - a.updatedAt),
     [canvases],
   );
   const activeCanvas = activeCanvasId ? canvases.find((entry) => entry.id === activeCanvasId) ?? null : null;
+
+  useEffect(() => {
+    activeCanvasIdRef.current = activeCanvasId;
+  }, [activeCanvasId]);
+
+  useEffect(() => {
+    activeRemoteRevisionRef.current = activeCanvas?.remoteRevision;
+  }, [activeCanvas?.remoteRevision]);
 
   async function loadMapDraft(mapId: string) {
     if (!client) return null;
@@ -105,6 +116,19 @@ export function useCanvasLibrary() {
       }));
 
       setCanvases(entries);
+      const currentActiveCanvasId = activeCanvasIdRef.current;
+      if (currentActiveCanvasId) {
+        const refreshedEntry = entries.find((entry) => entry.id === currentActiveCanvasId);
+        const refreshedDraft = draftsByMapId.current.get(currentActiveCanvasId) ?? null;
+        const revisionChanged = refreshedEntry?.remoteRevision !== activeRemoteRevisionRef.current;
+        if (!refreshedEntry || !refreshedDraft) {
+          setActiveCanvasId(null);
+          setActiveDraft(null);
+        } else if (revisionChanged) {
+          setActiveDraft(refreshedDraft);
+          setActiveDraftVersion((version) => version + 1);
+        }
+      }
       setSyncStatusById((current) => {
         const next: Record<string, CanvasSyncStatus> = {};
         for (const entry of entries) next[entry.id] = current[entry.id] ?? 'synced';
@@ -117,8 +141,12 @@ export function useCanvasLibrary() {
 
   useEffect(() => {
     void refreshRemoteMaps();
+    const unsubscribe = client?.subscribeMapChanges(() => void refreshRemoteMaps()) ?? (() => {});
     const timer = window.setInterval(() => void refreshRemoteMaps(), 3000);
-    return () => window.clearInterval(timer);
+    return () => {
+      unsubscribe();
+      window.clearInterval(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- client is stable for the app lifetime.
   }, []);
 
@@ -278,6 +306,7 @@ export function useCanvasLibrary() {
     activeCanvasId,
     activeCanvas,
     activeDraft,
+    activeDraftVersion,
     createCanvas,
     openCanvas,
     goHome,

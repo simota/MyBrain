@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 
 const nodeTypeValues = [
   "root",
@@ -27,6 +28,7 @@ const modeValues = ["発散", "深掘り", "評価", "実験", "検証"] as cons
 const confidenceValues = ["unknown", "low", "medium", "high"] as const;
 const evidenceLevelValues = ["none", "assumption", "interview", "landing_page", "paid_commitment"] as const;
 const createdByValues = ["user", "ai"] as const;
+const nodeToneValues = ["green", "purple", "amber", "blue", "danger", "default"] as const;
 
 export const PersistedResourceIdSchema = z.string().trim().uuid();
 
@@ -55,6 +57,7 @@ export const LocalNodeSchema = z
   .object({
     id: z.string().trim().min(1).max(120),
     label: z.string().trim().min(1).max(120),
+    displayLabel: z.string().trim().min(1).max(120).optional(),
     type: z.enum(nodeTypeValues).optional(),
     state: z.enum(confirmedNodeStateValues),
     description: z.string().max(1000).optional(),
@@ -63,7 +66,7 @@ export const LocalNodeSchema = z
     createdBy: z.enum(createdByValues),
     confidence: z.enum(confidenceValues).optional(),
     evidenceLevel: z.enum(evidenceLevelValues).optional(),
-    tone: z.string().trim().max(40).optional(),
+    tone: z.enum(nodeToneValues).optional(),
     icon: z.string().trim().max(80).optional(),
     subitems: z.array(z.string().trim().max(160)).max(20).optional(),
     markdownContent: NodeMarkdownContentSchema.optional()
@@ -176,7 +179,7 @@ export interface PersistenceNodeDraft {
   confidence: Uppercase<NonNullable<LocalIdeaMapDraft["nodes"][number]["confidence"]>>;
   evidenceLevel: Uppercase<NonNullable<LocalIdeaMapDraft["nodes"][number]["evidenceLevel"]>>;
   createdBy: Uppercase<LocalIdeaMapDraft["nodes"][number]["createdBy"]>;
-  markdownContentJson: LocalIdeaMapDraft["nodes"][number]["markdownContent"] | null;
+  richContentJson: Prisma.InputJsonObject | null;
 }
 
 export interface PersistenceMapDocumentDraft {
@@ -253,7 +256,7 @@ export function toPersistenceMapDocument(draft: LocalIdeaMapDraft): PersistenceM
       confidence: (node.confidence ?? "unknown").toUpperCase() as PersistenceNodeDraft["confidence"],
       evidenceLevel: (node.evidenceLevel ?? "assumption").toUpperCase() as PersistenceNodeDraft["evidenceLevel"],
       createdBy: node.createdBy.toUpperCase() as PersistenceNodeDraft["createdBy"],
-      markdownContentJson: node.markdownContent ?? null
+      richContentJson: nodeRichContentJson(node)
     })),
     edges: draft.connections.map((connection) => ({
       localId: connection.id,
@@ -272,4 +275,15 @@ export function toPersistenceMapDocument(draft: LocalIdeaMapDraft): PersistenceM
       createdBy: (comment.createdBy ?? "user").toUpperCase() as "USER" | "AI"
     }))
   };
+}
+
+function nodeRichContentJson(node: LocalIdeaMapDraft["nodes"][number]): Prisma.InputJsonObject | null {
+  const richContent = {
+    ...(node.markdownContent ?? {}),
+    ...(node.displayLabel ? { displayLabel: node.displayLabel } : {}),
+    ...(node.tone ? { tone: node.tone } : {}),
+    ...(node.icon ? { icon: node.icon } : {}),
+    ...(node.subitems?.length ? { subitems: node.subitems } : {})
+  };
+  return Object.keys(richContent).length > 0 ? richContent : null;
 }

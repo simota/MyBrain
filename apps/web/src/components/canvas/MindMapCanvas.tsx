@@ -132,6 +132,7 @@ export function MindMapCanvas({
   const [layoutTick, setLayoutTick] = useState(0);
   // Set true by an auto-layout action so the post-commit effect frames the tidied tree exactly once.
   const fitAfterLayoutRef = useRef(false);
+  const initialFitRef = useRef(false);
   const nodeDepths = useMemo(() => computeNodeDepths(nodes), [nodes]);
   const visibleNodeIds = useMemo(() => {
     const ids = new Set<string>();
@@ -241,6 +242,27 @@ export function MindMapCanvas({
   }, []);
 
   useEffect(() => clearLongPress, [clearLongPress]);
+
+  // DB-restored maps may have valid positions outside the default 0..100 viewport. Frame the map
+  // once on open so persisted layouts are visible immediately without requiring the user to press F.
+  useEffect(() => {
+    if (initialFitRef.current || visibleNodes.length === 0) return undefined;
+    let attempts = 0;
+    let frame = 0;
+    const run = () => {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if ((!rect || rect.width === 0 || rect.height === 0) && attempts < 5) {
+        attempts += 1;
+        frame = requestAnimationFrame(run);
+        return;
+      }
+      initialFitRef.current = true;
+      fitView();
+    };
+    frame = requestAnimationFrame(run);
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot initial frame; fitView reads fresh nodes from this render.
+  }, [visibleNodes.length]);
 
   // Older flows may still pass a transient edit intent. Clear it after render so it never
   // re-triggers; new manual nodes are named from the details panel instead.

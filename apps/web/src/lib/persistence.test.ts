@@ -7,6 +7,7 @@ describe('HttpPersistenceClient', () => {
     delete window.__IDEAMAP_DESKTOP__;
     configurePersistenceAuthTokenProvider(null);
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
 
@@ -100,19 +101,133 @@ describe('HttpPersistenceClient', () => {
     await expect(client.saveMap({ mapId: 'map-db-1', draft: { version: 1 }, expectedRevision: 1 })).resolves.toEqual({ status: 'conflict' });
   });
 
-  test('stores a non-secret local subject once per browser', () => {
+  test('creates a remote map from the wrapped API response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        map: {
+          id: 'map-db-1',
+          title: '無題のキャンバス',
+          revision: 1,
+          updated_at: '2026-06-25T00:00:00.000Z',
+        },
+      }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
+
+    await expect(client.createMap({ title: '無題のキャンバス', mode: '発散' })).resolves.toEqual({
+      status: 'ok',
+      map: {
+        id: 'map-db-1',
+        title: '無題のキャンバス',
+        revision: 1,
+        updatedAt: '2026-06-25T00:00:00.000Z',
+      },
+    });
+  });
+
+  test('restores persisted node layout and UI metadata as canvas draft fields', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        map: {
+          id: 'map-db-1',
+          title: '営業支援',
+          mode: 'DEEP_DIVE',
+          selected_node_id: 'node-db-1',
+          selected_prompt_action_id: 'customer_profile',
+          revision: 2,
+          updated_at: '2026-06-25T00:00:00.000Z',
+        },
+        nodes: [{
+          id: 'node-db-1',
+          local_id: 'customer-1',
+          parent_id: null,
+          label: '営業責任者',
+          type: 'CUSTOMER',
+          state: 'EDITED',
+          description: '見積もり前の情報整理',
+          rich_content_json: {
+            body: '### メモ',
+            updatedAt: '2026-06-25T00:00:00.000Z',
+            displayLabel: '責任者',
+            tone: 'blue',
+            icon: 'target',
+            subitems: ['見積もり準備'],
+          },
+          position_x: 75,
+          position_y: 60,
+          created_by: 'AI',
+          confidence: 'LOW',
+          evidence_level: 'ASSUMPTION',
+        }],
+        edges: [],
+        node_comments: [],
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
+
+    const result = await client.getMap({ mapId: 'map-db-1' });
+
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    expect(result.draft.nodes[0]).toMatchObject({
+      id: 'customer-1',
+      position: { left: '75%', top: '60%' },
+      displayLabel: '責任者',
+      tone: 'blue',
+      icon: 'target',
+      subitems: ['見積もり準備'],
+      markdownContent: { body: '### メモ' },
+    });
+  });
+
+  test('subscribes to map change events from the API base URL', () => {
+    const listeners = new Map<string, EventListenerOrEventListenerObject[]>();
+    class MockEventSource {
+      static instances: MockEventSource[] = [];
+      close = vi.fn();
+
+      constructor(readonly url: string) {
+        MockEventSource.instances.push(this);
+      }
+
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      }
+    }
+    vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
+    const client = new HttpPersistenceClient('http://localhost:8787/', () => 'subject-1');
+    const onChange = vi.fn();
+
+    const unsubscribe = client.subscribeMapChanges(onChange);
+    const listener = listeners.get('maps_changed')?.[0];
+    if (typeof listener === 'function') listener(new Event('maps_changed'));
+    unsubscribe();
+
+    expect(MockEventSource.instances[0]?.url).toBe('http://localhost:8787/v1/maps/events');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(MockEventSource.instances[0]?.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('uses the stable local persistence subject', () => {
     const first = getLocalPersistenceSubject();
     const second = getLocalPersistenceSubject();
 
-    expect(first).toMatch(/^local-/);
+    expect(first).toBe('local|default');
     expect(second).toBe(first);
   });
 
-  test('reads the browser auth token from local storage before dev env fallback', async () => {
+  test('reads the browser auth token from the dev env fallback', async () => {
     vi.stubEnv('VITE_IDEAMAP_DEV_AUTH_TOKEN', 'env-token');
-    localStorage.setItem('ideamap.auth-token.v1', ' stored-token ');
 
-    await expect(getBrowserAuthToken()).resolves.toBe('stored-token');
+    await expect(getBrowserAuthToken()).resolves.toBe('env-token');
   });
 
   test('reads a configured session token provider before browser storage', async () => {

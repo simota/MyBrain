@@ -18,6 +18,7 @@ const validDraft: LocalIdeaMapDraft = {
     {
       id: "customer-1",
       label: "中堅製造業の営業責任者",
+      displayLabel: "営業責任者",
       type: "customer",
       state: "edited",
       description: "見積もり前の情報整理に時間がかかる。",
@@ -29,7 +30,10 @@ const validDraft: LocalIdeaMapDraft = {
       parentId: "root",
       createdBy: "ai",
       confidence: "low",
-      evidenceLevel: "assumption"
+      evidenceLevel: "assumption",
+      tone: "blue",
+      icon: "target",
+      subitems: ["見積もり準備", "CRM入力"]
     }
   ],
   connections: [
@@ -69,8 +73,12 @@ describe("persistence draft schemas", () => {
       selectedPromptActionId: "customer_profile"
     });
     expect(mapped.nodes).toHaveLength(2);
-    expect(mapped.nodes.find((node) => node.localId === "customer-1")?.markdownContentJson).toEqual(expect.objectContaining({
-      body: expect.stringContaining("見積もり準備を短縮できる")
+    expect(mapped.nodes.find((node) => node.localId === "customer-1")?.richContentJson).toEqual(expect.objectContaining({
+      body: expect.stringContaining("見積もり準備を短縮できる"),
+      displayLabel: "営業責任者",
+      tone: "blue",
+      icon: "target",
+      subitems: ["見積もり準備", "CRM入力"]
     }));
   });
 

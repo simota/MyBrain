@@ -52,6 +52,7 @@ export interface PersistenceClient {
   importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult>;
   saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
+  subscribeMapChanges(onChange: () => void): () => void;
 }
 
 export type AuthTokenProvider = () => string | null | Promise<string | null>;
@@ -107,6 +108,11 @@ function remoteMapSummary(value: unknown): RemoteMapSummary | null {
   };
 }
 
+function remoteMapSummaryEnvelope(value: unknown): RemoteMapSummary | null {
+  if (isRecord(value) && isRecord(value.map)) return remoteMapSummary(value.map);
+  return remoteMapSummary(value);
+}
+
 function remoteMapSummaries(value: unknown): RemoteMapSummary[] | null {
   if (!isRecord(value) || !Array.isArray(value.maps)) return null;
   return value.maps.flatMap((item) => remoteMapSummary(item) ?? []);
@@ -147,6 +153,20 @@ function nodeMarkdownContent(value: unknown): IdeaNode['markdownContent'] | unde
   };
 }
 
+function nodeUiMetadata(value: unknown): Pick<IdeaNode, 'displayLabel' | 'tone' | 'icon' | 'subitems'> {
+  if (!isRecord(value)) return {};
+  return {
+    ...(typeof value.displayLabel === 'string' ? { displayLabel: value.displayLabel } : {}),
+    ...(typeof value.tone === 'string' && ['green', 'purple', 'amber', 'blue', 'danger', 'default'].includes(value.tone) ? { tone: value.tone as IdeaNode['tone'] } : {}),
+    ...(typeof value.icon === 'string' ? { icon: value.icon } : {}),
+    ...(Array.isArray(value.subitems) ? { subitems: value.subitems.filter((item): item is string => typeof item === 'string') } : {}),
+  };
+}
+
+function percentPosition(value: unknown, fallback: number): string {
+  return `${numberValue(value, fallback)}%`;
+}
+
 function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
   if (!isRecord(value) || !isRecord(value.map) || typeof value.map.id !== 'string') return null;
   const map = value.map;
@@ -160,15 +180,17 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
     const id = stringValue(node.local_id, stringValue(node.id, `remote-node-${index}`));
     const parentId = idsByDbId.get(stringValue(node.parent_id));
     const markdownContent = nodeMarkdownContent(node.rich_content_json);
+    const uiMetadata = nodeUiMetadata(node.rich_content_json);
     return {
       id,
       label: stringValue(node.label, 'Untitled node'),
+      ...uiMetadata,
       type: enumValue(node.type, nodeTypes, 'idea'),
       state: enumValue(node.state, nodeStates, 'confirmed'),
       description: stringValue(node.description),
       position: {
-        left: numberValue(node.position_x, 50),
-        top: numberValue(node.position_y, 10),
+        left: percentPosition(node.position_x, 50),
+        top: percentPosition(node.position_y, 10),
       },
       ...(parentId ? { parentId } : {}),
       createdBy: enumValue(node.created_by, createdByValues, 'user'),
@@ -262,7 +284,7 @@ export class HttpPersistenceClient implements PersistenceClient {
     });
     if (!response?.ok) return { status: 'unavailable' };
 
-    const map = remoteMapSummary(await response.json());
+    const map = remoteMapSummaryEnvelope(await response.json());
     return map ? { status: 'ok', map } : { status: 'unavailable' };
   }
 
@@ -300,6 +322,14 @@ export class HttpPersistenceClient implements PersistenceClient {
       method: 'DELETE',
     });
     return response?.ok ? { status: 'ok' } : { status: 'unavailable' };
+  }
+
+  subscribeMapChanges(onChange: () => void): () => void {
+    if (typeof EventSource === 'undefined') return () => {};
+
+    const source = new EventSource(`${this.baseUrl.replace(/\/$/, '')}/v1/maps/events`);
+    source.addEventListener('maps_changed', () => onChange());
+    return () => source.close();
   }
 
   private async request(path: string, init: RequestInit) {

@@ -14,7 +14,7 @@ function App() {
   if (library.activeCanvasId && library.activeDraft) {
     return (
       <Workspace
-        key={library.activeCanvasId}
+        key={`${library.activeCanvasId}:${library.activeDraftVersion}`}
         initialDraft={library.activeDraft}
         remoteMapId={library.activeCanvas?.remoteMapId}
         remoteRevision={library.activeCanvas?.remoteRevision}

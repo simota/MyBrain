@@ -61,6 +61,8 @@
     "apps/server/src/errors.ts",
     "apps/server/src/index.ts",
     "apps/server/src/middleware.ts",
+    "apps/server/src/mapEvents.test.ts",
+    "apps/server/src/mapEvents.ts",
     "apps/server/src/mcp.ts",
     "apps/server/src/mcp.test.ts",
     "apps/server/src/persistence/prismaPersistence.ts",

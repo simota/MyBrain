@@ -5,6 +5,7 @@ import { createAIProvider } from "./aiProvider.js";
 import { createAuthResolver, type AuthResolver } from "./auth.js";
 import { validateAIOutput } from "./aiValidation.js";
 import { problem } from "./errors.js";
+import { mapChangeEventResponse, publishMapChange } from "./mapEvents.js";
 import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
 import { createMcpHandler, createMcpRuntime, resolveMcpServerOptions, type McpServerOptions } from "./mcp.js";
 import { createPrismaPersistenceService, type PersistenceService } from "./persistence/prismaPersistence.js";
@@ -80,6 +81,7 @@ const openApiDocument = {
   paths: {
     "/v1/healthz": { get: { responses: { "200": { description: "healthy" } } } },
     "/v1/maps": { get: { responses: { "200": { description: "map list" } } }, post: { responses: { "201": { description: "created map" } } } },
+    "/v1/maps/events": { get: { responses: { "200": { description: "map change event stream" } } } },
     "/v1/maps:generate": { post: { responses: { "200": { description: "generated map" } } } },
     "/v1/maps:import-local-draft": { post: { responses: { "201": { description: "imported persisted map" } } } },
     "/v1/maps/{mapId}": { get: { responses: { "200": { description: "complete map document" } } }, put: { responses: { "200": { description: "saved map document" } } }, delete: { responses: { "204": { description: "soft deleted map" } } } },
@@ -179,6 +181,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
       return invalidInput(c);
     }
     const map = await getPersistence().createMap(principal.externalSubjectId, parsed.data);
+    publishMapChange({ reason: "rest:create_map", map_id: map.id, revision: map.revision });
     return c.json({ map }, 201);
   });
 
@@ -209,7 +212,16 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     }
 
     const result = await getPersistence().importLocalDraft(principal.externalSubjectId, parsed.data);
+    publishMapChange({ reason: "rest:import_local_draft", map_id: result.map_id, revision: result.revision });
     return c.json(result, 201);
+  });
+
+  app.get("/v1/maps/events", async (c) => {
+    const principal = await authResolver(c);
+    if (!principal) {
+      return unauthorized(c);
+    }
+    return mapChangeEventResponse(c.req.raw.signal);
   });
 
   app.get("/v1/maps/:mapId", async (c) => {
@@ -249,6 +261,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (result.status === "conflict") {
       return conflict(c);
     }
+    publishMapChange({ reason: "rest:save_map", map_id: result.document.map.id, revision: result.document.map.revision });
     return c.json(result.document);
   });
 
@@ -265,6 +278,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!deleted) {
       return notFound(c);
     }
+    publishMapChange({ reason: "rest:delete_map", map_id: parsedMapId.data });
     return c.body(null, 204);
   });
 

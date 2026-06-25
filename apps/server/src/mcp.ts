@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Context } from "hono";
+import { publishMapChange } from "./mapEvents.js";
 import type { PersistenceService, PersistedMapDocument } from "./persistence/prismaPersistence.js";
 import type { LocalIdeaMapDraft } from "./persistenceSchemas.js";
 
@@ -285,6 +286,7 @@ async function callTool(persistence: PersistenceService, runtime: McpRuntime, na
     const parsed = CreateMapArgsSchema.parse(args);
     const draft = createDraft(parsed);
     const result = await persistence.importLocalDraft(runtime.subject, { draft, import_id: `mcp-${randomUUID()}` });
+    publishMapChange({ reason: "mcp:create_map_from_ai_session", map_id: result.map_id, revision: result.revision });
     return { map_id: result.map_id, revision: result.revision, node_count: draft.nodes.length, edge_count: draft.connections.length };
   }
   if (name === "add_nodes_from_ai_session") {
@@ -293,7 +295,9 @@ async function callTool(persistence: PersistenceService, runtime: McpRuntime, na
     const draft = documentToDraft(document);
     const idMap = appendNodesAndEdges(draft, parsed.nodes, parsed.edges ?? []);
     const saved = await persistence.saveMap(runtime.subject, parsed.mapId, { draft, expected_revision: parsed.expectedRevision });
-    return saveResult(saved, { node_ids: [...idMap.values()] });
+    const result = saveResult(saved, { node_ids: [...idMap.values()] });
+    publishSavedMapChange(saved, "mcp:add_nodes_from_ai_session");
+    return result;
   }
   if (name === "upsert_node_markdown") {
     const parsed = UpsertMarkdownArgsSchema.parse(args);
@@ -302,7 +306,9 @@ async function callTool(persistence: PersistenceService, runtime: McpRuntime, na
     const node = findDraftNode(draft, document, parsed.nodeId);
     node.markdownContent = { body: parsed.markdownBody, updatedAt: new Date().toISOString() };
     const saved = await persistence.saveMap(runtime.subject, parsed.mapId, { draft, expected_revision: parsed.expectedRevision });
-    return saveResult(saved, { node_id: node.id });
+    const result = saveResult(saved, { node_id: node.id });
+    publishSavedMapChange(saved, "mcp:upsert_node_markdown");
+    return result;
   }
   if (name === "add_node_comment") {
     const parsed = AddCommentArgsSchema.parse(args);
@@ -320,7 +326,9 @@ async function callTool(persistence: PersistenceService, runtime: McpRuntime, na
       createdBy: "ai"
     });
     const saved = await persistence.saveMap(runtime.subject, parsed.mapId, { draft, expected_revision: parsed.expectedRevision });
-    return saveResult(saved, { comment_id: commentId });
+    const result = saveResult(saved, { comment_id: commentId });
+    publishSavedMapChange(saved, "mcp:add_node_comment");
+    return result;
   }
 
   throw new McpError(404, -32601, "MCP_TOOL_NOT_FOUND");
@@ -559,9 +567,11 @@ function documentToDraft(document: PersistedMapDocument): LocalIdeaMapDraft {
   const nodes: LocalIdeaMapDraft["nodes"] = document.nodes.map((node) => {
     const parentId = node.parent_id ? idsByDbId.get(node.parent_id) : undefined;
     const markdownContent = nodeMarkdownContent(node.rich_content_json);
+    const uiMetadata = nodeUiMetadata(node.rich_content_json);
     return {
       id: node.local_id ?? node.id,
       label: node.label,
+      ...uiMetadata,
       type: dbValue(node.type, nodeTypeValues) ?? "idea",
       state: dbValue(node.state, ["confirmed", "edited", "hypothesis", "validating", "learned", "rejected", "focused"] as const) ?? "confirmed",
       description: node.description,
@@ -639,6 +649,11 @@ function saveResult(result: Awaited<ReturnType<PersistenceService["saveMap"]>>, 
   return { status: "ok", map_id: result.document.map.id, revision: result.document.map.revision, ...extra };
 }
 
+function publishSavedMapChange(result: Awaited<ReturnType<PersistenceService["saveMap"]>>, reason: string) {
+  if (result.status !== "ok") return;
+  publishMapChange({ reason, map_id: result.document.map.id, revision: result.document.map.revision });
+}
+
 function uniqueDraftId(draft: LocalIdeaMapDraft, id: string): string {
   return draft.nodes.some((node) => node.id === id) ? `mcp-node-${randomUUID()}` : id;
 }
@@ -670,6 +685,20 @@ function nodeMarkdownContent(value: unknown): LocalIdeaMapDraft["nodes"][number]
   return typeof body === "string"
     ? { body, updatedAt: typeof updatedAt === "string" ? updatedAt : new Date().toISOString() }
     : null;
+}
+
+function nodeUiMetadata(value: unknown): Pick<LocalIdeaMapDraft["nodes"][number], "displayLabel" | "tone" | "icon" | "subitems"> {
+  if (!value || typeof value !== "object") return {};
+  const record = value as { displayLabel?: unknown; tone?: unknown; icon?: unknown; subitems?: unknown };
+  const tone = typeof record.tone === "string"
+    ? dbValue(record.tone, ["green", "purple", "amber", "blue", "danger", "default"] as const)
+    : null;
+  return {
+    ...(typeof record.displayLabel === "string" ? { displayLabel: record.displayLabel } : {}),
+    ...(tone ? { tone } : {}),
+    ...(typeof record.icon === "string" ? { icon: record.icon } : {}),
+    ...(Array.isArray(record.subitems) ? { subitems: record.subitems.filter((item): item is string => typeof item === "string") } : {})
+  };
 }
 
 function sanitizeJson(value: unknown): McpJsonValue {
