@@ -1,12 +1,12 @@
-# MyBrain 設計資料パッケージ
+# MyBrain
 
-このパッケージは、思考テーマ創出・深掘り・実験支援プロダクト **MyBrain** の設計資料一式です。
+このリポジトリは、思考テーマ創出・深掘り・実験支援プロダクト **MyBrain** の設計資料と現在のローカルアプリケーション実装です。
 コンセプトは **「曖昧な思考テーマを、試せる思考実験まで育てるAI思考キャンバス」** です。
 
-## パッケージ内容
+## リポジトリ内容
 
 ```text
-MyBrain_Design_Package/
+IdeaMap/
 ├─ README.md
 ├─ AGENTS.md
 ├─ CLAUDE.md
@@ -16,8 +16,8 @@ MyBrain_Design_Package/
 ├─ apps/
 │  ├─ web/
 │  │  ├─ index.html
-│  │  ├─ design_tokens.json
 │  │  ├─ package.json
+│  │  ├─ design_tokens.json
 │  │  └─ src/
 │  │     ├─ App.tsx
 │  │     ├─ components/
@@ -26,15 +26,26 @@ MyBrain_Design_Package/
 │  │     ├─ lib/
 │  │     ├─ state/
 │  │     ├─ theme/
+│  │     ├─ wasm/
 │  │     └─ main.tsx
-│  └─ server/
+│  ├─ server/
+│  │  ├─ package.json
+│  │  ├─ prisma/
+│  │  │  ├─ schema.prisma
+│  │  │  └─ postgresql_migrations_archive/
+│  │  └─ src/
+│  │     ├─ app.ts
+│  │     ├─ aiProvider.ts
+│  │     ├─ aiValidation.ts
+│  │     ├─ auth.ts
+│  │     ├─ mcp.ts
+│  │     ├─ persistence.ts
+│  │     ├─ schemas.ts
+│  │     ├─ server.ts
+│  │     └─ types.ts
+│  └─ desktop/
 │     ├─ package.json
-│     └─ src/
-│        ├─ app.ts
-│        ├─ aiProvider.ts
-│        ├─ aiValidation.ts
-│        ├─ schemas.ts
-│        └─ index.ts
+│     └─ src-tauri/
 ├─ docs/
 │  ├─ 00_executive_summary.md
 │  ├─ 01_product_prd.md
@@ -60,7 +71,8 @@ MyBrain_Design_Package/
 │  ├─ CHARTER.md
 │  ├─ CHARTER.roster.yaml
 │  ├─ CHARTER.run.log.md
-│  └─ architecture/
+│  ├─ architecture/
+│  └─ specs/
 ├─ assets/
 │  ├─ ui_v1_dashboard.png
 │  ├─ ui_v2_refined_mindmap.png
@@ -101,10 +113,6 @@ http://localhost:8787/v1/healthz
 
 web は既定で `http://localhost:8787` の API を使うため、ローカル SQLite の DB 同期は追加の API 設定なしで動作します。別の API ホストへ接続する場合だけ `VITE_API_BASE_URL` を指定してください。
 
-```bash
-npm run dev
-```
-
 DB persistence API の認証は `Authorization: Bearer <signed-token>` を優先します。個人利用のローカル SQLite 運用では、サーバーに `IDEAMAP_AUTH_PERSONAL_MODE=true` を設定すると既定のローカル subject `local|default` で保存できます。サーバー側で署名検証する場合は、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。ローカル開発で従来のブラウザ内 subject fallback を使う場合だけ、サーバーに `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` を設定します。
 
 ```bash
@@ -113,7 +121,7 @@ IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm --workspace 
 VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 ```
 
-本番の Auth provider 連携では、provider の JWKS / issuer / audience をサーバーに設定します。Clerk / Auth0 / Supabase Auth などが発行する RS256 JWT の `sub` が DB の `externalSubjectId` になります。
+本番の Auth provider 連携では、provider の JWKS / issuer / audience をサーバーに設定します。Clerk / Auth0 / Supabase Auth などが発行する RS256 JWT の `sub` を API principal の `externalSubjectId` として扱います。
 
 ```bash
 IDEAMAP_AUTH_JWKS_URL=https://<provider>/.well-known/jwks.json
@@ -124,6 +132,21 @@ IDEAMAP_AUTH_SUBJECT_CLAIM=sub
 
 `VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では `configurePersistenceAuthTokenProvider(() => getSessionToken())` のように auth provider/session getter から token を渡す構成にしてください。
 
+ローカル MCP endpoint を手動確認する場合は、通常の `/v1` API 認証とは別に MCP 専用 token を設定します。MCP は既定では無効で、`IDEAMAP_MCP_ENABLED=true` のときだけ `POST /mcp` が登録されます。
+
+```bash
+IDEAMAP_MCP_ENABLED=true IDEAMAP_MCP_TOKEN=<local-mcp-token> npm --workspace apps/server run dev
+```
+
+```bash
+curl -s http://localhost:8787/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <local-mcp-token>' \
+  -d '{"jsonrpc":"2.0","id":"tools","method":"tools/list"}'
+```
+
+LLM/MCP クライアント向けの呼び出し規約は `docs/specs/mcp_server_llm_guide.md` を参照してください。
+
 SQLite + Prisma persistence をローカルで確認する場合:
 
 ```bash
@@ -131,6 +154,14 @@ make db-migrate
 ```
 
 既定の開発用接続先は `file:./.data/ideamap.dev.db` です。DB ファイルは `apps/server/.data/` 配下に作成され、git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。PostgreSQL 向けの旧 migration は `apps/server/prisma/postgresql_migrations_archive/` に保管しています。
+
+デスクトップアプリを起動する場合:
+
+```bash
+npm run desktop:dev
+```
+
+desktop mode では Tauri がローカルAPIを `127.0.0.1` の動的ポートで起動し、SQLite DB は OS の app data directory 配下に置かれます。
 
 検証コマンド:
 
@@ -152,7 +183,7 @@ python3 -m json.tool apps/web/design_tokens.json
 3. `docs/02_mvp_scope.md` でMVP範囲を確認
 4. `docs/03_ux_flows.md` と `docs/04_ui_design_spec.md` で体験・画面を確認
 5. `docs/05_mindmap_interaction_spec.md` と `docs/06_ai_experience_spec.md` でコア仕様を確認
-6. `docs/08_technical_architecture.md` と `docs/13_implementation_handoff.md` で実装検討
+6. `docs/07_information_architecture_data_model.md`、`docs/08_technical_architecture.md`、`docs/13_implementation_handoff.md` で現在の実装構成を確認
 7. `docs/14_alpha_test_plan.md` と `docs/15_alpha_observation_template.md` でAlpha実験を実施
 8. Alpha No-Go後は `docs/17_v0_1_ux_repair_charter.md`、`docs/19_v0_1_alpha_retest_readiness_kit.md`、`docs/20_v0_1_alpha_retest_evidence_log.md` でリテストを管理
 

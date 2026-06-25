@@ -2,14 +2,21 @@
 
 ## Project Structure & Module Organization
 
-This repository is a design package for MyBrain, not a compiled application. Keep product and implementation documentation in `docs/`, following the existing numeric order (`00_...` through `13_...`) so readers can move from strategy to handoff. Store visual references in `assets/`; `assets/ui_v2_refined_mindmap.png` is the current design direction. Keep planning data in `backlog/`, reusable AI prompt material in `prompts/`, and the static UI reference in `prototype/static_mockup.html`. Update `package_manifest.json` whenever adding or removing packaged files.
+This repository contains the MyBrain design package and the current local-first application implementation. Keep product and implementation documentation in `docs/`, following the existing numeric order where applicable so readers can move from strategy to handoff. Application code lives under `apps/`: `apps/web` for the Vite/React UI, `apps/server` for the Hono/Prisma/SQLite local API, and `apps/desktop` for the Tauri shell. Store visual references in `assets/`; `assets/ui_v2_refined_mindmap.png` is the current design direction. Keep planning data in `backlog/`, reusable AI prompt material in `prompts/`, and the static UI reference in `prototype/static_mockup.html`. Update `package_manifest.json` whenever adding or removing packaged files.
 
 ## Build, Test, and Development Commands
 
-There is no package manager or build pipeline checked in. Use lightweight validation commands:
+Use the checked-in npm workspace scripts for application validation and lightweight commands for document/package validation:
 
+- `npm install` installs workspace dependencies.
+- `npm run dev` starts the Vite web app.
+- `npm --workspace apps/server run dev` starts the local API on `http://localhost:8787`.
+- `npm run desktop:dev` starts the Tauri desktop app.
+- `npm run build` builds the web app.
+- `npm test` runs the web and server Vitest suites.
+- `npm run typecheck` runs the server TypeScript typecheck.
 - `python3 -m json.tool package_manifest.json` validates the package manifest.
-- `python3 -m json.tool design_tokens.json` validates design token JSON.
+- `python3 -m json.tool apps/web/design_tokens.json` validates design token JSON.
 - `python3 -m http.server 8000` serves the repository so `prototype/static_mockup.html` can be reviewed at `http://localhost:8000/prototype/static_mockup.html`.
 - `git status --short` checks the working tree before and after edits.
 
@@ -19,7 +26,7 @@ Markdown documents should use concise headings, short paragraphs, and repository
 
 ## Testing Guidelines
 
-No automated test suite exists yet. For documentation changes, verify links, file references, and the recommended reading order in `README.md`. For JSON edits, run the validation commands above. For prototype changes, open the static mockup in a browser and check desktop layout, Japanese text rendering, and alignment against the design assets.
+Automated tests exist for the web and server workspaces. For implementation changes, run the narrowest relevant Vitest suite and prefer `npm test` before handoff when feasible. For documentation changes, verify links, file references, and the recommended reading order in `README.md`. For JSON edits, run the validation commands above. For prototype changes, open the static mockup in a browser and check desktop layout, Japanese text rendering, and alignment against the design assets.
 
 ## Commit & Pull Request Guidelines
 
@@ -27,4 +34,4 @@ Git history currently has only an initial generic commit, so use clear, imperati
 
 ## Security & Configuration Tips
 
-Treat user thinking themes and AI prompts as sensitive product material. Do not add secrets, API keys, private customer data, or vendor credentials to this repository. If future implementation code is added, document required environment variables in an example file rather than committing real values.
+Treat user thinking themes and AI prompts as sensitive product material. Do not add secrets, API keys, private customer data, or vendor credentials to this repository. Document required environment variables in example files such as `apps/server/.env.example` rather than committing real values.
