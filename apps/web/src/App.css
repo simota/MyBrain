@@ -1467,6 +1467,24 @@ button {
   color: var(--color-text-muted);
 }
 
+.focus-mode-badge {
+  position: absolute;
+  z-index: 7;
+  top: calc(var(--space-6) + 42px);
+  left: var(--space-8);
+  max-width: 220px;
+  padding: 5px var(--space-3);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-extrabold);
+  line-height: var(--leading-tight);
+  background: color-mix(in srgb, var(--color-surface) 88%, var(--color-primary) 12%);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-e1);
+  backdrop-filter: blur(12px);
+}
+
 /* Hover-revealed "add child" affordance attached to the selected node. */
 .add-child-handle {
   position: absolute;

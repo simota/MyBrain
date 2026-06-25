@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type PointerEvent, type RefObject } from '
 import { type IdeaNode } from '../../domain/types';
 import {
   IDENTITY_VIEWPORT,
+  FOCUS_ZOOM,
   MIN_ZOOM,
   MAX_ZOOM,
   ZOOM_BUTTON_STEP,
@@ -18,6 +19,7 @@ import {
   isNodeVisible,
   panDeltaToCenter,
   positionToCanvasPoint,
+  viewportCenteredOn,
   zoomToward,
   type LinkPoint,
   type Viewport,
@@ -25,6 +27,8 @@ import {
 
 export type { Viewport };
 export { ZOOM_BUTTON_STEP };
+
+export type FocusViewportMode = 'off' | 'center' | 'focus';
 
 interface UseCanvasViewportOptions {
   canvasRef: RefObject<HTMLElement | null>;
@@ -34,6 +38,7 @@ interface UseCanvasViewportOptions {
 
 interface UseCanvasViewportResult {
   viewport: Viewport;
+  focusMode: FocusViewportMode;
   isPanning: boolean;
   panStateRef: RefObject<{
     pointerId: number;
@@ -44,9 +49,11 @@ interface UseCanvasViewportResult {
   } | null>;
   handleZoomButton: (factor: number) => void;
   fitView: () => void;
+  cycleFocusMode: (selectedBase?: LinkPoint | null) => void;
   // Pan the viewport so that `base` (identity-space center) is centred on screen,
   // but only when it is currently off-screen. No-ops when already visible.
   revealNode: (base: LinkPoint) => void;
+  focusNode: (base: LinkPoint, mode?: FocusViewportMode) => void;
   handleCanvasPointerDown: (event: PointerEvent<HTMLElement>) => void;
   handleCanvasPointerMove: (event: PointerEvent<HTMLElement>) => void;
   handleCanvasPointerEnd: (event: PointerEvent<HTMLElement>) => void;
@@ -54,6 +61,7 @@ interface UseCanvasViewportResult {
 
 export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanvasViewportOptions): UseCanvasViewportResult {
   const [viewport, setViewport] = useState<Viewport>(IDENTITY_VIEWPORT);
+  const [focusMode, setFocusMode] = useState<FocusViewportMode>('off');
   const [isPanning, setIsPanning] = useState(false);
   const panStateRef = useRef<{
     pointerId: number;
@@ -148,6 +156,25 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanva
     });
   }
 
+  function focusNode(base: LinkPoint, mode = focusMode) {
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0 || mode === 'off') return;
+
+    const size = { width: rect.width, height: rect.height };
+    setViewport((current) => {
+      if (mode === 'focus') return viewportCenteredOn(base, FOCUS_ZOOM, size);
+      const { dx, dy } = panDeltaToCenter(base, current, size);
+      return { ...current, panX: current.panX + dx, panY: current.panY + dy };
+    });
+  }
+
+  function cycleFocusMode(selectedBase?: LinkPoint | null) {
+    const next: FocusViewportMode = focusMode === 'off' ? 'center' : focusMode === 'center' ? 'focus' : 'off';
+    setFocusMode(next);
+    if (selectedBase) focusNode(selectedBase, next);
+  }
+
   function handleCanvasPointerDown(event: PointerEvent<HTMLElement>) {
     if (event.button !== 0) return;
     // Only empty canvas starts a pan — let nodes and overlay controls keep their own
@@ -192,11 +219,14 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanva
 
   return {
     viewport,
+    focusMode,
     isPanning,
     panStateRef,
     handleZoomButton,
     fitView,
+    cycleFocusMode,
     revealNode,
+    focusNode,
     handleCanvasPointerDown,
     handleCanvasPointerMove,
     handleCanvasPointerEnd,

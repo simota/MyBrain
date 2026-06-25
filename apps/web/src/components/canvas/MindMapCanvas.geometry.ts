@@ -41,6 +41,7 @@ export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 2.5;
 // Multiplicative step for the +/- zoom buttons.
 export const ZOOM_BUTTON_STEP = 1.2;
+export const FOCUS_ZOOM = 1.5;
 
 export interface Viewport {
   // Pan offset in canvas pixels; zoom is the scale factor (1 = 100%).
@@ -261,4 +262,13 @@ export function panDeltaToCenter(base: LinkPoint, viewport: Viewport, size: Canv
   const newPanX = (50 - base.x * viewport.zoom) * (size.width / 100);
   const newPanY = (50 - base.y * viewport.zoom) * (size.height / 100);
   return { dx: newPanX - viewport.panX, dy: newPanY - viewport.panY };
+}
+
+export function viewportCenteredOn(base: LinkPoint, zoom: number, size: CanvasSize): Viewport {
+  const nextZoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+  return {
+    zoom: nextZoom,
+    panX: (50 - base.x * nextZoom) * (size.width / 100),
+    panY: (50 - base.y * nextZoom) * (size.height / 100),
+  };
 }

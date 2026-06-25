@@ -144,7 +144,7 @@ export function MindMapCanvas({
   const visibleNodes = useMemo(() => nodes.filter((node) => visibleNodeIds.has(node.id)), [nodes, visibleNodeIds]);
   const selectedNodeIsVisible = visibleNodeIds.has(selectedNode.id);
 
-  const { viewport, isPanning, handleZoomButton, fitView, revealNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
+  const { viewport, focusMode, isPanning, handleZoomButton, fitView, cycleFocusMode, revealNode, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
     useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id });
 
   const { canvasSize, baseCenters } = useCanvasCenters({
@@ -231,6 +231,7 @@ export function MindMapCanvas({
   const connectedToContextNode = contextNode
     ? connections.filter((connection) => connection.sourceNodeId === contextNode.id || connection.targetNodeId === contextNode.id)
     : [];
+  const focusModeLabel = focusMode === 'center' ? 'フォーカス: 中央固定' : focusMode === 'focus' ? 'フォーカス: 中央 + ズーム' : null;
 
   // Cancel any pending long-press timer (drag started, pointer lifted, or component unmounting).
   const clearLongPress = useCallback(() => {
@@ -298,7 +299,8 @@ export function MindMapCanvas({
     if (dragStateRef.current) return;
     const base = baseCenters.get(selectedNode.id);
     if (!base) return;
-    revealNode(base);
+    if (focusMode === 'off') revealNode(base);
+    else focusNode(base, focusMode);
     // Run only when the selected node changes; baseCenters is intentionally excluded so a
     // pan/zoom frame (which rebuilds baseCenters analytically) never triggers another reveal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -388,7 +390,7 @@ export function MindMapCanvas({
   // Mirrors the zoom "%" button action and the same guard pattern as the "L" handler above.
   useEffect(() => {
     function handleFitKey(event: globalThis.KeyboardEvent) {
-      if (event.key.toLowerCase() !== 'f' || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'f' || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       event.preventDefault();
@@ -398,6 +400,19 @@ export function MindMapCanvas({
     window.addEventListener('keydown', handleFitKey);
     return () => window.removeEventListener('keydown', handleFitKey);
   }, [fitView]);
+
+  useEffect(() => {
+    function handleFocusModeKey(event: globalThis.KeyboardEvent) {
+      if (event.key.toLowerCase() !== 'f' || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      event.preventDefault();
+      cycleFocusMode(baseCenters.get(selectedNode.id));
+    }
+
+    window.addEventListener('keydown', handleFocusModeKey);
+    return () => window.removeEventListener('keydown', handleFocusModeKey);
+  }, [baseCenters, cycleFocusMode, selectedNode.id]);
 
   // Read the pointer position in logical (%) canvas space, inverting the viewport transform.
   // Reads canvasRef and viewportRef directly so it is stable across renders that change viewport.
@@ -616,6 +631,7 @@ export function MindMapCanvas({
     <section
       className="canvas"
       aria-label="思考キャンバス領域"
+      aria-keyshortcuts="F Shift+F L ? Tab Shift+Tab ArrowUp ArrowRight ArrowDown ArrowLeft Enter Delete Backspace"
       data-connecting={connectionSourceId ? 'true' : undefined}
       data-dragging={dragState ? 'true' : undefined}
       data-laying-out={isLayingOut ? 'true' : undefined}
@@ -710,6 +726,11 @@ export function MindMapCanvas({
           </button>
         ) : null}
       </div>
+      {focusModeLabel ? (
+        <div className="focus-mode-badge" role="status" aria-live="polite">
+          {focusModeLabel}
+        </div>
+      ) : null}
       <div className="canvas-zoom-controls" role="group" aria-label="表示倍率">
         <button type="button" aria-label="縮小" onClick={() => handleZoomButton(1 / ZOOM_BUTTON_STEP)}>
           −

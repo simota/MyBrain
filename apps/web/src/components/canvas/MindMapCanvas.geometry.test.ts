@@ -12,7 +12,9 @@ import {
   viewBoxToBaseCenter,
   isNodeVisible,
   panDeltaToCenter,
+  viewportCenteredOn,
   REVEAL_MARGIN,
+  FOCUS_ZOOM,
   type Viewport,
   CANVAS_BOUNDS,
 } from './MindMapCanvas.geometry';
@@ -331,6 +333,24 @@ describe('panDeltaToCenter', () => {
     const screen = baseCenterToViewBox(base, newViewport, SIZE);
     expect(screen.x).toBeCloseTo(50);
     expect(screen.y).toBeCloseTo(50);
+  });
+});
+
+describe('viewportCenteredOn', () => {
+  const SIZE = { width: 1000, height: 800 };
+
+  it('centres the base point at the requested zoom', () => {
+    const viewport = viewportCenteredOn({ x: 80, y: 20 }, FOCUS_ZOOM, SIZE);
+    const screen = baseCenterToViewBox({ x: 80, y: 20 }, viewport, SIZE);
+
+    expect(viewport.zoom).toBe(FOCUS_ZOOM);
+    expect(screen.x).toBeCloseTo(50);
+    expect(screen.y).toBeCloseTo(50);
+  });
+
+  it('clamps the requested zoom', () => {
+    expect(viewportCenteredOn({ x: 50, y: 50 }, 99, SIZE).zoom).toBe(2.5);
+    expect(viewportCenteredOn({ x: 50, y: 50 }, 0.01, SIZE).zoom).toBe(0.25);
   });
 });
 
