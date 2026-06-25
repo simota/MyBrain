@@ -13,6 +13,8 @@ use std::{
 use tauri::{Manager, State};
 use uuid::Uuid;
 
+const DEFAULT_DESKTOP_API_PORT: u16 = 48787;
+
 #[derive(Default)]
 struct ApiState {
     process: Mutex<Option<LocalApiProcess>>,
@@ -203,7 +205,7 @@ fn ensure_local_api(
     std::fs::create_dir_all(&data_dir).map_err(|error| error.to_string())?;
     std::fs::create_dir_all(&logs_dir).map_err(|error| error.to_string())?;
 
-    let port = reserve_loopback_port()?;
+    let port = reserve_loopback_port(Some(desktop_api_port()))?;
     let base_url = format!("http://127.0.0.1:{port}");
     let mcp = desktop_mcp_config(&base_url);
     let mut command = local_api_command()?;
@@ -327,7 +329,30 @@ fn repo_root_from_manifest() -> Result<PathBuf, String> {
         .ok_or_else(|| "Repository root could not be resolved.".to_string())
 }
 
-fn reserve_loopback_port() -> Result<u16, String> {
+fn desktop_api_port() -> u16 {
+    parse_desktop_api_port(
+        env::var("MYBRAIN_DESKTOP_API_PORT")
+            .ok()
+            .or_else(|| env::var("IDEAMAP_DESKTOP_API_PORT").ok())
+            .as_deref(),
+    )
+}
+
+fn parse_desktop_api_port(value: Option<&str>) -> u16 {
+    value
+        .and_then(|raw| raw.trim().parse::<u16>().ok())
+        .filter(|port| *port > 0)
+        .unwrap_or(DEFAULT_DESKTOP_API_PORT)
+}
+
+fn reserve_loopback_port(preferred: Option<u16>) -> Result<u16, String> {
+    if let Some(port) = preferred {
+        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
+            drop(listener);
+            return Ok(port);
+        }
+    }
+
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| error.to_string())?;
     let port = listener
         .local_addr()
@@ -392,4 +417,26 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("failed to run MyBrain desktop app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_desktop_api_port, DEFAULT_DESKTOP_API_PORT};
+
+    #[test]
+    fn uses_default_desktop_api_port_when_unset_or_invalid() {
+        assert_eq!(parse_desktop_api_port(None), DEFAULT_DESKTOP_API_PORT);
+        assert_eq!(parse_desktop_api_port(Some("")), DEFAULT_DESKTOP_API_PORT);
+        assert_eq!(parse_desktop_api_port(Some("0")), DEFAULT_DESKTOP_API_PORT);
+        assert_eq!(
+            parse_desktop_api_port(Some("not-a-port")),
+            DEFAULT_DESKTOP_API_PORT
+        );
+    }
+
+    #[test]
+    fn parses_desktop_api_port_override() {
+        assert_eq!(parse_desktop_api_port(Some("49876")), 49876);
+        assert_eq!(parse_desktop_api_port(Some(" 49877 ")), 49877);
+    }
 }

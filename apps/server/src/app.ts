@@ -144,6 +144,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
 
   if (mcpRuntime) {
     app.post("/mcp", (c) => createMcpHandler(getPersistence(), mcpRuntime)(c));
+    app.get("/mcp", () => new Response(null, { status: 405, headers: { Allow: "POST" } }));
   }
 
   app.post("/v1/account:delete-data", async (c) => {

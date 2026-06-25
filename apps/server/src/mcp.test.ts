@@ -163,6 +163,62 @@ describe("local MCP server", () => {
     await expect(res.json()).resolves.toMatchObject({ error: { message: "MCP_AUTH_REQUIRED" } });
   });
 
+  it("supports MCP lifecycle initialization", async () => {
+    const persistence = new McpPersistence();
+    const res = await enabledApp(persistence).request("/mcp", mcpRequest("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test-client", version: "0.0.0" }
+    }));
+
+    expect(res.status).toBe(200);
+    expect(persistence.calls).toEqual([]);
+    await expect(res.json()).resolves.toMatchObject({
+      result: {
+        protocolVersion: "2025-06-18",
+        capabilities: { tools: {} },
+        serverInfo: { name: "mybrain", title: "MyBrain", version: "0.1.0" }
+      }
+    });
+  });
+
+  it("accepts MCP initialized notifications without a response body", async () => {
+    const persistence = new McpPersistence();
+    const res = await enabledApp(persistence).request("/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })
+    });
+
+    expect(res.status).toBe(202);
+    expect(await res.text()).toBe("");
+    expect(persistence.calls).toEqual([]);
+  });
+
+  it("responds to MCP ping requests", async () => {
+    const persistence = new McpPersistence();
+    const res = await enabledApp(persistence).request("/mcp", mcpRequest("ping"));
+
+    expect(res.status).toBe(200);
+    expect(persistence.calls).toEqual([]);
+    await expect(res.json()).resolves.toMatchObject({ result: {} });
+  });
+
+  it("rejects unsupported MCP GET streams explicitly", async () => {
+    const persistence = new McpPersistence();
+    const res = await enabledApp(persistence).request("/mcp", {
+      method: "GET",
+      headers: { Accept: "text/event-stream", Authorization: `Bearer ${token}` }
+    });
+
+    expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toBe("POST");
+    expect(persistence.calls).toEqual([]);
+  });
+
   it("lists map summaries without node or markdown content", async () => {
     const persistence = new McpPersistence();
     const res = await enabledApp(persistence).request("/mcp", callTool("list_maps"));

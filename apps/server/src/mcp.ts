@@ -21,6 +21,8 @@ interface McpRuntime {
 
 const MCP_SUBJECT = "mcp|local";
 const DEFAULT_SCOPES = ["maps:read", "maps:write", "nodes:write", "comments:write", "export:read", "schema:read"];
+const DEFAULT_PROTOCOL_VERSION = "2025-11-25";
+const SUPPORTED_PROTOCOL_VERSIONS = [DEFAULT_PROTOCOL_VERSION, "2025-06-18", "2025-03-26"];
 const REQUEST_LIMIT = 100_000;
 const MAX_NODES_PER_WRITE = 30;
 const MAX_EDGES_PER_WRITE = 60;
@@ -177,6 +179,15 @@ export function createMcpHandler(persistence: PersistenceService, runtime: McpRu
 
     const request = parsed.data;
     try {
+      if (request.method === "initialize") {
+        return c.json(jsonResult(request.id, initializeResult(request.params)));
+      }
+      if (request.method === "notifications/initialized") {
+        return new Response(null, { status: 202 });
+      }
+      if (request.method === "ping") {
+        return c.json(jsonResult(request.id, {}));
+      }
       if (request.method === "tools/list") {
         return c.json(jsonResult(request.id, { tools: tools.map(({ scope: _scope, ...item }) => item) }));
       }
@@ -291,6 +302,29 @@ function tool(name: string, description: string, scope: string) {
     scope,
     inputSchema: { type: "object" }
   };
+}
+
+function initializeResult(params: unknown): McpJsonValue {
+  const requestedVersion = requestedProtocolVersion(params);
+  return {
+    protocolVersion: requestedVersion && SUPPORTED_PROTOCOL_VERSIONS.includes(requestedVersion)
+      ? requestedVersion
+      : DEFAULT_PROTOCOL_VERSION,
+    capabilities: {
+      tools: {}
+    },
+    serverInfo: {
+      name: "mybrain",
+      title: "MyBrain",
+      version: "0.1.0"
+    }
+  };
+}
+
+function requestedProtocolVersion(params: unknown): string | null {
+  if (!params || typeof params !== "object") return null;
+  const value = (params as { protocolVersion?: unknown }).protocolVersion;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 function parseJson(value: string): unknown {
