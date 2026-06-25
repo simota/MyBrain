@@ -69,14 +69,6 @@ enum MapMode {
   VALIDATION
 }
 
-enum SuggestionStatus {
-  SHOWN
-  ACCEPTED
-  EDITED
-  DISMISSED
-  REGENERATED
-}
-
 model Project {
   id             String    @id @default(uuid())
   importClientId String?   @map("import_client_id")
@@ -110,7 +102,6 @@ model Map {
   project             Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   nodes               Node[]
   edges               Edge[]
-  aiSuggestions       AiSuggestion[]
 
   @@index([projectId])
   @@index([projectId, updatedAt])
@@ -143,8 +134,6 @@ model Node {
   children            Node[]               @relation("NodeChildren")
   outgoingEdges       Edge[]               @relation("EdgeSource")
   incomingEdges       Edge[]               @relation("EdgeTarget")
-  aiSuggestions       AiSuggestion[]
-  acceptedSuggestions AiSuggestion[]       @relation("AcceptedAiSuggestion")
   comments            NodeComment[]
 
   @@index([mapId])
@@ -180,34 +169,6 @@ model Edge {
   @@index([targetNodeId])
   @@index([deletedAt])
   @@map("edges")
-}
-
-model AiSuggestion {
-  id                     String           @id @default(uuid())
-  mapId                  String           @map("map_id")
-  localId                String?          @map("local_id")
-  sourceNodeId           String?          @map("source_node_id")
-  action                 String
-  suggestedNodesJson     Json             @map("suggested_nodes_json")
-  suggestedQuestionsJson Json             @map("suggested_questions_json")
-  status                 SuggestionStatus @default(SHOWN)
-  schemaVersion          String           @default("ai.v1") @map("schema_version")
-  acceptedNodeId         String?          @map("accepted_node_id")
-  createdAt              DateTime         @default(now()) @map("created_at")
-  updatedAt              DateTime         @updatedAt @map("updated_at")
-  deletedAt              DateTime?        @map("deleted_at")
-
-  map          Map   @relation(fields: [mapId], references: [id], onDelete: Cascade)
-  sourceNode   Node? @relation(fields: [sourceNodeId], references: [id], onDelete: SetNull)
-  acceptedNode Node? @relation("AcceptedAiSuggestion", fields: [acceptedNodeId], references: [id], onDelete: SetNull)
-
-  @@index([mapId])
-  @@unique([mapId, localId])
-  @@index([mapId, sourceNodeId, status])
-  @@index([sourceNodeId])
-  @@index([status])
-  @@index([deletedAt])
-  @@map("ai_suggestions")
 }
 
 model NodeComment {

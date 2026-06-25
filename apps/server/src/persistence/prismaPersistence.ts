@@ -79,16 +79,6 @@ export interface PersistedMapDocument {
     state: string;
     created_by: string;
   }>;
-  suggestions: Array<{
-    id: string;
-    local_id: string | null;
-    source_node_id: string | null;
-    action: string;
-    status: string;
-    schema_version: string;
-    suggested_nodes_json: Prisma.JsonValue;
-    suggested_questions_json: Prisma.JsonValue;
-  }>;
   node_comments: Array<{
     id: string;
     local_id: string | null;
@@ -218,7 +208,6 @@ export class PrismaPersistenceService implements PersistenceService {
       }
 
       await tx.nodeComment.deleteMany({ where: { node: { mapId } } });
-      await tx.aiSuggestion.deleteMany({ where: { mapId } });
       await tx.edge.deleteMany({ where: { mapId } });
 
       for (const node of document.nodes) {
@@ -298,7 +287,6 @@ export class PrismaPersistenceService implements PersistenceService {
         });
       }
 
-      await createSuggestions(tx, mapId, nodeIds, document.suggestions);
       await createComments(tx, nodeIds, document.nodeComments);
     });
 
@@ -334,20 +322,6 @@ export class PrismaPersistenceService implements PersistenceService {
           createdBy: "USER"
         }
       });
-
-      if (isUuid(input.suggestion.id)) {
-        await tx.aiSuggestion.updateMany({
-          where: {
-            id: input.suggestion.id,
-            mapId: input.map_id,
-            deletedAt: null
-          },
-          data: {
-            status: "ACCEPTED",
-            acceptedNodeId: created.id
-          }
-        });
-      }
 
       if (parentId) {
         await tx.edge.create({
@@ -389,7 +363,6 @@ export class PrismaPersistenceService implements PersistenceService {
     await this.client.$transaction(async (tx) => {
       const deletedAt = new Date();
       await tx.nodeComment.updateMany({ where: { node: { mapId } }, data: { deletedAt } });
-      await tx.aiSuggestion.updateMany({ where: { mapId }, data: { deletedAt } });
       await tx.edge.updateMany({ where: { mapId }, data: { deletedAt } });
       await tx.node.updateMany({ where: { mapId }, data: { deletedAt } });
       await tx.map.update({
@@ -417,7 +390,6 @@ export class PrismaPersistenceService implements PersistenceService {
 
       if (mapIds.length > 0) {
         await tx.nodeComment.updateMany({ where: { node: { mapId: { in: mapIds } } }, data: { deletedAt } });
-        await tx.aiSuggestion.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt } });
         await tx.edge.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt } });
         await tx.node.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt } });
         await tx.map.updateMany({ where: { id: { in: mapIds } }, data: { deletedAt } });
@@ -515,7 +487,6 @@ export class PrismaPersistenceService implements PersistenceService {
         });
       }
 
-      await createSuggestions(tx, map.id, nodeIds, document.suggestions);
       await createComments(tx, nodeIds, document.nodeComments);
 
       return {
@@ -535,8 +506,7 @@ export class PrismaPersistenceService implements PersistenceService {
       },
       include: {
         nodes: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } },
-        edges: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } },
-        aiSuggestions: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } }
+        edges: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } }
       }
     });
     if (!map) return null;
@@ -580,16 +550,6 @@ export class PrismaPersistenceService implements PersistenceService {
         type: edge.type,
         state: edge.state,
         created_by: edge.createdBy
-      })),
-      suggestions: map.aiSuggestions.map((suggestion) => ({
-        id: suggestion.id,
-        local_id: suggestion.localId,
-        source_node_id: suggestion.sourceNodeId,
-        action: suggestion.action,
-        status: suggestion.status,
-        schema_version: suggestion.schemaVersion,
-        suggested_nodes_json: suggestion.suggestedNodesJson,
-        suggested_questions_json: suggestion.suggestedQuestionsJson
       })),
       node_comments: comments.map((comment) => ({
         id: comment.id,
@@ -716,9 +676,9 @@ function buildMapMarkdown(document: PersistedMapDocument): string {
     }),
     "",
     "## Next Actions",
-    document.suggestions.length > 0
-      ? "- Review remaining AI suggestions and accept the strongest next branch."
-      : "- Generate or accept map nodes before producing a full report."
+    document.nodes.length > 0
+      ? "- Continue refining the strongest confirmed branch."
+      : "- Add map nodes before producing a full report."
   ].join("\n");
 }
 
@@ -741,27 +701,6 @@ function isUuid(value: string): boolean {
 
 type TransactionClient = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 type PersistenceMapDocumentDraft = ReturnType<typeof toPersistenceMapDocument>;
-
-async function createSuggestions(
-  tx: TransactionClient,
-  mapId: string,
-  nodeIds: Map<string, string>,
-  suggestions: PersistenceMapDocumentDraft["suggestions"]
-) {
-  if (suggestions.length === 0) return;
-  await tx.aiSuggestion.createMany({
-    data: suggestions.map((suggestion) => ({
-      mapId,
-      localId: suggestion.localId,
-      sourceNodeId: nodeIds.get(suggestion.sourceNodeLocalId) ?? null,
-      action: suggestion.action,
-      schemaVersion: suggestion.schemaVersion,
-      suggestedNodesJson: suggestion.suggestedNodesJson as Prisma.InputJsonValue,
-      suggestedQuestionsJson: suggestion.suggestedQuestionsJson as Prisma.InputJsonValue,
-      status: suggestion.status
-    }))
-  });
-}
 
 async function createComments(
   tx: TransactionClient,

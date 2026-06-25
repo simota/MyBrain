@@ -232,7 +232,6 @@ class RecordingPersistence implements PersistenceService {
       map: { ...this.map, id: mapId, viewport_json: null },
       nodes: [],
       edges: [],
-      suggestions: [],
       node_comments: []
     };
   }
@@ -247,7 +246,6 @@ class RecordingPersistence implements PersistenceService {
       map: { ...this.map, id: mapId, title: input.draft.theme, viewport_json: null },
       nodes: [],
       edges: [],
-      suggestions: [],
       node_comments: []
       }
     };

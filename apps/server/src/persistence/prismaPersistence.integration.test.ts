@@ -56,14 +56,6 @@ describe.skipIf(!runDbIntegration)("PrismaPersistenceService DB integration", ()
       expect(second).toEqual(first);
       expect(mapDocument?.map.viewport_json).toBeNull();
       expect(mapDocument?.nodes[0]?.rich_content_json).toEqual(rootMarkdownContent);
-      expect(mapDocument?.suggestions[0]?.suggested_nodes_json).toEqual([{
-        id: "ghost-1",
-        label: "Interview path",
-        type: "customer",
-        reason: "Validate the riskiest customer assumption.",
-        initialMarkdown: "Ask three people about current workaround.",
-        position: { left: "66%", top: "32%" }
-      }]);
       expect(Number(foreignKeys[0]?.foreign_keys)).toBe(1);
       expect(journalMode[0]?.journal_mode).toBe("wal");
       expect(Number(busyTimeout[0]?.timeout)).toBeGreaterThanOrEqual(5000);

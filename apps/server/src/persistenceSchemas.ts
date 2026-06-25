@@ -235,22 +235,6 @@ export interface PersistenceMapDocumentDraft {
     state: "CONFIRMED";
     createdBy: "USER";
   }>;
-  suggestions: Array<{
-    localId: string;
-    sourceNodeLocalId: string;
-    action: "local_draft_import";
-    schemaVersion: "local.v1";
-    suggestedNodesJson: Array<{
-      id: string;
-      label: string;
-      type?: LocalIdeaMapDraft["ghosts"][number]["type"];
-      reason: string;
-      initialMarkdown: LocalIdeaMapDraft["ghosts"][number]["initialMarkdown"];
-      position: LocalIdeaMapDraft["ghosts"][number]["position"];
-    }>;
-    suggestedQuestionsJson: string[];
-    status: "SHOWN";
-  }>;
   nodeComments: Array<{
     localId: string;
     nodeLocalId: string;
@@ -318,24 +302,6 @@ export function toPersistenceMapDocument(draft: LocalIdeaMapDraft): PersistenceM
       type: "RELATION",
       state: "CONFIRMED",
       createdBy: "USER"
-    })),
-    suggestions: draft.ghosts.map((ghost) => ({
-      localId: ghost.id,
-      sourceNodeLocalId: ghost.parentId,
-      action: "local_draft_import",
-      schemaVersion: "local.v1",
-      suggestedNodesJson: [
-        {
-          id: ghost.id,
-          label: ghost.label,
-          ...(ghost.type ? { type: ghost.type } : {}),
-          reason: ghost.reason,
-          initialMarkdown: ghost.initialMarkdown,
-          position: ghost.position
-        }
-      ],
-      suggestedQuestionsJson: [],
-      status: "SHOWN"
     })),
     nodeComments: draft.nodeComments.map((comment) => ({
       localId: comment.id,

@@ -66,7 +66,7 @@ const validDraft: LocalIdeaMapDraft = {
 };
 
 describe("persistence draft schemas", () => {
-  it("maps a local map draft into a persistence document without promoting ghosts", () => {
+  it("maps a local map draft into a persistence document without persisting ghosts", () => {
     const parsed = LocalIdeaMapDraftSchema.safeParse(validDraft);
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw new Error("valid draft did not parse");
@@ -84,12 +84,6 @@ describe("persistence draft schemas", () => {
       body: expect.stringContaining("見積もり準備を短縮できる")
     }));
     expect(mapped.nodes.some((node) => node.localId === "ghost-problem-1")).toBe(false);
-    expect(mapped.suggestions).toHaveLength(1);
-    expect(mapped.suggestions[0]).toMatchObject({
-      localId: "ghost-problem-1",
-      sourceNodeLocalId: "customer-1",
-      status: "SHOWN"
-    });
   });
 
   it("converts percentage-like CSS positions into numeric coordinates", () => {
