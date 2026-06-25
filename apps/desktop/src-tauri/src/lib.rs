@@ -1,4 +1,5 @@
-use serde::Serialize;
+use base64::{engine::general_purpose, Engine as _};
+use serde::{Deserialize, Serialize};
 use std::{
     env,
     io::{Read, Write},
@@ -43,10 +44,55 @@ struct DesktopCapabilities {
     file_dialog: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveFileRequest {
+    file_name: String,
+    extension: String,
+    contents: Option<String>,
+    contents_base64: Option<String>,
+}
+
 #[tauri::command]
 fn write_clipboard_text(text: String) -> Result<(), String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
     clipboard.set_text(text).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn save_file(request: SaveFileRequest) -> Result<bool, String> {
+    let extension = sanitize_extension(&request.extension)?;
+    let file_name = sanitize_file_name(&request.file_name, &extension);
+    let Some(path) = rfd::FileDialog::new()
+        .add_filter(extension.to_uppercase(), &[extension.as_str()])
+        .set_file_name(file_name)
+        .save_file()
+    else {
+        return Ok(false);
+    };
+
+    let bytes = match (request.contents, request.contents_base64) {
+        (Some(contents), None) => contents.into_bytes(),
+        (None, Some(contents_base64)) => general_purpose::STANDARD
+            .decode(contents_base64)
+            .map_err(|error| format!("File contents could not be decoded: {error}"))?,
+        _ => return Err("Exactly one file contents field is required.".to_string()),
+    };
+    std::fs::write(path, bytes).map_err(|error| error.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn open_json_file() -> Result<Option<String>, String> {
+    let Some(path) = rfd::FileDialog::new()
+        .add_filter("JSON", &["json"])
+        .pick_file()
+    else {
+        return Ok(None);
+    };
+    std::fs::read_to_string(path)
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -60,9 +106,46 @@ fn desktop_runtime_config(
         api_base_url,
         capabilities: DesktopCapabilities {
             clipboard: true,
-            file_dialog: false,
+            file_dialog: true,
         },
     })
+}
+
+fn sanitize_extension(extension: &str) -> Result<String, String> {
+    let trimmed = extension
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
+    if trimmed.is_empty()
+        || !trimmed
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric())
+    {
+        return Err("File extension is invalid.".to_string());
+    }
+    Ok(trimmed)
+}
+
+fn sanitize_file_name(file_name: &str, extension: &str) -> String {
+    let mut cleaned = file_name
+        .trim()
+        .chars()
+        .map(|character| match character {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            _ => character,
+        })
+        .collect::<String>();
+    if cleaned.is_empty() {
+        cleaned = format!("ideamap.{extension}");
+    }
+    if !cleaned
+        .to_ascii_lowercase()
+        .ends_with(&format!(".{extension}"))
+    {
+        cleaned.push('.');
+        cleaned.push_str(extension);
+    }
+    cleaned
 }
 
 fn ensure_local_api(app: &tauri::AppHandle, state: &State<'_, ApiState>) -> Result<String, String> {
@@ -210,6 +293,8 @@ pub fn run() {
         }))
         .invoke_handler(tauri::generate_handler![
             desktop_runtime_config,
+            open_json_file,
+            save_file,
             write_clipboard_text
         ])
         .run(tauri::generate_context!())

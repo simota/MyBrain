@@ -9,6 +9,8 @@ import {
   svgToPngBlob,
 } from '../../domain/exportContent';
 import { copyText } from '../../lib/clipboard';
+import { getDesktopRuntimeConfig } from '../../lib/desktopRuntime';
+import { openDesktopJsonFile, saveDesktopBlobFile, saveDesktopTextFile, type DesktopSaveResult } from '../../lib/desktopFile';
 import type { LocalIdeaMapDraft } from '../../lib/persistence';
 
 type ExportFormat = 'json' | 'markdown' | 'png' | 'svg';
@@ -38,6 +40,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
   const [imageSvg, setImageSvg] = useState(() => buildExportSvg(draft));
   const markdown = buildExportMarkdown(draft);
   const title = draft.theme.trim() || 'ideamap';
+  const hasDesktopFileDialog = Boolean(getDesktopRuntimeConfig()?.capabilities?.fileDialog);
 
   useEffect(() => {
     if (format === 'svg') setImageSvg(buildCurrentCanvasSvg());
@@ -49,24 +52,41 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
     return canvasElement ? captureVisibleCanvasSvg(canvasElement) : buildExportSvg(draft);
   }
 
-  function downloadText(body: string, extension: string, type: string) {
-    downloadBlob(new Blob([body], { type }), safeExportFileName(title, extension));
-    setStatus(`${extension.toUpperCase()} をダウンロードしました。`);
+  async function saveText(body: string, extension: string, type: string) {
+    const filename = safeExportFileName(title, extension);
+    const desktopResult = await saveDesktopTextFile({ body, filename, extension });
+    if (handleDesktopSaveResult(desktopResult, extension)) return;
+
+    downloadBlob(new Blob([body], { type }), filename);
+    setStatus(`${extension.toUpperCase()} を保存しました。`);
   }
 
-  function downloadJson() {
+  async function saveJson() {
     const body = JSON.stringify(buildIdeaMapExport(draft), null, 2);
-    downloadText(body, 'json', 'application/json;charset=utf-8');
+    await saveText(body, 'json', 'application/json;charset=utf-8');
   }
 
-  async function downloadPng() {
+  async function savePng() {
     setStatus('PNG を生成しています。');
     try {
-      downloadBlob(await svgToPngBlob(buildCurrentCanvasSvg()), safeExportFileName(title, 'png'));
-      setStatus('PNG をダウンロードしました。');
+      const blob = await svgToPngBlob(buildCurrentCanvasSvg());
+      const filename = safeExportFileName(title, 'png');
+      const desktopResult = await saveDesktopBlobFile({ blob, filename, extension: 'png' });
+      if (handleDesktopSaveResult(desktopResult, 'png')) return;
+
+      downloadBlob(blob, filename);
+      setStatus('PNG を保存しました。');
     } catch (_error: unknown) {
       setStatus('PNG を生成できませんでした。SVG 出力を試してください。');
     }
+  }
+
+  function handleDesktopSaveResult(result: DesktopSaveResult, extension: string): boolean {
+    if (result.status === 'unavailable') return false;
+    if (result.status === 'saved') setStatus(`${extension.toUpperCase()} を保存しました。`);
+    if (result.status === 'cancelled') setStatus('保存をキャンセルしました。');
+    if (result.status === 'failed') setStatus(`${extension.toUpperCase()} を保存できませんでした。`);
+    return true;
   }
 
   async function handleImport(event: ChangeEvent<HTMLInputElement>) {
@@ -84,6 +104,25 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
     } catch (_error: unknown) {
       setStatus('JSON ファイルを読み込めませんでした。');
     }
+  }
+
+  async function handleDesktopImport() {
+    const result = await openDesktopJsonFile();
+    if (result.status === 'unavailable') {
+      setStatus('デスクトップのファイル選択を利用できません。');
+      return;
+    }
+    if (result.status === 'cancelled') {
+      setStatus('読み込みをキャンセルしました。');
+      return;
+    }
+    if (result.status !== 'selected') {
+      setStatus(result.reason ?? 'JSON ファイルを読み込めませんでした。');
+      return;
+    }
+
+    const imported = onImportExport(result.value);
+    setStatus(imported.status === 'ok' ? `${imported.title} を新しいキャンバスとして読み込みました。` : imported.reason);
   }
 
   return (
@@ -112,13 +151,19 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
         {format === 'json' ? (
           <section className="export-section" aria-label="JSON export">
             <p>再取り込みできる `ideamap.export.v1` データとして保存します。</p>
-            <button type="button" className="primary-action" onClick={downloadJson}>
+            <button type="button" className="primary-action" onClick={() => void saveJson()}>
               JSON を保存
             </button>
-            <label className="export-import-field">
-              JSON を読み込む
-              <input type="file" accept="application/json,.json" onChange={handleImport} />
-            </label>
+            {hasDesktopFileDialog ? (
+              <button type="button" className="secondary-action" onClick={() => void handleDesktopImport()}>
+                JSON を読み込む
+              </button>
+            ) : (
+              <label className="export-import-field">
+                JSON を読み込む
+                <input type="file" accept="application/json,.json" onChange={handleImport} />
+              </label>
+            )}
           </section>
         ) : null}
         {format === 'markdown' ? (
@@ -138,7 +183,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
               >
                 コピー
               </button>
-              <button type="button" className="primary-action" onClick={() => downloadText(markdown, 'md', 'text/markdown;charset=utf-8')}>
+              <button type="button" className="primary-action" onClick={() => void saveText(markdown, 'md', 'text/markdown;charset=utf-8')}>
                 Markdown を保存
               </button>
             </div>
@@ -147,7 +192,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
         {format === 'png' ? (
           <section className="export-section" aria-label="PNG export">
             <p>表示中のキャンバスを見た目のまま高解像度のラスタ画像として保存します。</p>
-            <button type="button" className="primary-action" onClick={() => void downloadPng()}>
+            <button type="button" className="primary-action" onClick={() => void savePng()}>
               PNG を保存
             </button>
           </section>
@@ -156,7 +201,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
           <section className="export-section" aria-label="SVG export">
             <p>表示中のキャンバスを見た目のまま SVG として保存します。</p>
             <div className="export-preview export-svg-preview" dangerouslySetInnerHTML={{ __html: imageSvg }} />
-            <button type="button" className="primary-action" onClick={() => downloadText(buildCurrentCanvasSvg(), 'svg', 'image/svg+xml;charset=utf-8')}>
+            <button type="button" className="primary-action" onClick={() => void saveText(buildCurrentCanvasSvg(), 'svg', 'image/svg+xml;charset=utf-8')}>
               SVG を保存
             </button>
           </section>

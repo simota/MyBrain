@@ -102,6 +102,8 @@
     "apps/web/src/domain/types.ts",
     "apps/web/src/lib/clipboard.ts",
     "apps/web/src/lib/desktopRuntime.ts",
+    "apps/web/src/lib/desktopFile.test.ts",
+    "apps/web/src/lib/desktopFile.ts",
     "apps/web/src/lib/persistence.ts",
     "apps/web/src/lib/persistence.test.ts",
     "apps/web/src/main.tsx",
