@@ -155,7 +155,19 @@ describe('computeAutoLayout (radial / bilateral)', () => {
 
   test('wide first-level maps keep branch cards out of the centre card band', () => {
     const nodes = [
-      node('root', undefined, 'root'),
+      {
+        ...node('root', undefined, 'root'),
+        markdownContent: {
+          body: [
+            '# 新しい営業支援ツール 構想キャンバス',
+            'AIネイティブ前提で「営業現場の手間を消し、勝ちパターンを再現する」ツールを発散。',
+            '- 問い: 誰の、どの痛みを、既存ツールより明確に解くか?',
+            '- 進め方: まず発散して、有望な枝を選んで深掘りする。',
+            '- 差別化は記録ではなく次アクション、再現性、自動実行にある。',
+          ].join('\n'),
+          updatedAt: '2026-06-25T00:00:00.000Z',
+        },
+      },
       node('c1', 'root', 'customer'),
       node('c2', 'root', 'customer'),
       node('c3', 'root', 'customer'),
@@ -244,6 +256,24 @@ describe('computeAutoLayout (radial / bilateral)', () => {
     const tallPitch = Math.abs(pct(tall.get('c')?.top) - pct(tall.get('d')?.top));
 
     expect(tallPitch).toBeGreaterThan(plainPitch);
+  });
+
+  test('detail content only affects spacing when node details are visible', () => {
+    const rich = (id: string): IdeaNode => ({
+      ...node(id, 'b'),
+      subitems: ['x', 'y', 'z'],
+      markdownContent: {
+        body: ['# Detail', '- one', '- two', '- three', '- four'].join('\n'),
+        updatedAt: '2026-06-25T00:00:00.000Z',
+      },
+    });
+    const nodes = [node('root', undefined, 'root'), node('b', 'root'), rich('c'), rich('d')];
+    const withDetails = computeAutoLayout(nodes, { showDetails: true });
+    const withoutDetails = computeAutoLayout(nodes, { showDetails: false });
+    const detailedPitch = Math.abs(pct(withDetails.get('c')?.top) - pct(withDetails.get('d')?.top));
+    const compactPitch = Math.abs(pct(withoutDetails.get('c')?.top) - pct(withoutDetails.get('d')?.top));
+
+    expect(detailedPitch).toBeGreaterThan(compactPitch);
   });
 
   test('lays out the real seed map: theme centred, branches on both sides, subitem cards disjoint, in bounds', () => {

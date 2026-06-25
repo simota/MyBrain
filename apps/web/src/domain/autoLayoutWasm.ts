@@ -2,9 +2,10 @@ import type { IdeaNode, NodePosition } from './types';
 import { isRootNode } from './nodeContent';
 import wasmUrl from '../wasm/canvas_layout.wasm?url';
 
-const RECORD_FIELDS = 3;
+const RECORD_FIELDS = 4;
 const OUTPUT_FIELDS = 2;
 const BYTES_PER_I32 = 4;
+const MARKDOWN_WRAP_CHARS = 28;
 
 interface AutoLayoutWasmExports {
   memory: WebAssembly.Memory;
@@ -59,12 +60,16 @@ export async function instantiateAutoLayoutWasm(bytes: BufferSource): Promise<Au
   return normalizeExports(instance.exports);
 }
 
-export function computeAutoLayoutWasm(nodes: IdeaNode[]): Map<string, NodePosition> | null {
+export function computeAutoLayoutWasm(nodes: IdeaNode[], options: { showDetails?: boolean } = {}): Map<string, NodePosition> | null {
   if (!wasmExports) return null;
-  return computeAutoLayoutWithWasmExports(nodes, wasmExports);
+  return computeAutoLayoutWithWasmExports(nodes, wasmExports, options);
 }
 
-export function computeAutoLayoutWithWasmExports(nodes: IdeaNode[], exports: AutoLayoutWasmExports): Map<string, NodePosition> | null {
+export function computeAutoLayoutWithWasmExports(
+  nodes: IdeaNode[],
+  exports: AutoLayoutWasmExports,
+  options: { showDetails?: boolean } = {},
+): Map<string, NodePosition> | null {
   if (nodes.length === 0) return new Map();
 
   const inputBytes = nodes.length * RECORD_FIELDS * BYTES_PER_I32;
@@ -73,7 +78,7 @@ export function computeAutoLayoutWithWasmExports(nodes: IdeaNode[], exports: Aut
 
   try {
     const memory = new DataView(exports.memory.buffer);
-    writeInput(memory, buffer.inputPtr, nodes);
+    writeInput(memory, buffer.inputPtr, nodes, options);
 
     const status = exports.compute_auto_layout(buffer.inputPtr, nodes.length, buffer.outputPtr);
     if (status !== 0) return null;
@@ -120,8 +125,9 @@ function reserveLayoutBuffer(exports: AutoLayoutWasmExports, inputBytes: number,
   return existing;
 }
 
-function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[]) {
+function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[], options: { showDetails?: boolean }) {
   const indexById = new Map<string, number>();
+  const showDetails = options.showDetails !== false;
   for (let index = 0; index < nodes.length; index += 1) {
     indexById.set(nodes[index].id, index);
   }
@@ -132,8 +138,19 @@ function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[]) {
     const base = inputPtr + index * RECORD_FIELDS * BYTES_PER_I32;
     memory.setInt32(base, parentIndex ?? -1, true);
     memory.setInt32(base + BYTES_PER_I32, isRootNode(node) ? 1 : 0, true);
-    memory.setInt32(base + BYTES_PER_I32 * 2, node.subitems?.length ?? 0, true);
+    memory.setInt32(base + BYTES_PER_I32 * 2, showDetails ? node.subitems?.length ?? 0 : 0, true);
+    memory.setInt32(base + BYTES_PER_I32 * 3, showDetails ? markdownVisualLineCount(node) : 0, true);
   }
+}
+
+function markdownVisualLineCount(node: IdeaNode): number {
+  const body = node.markdownContent?.body.trim();
+  if (!body) return 0;
+  return body
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / MARKDOWN_WRAP_CHARS)), 0);
 }
 
 function normalizeExports(exports: WebAssembly.Exports): AutoLayoutWasmExports {

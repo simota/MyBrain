@@ -4,6 +4,10 @@ import { computeNodeDepths } from './depth';
 import { isRootNode } from './nodeContent';
 import type { IdeaNode, NodePosition } from './types';
 
+export interface AutoLayoutOptions {
+  showDetails?: boolean;
+}
+
 /**
  * Pure, deterministic radial (bilateral) mind-map auto-layout for the idea map.
  *
@@ -36,15 +40,15 @@ import type { IdeaNode, NodePosition } from './types';
 // Spacing in logical canvas % (100% ≈ one screenful at zoom 1). COL_STEP is the horizontal gap
 // between depth columns. It needs to clear wide text cards and the focused centre card, whose visual
 // width is larger than the nominal token width once Japanese text wraps.
-const COL_STEP = 32;
+const COL_STEP = 40;
 // Vertical gap left between two stacked cards, on top of each card's own height. Also absorbs the
 // extra line a wrapping description can add (height is modelled from subitems only).
-const GAP_PCT = 5;
+const GAP_PCT = 8;
 // Extra vertical gap between sibling branch subtrees on the same side.
-const BRANCH_GAP_PCT = 10;
+const BRANCH_GAP_PCT = 14;
 // Extra breathing room inserted through the middle of each side's top-level branch stack. Without
 // this, balanced wide maps place a first-level branch in the same vertical band as the centre card.
-const CENTER_BRANCH_GAP_PCT = 22;
+const CENTER_BRANCH_GAP_PCT = 48;
 
 // Rendered card height model, in px, matching the CSS (App.css `.map-node`): a base card with no
 // subitems is the ~56px min-height (title + description/placeholder + padding); every subitem adds a
@@ -52,21 +56,36 @@ const CENTER_BRANCH_GAP_PCT = 22;
 // card's row pitch (height + GAP) lands near a comfortable spacing.
 const NODE_BASE_PX = 56;
 const NODE_SUBITEM_PX = 32;
+const MARKDOWN_LINE_PX = 14;
+const MAX_MARKDOWN_EXTRA_PX = 168;
+const MARKDOWN_WRAP_CHARS = 28;
 const REF_CANVAS_PX = 700;
 
 // Rendered card height in canvas %, driven by subitem count. Exported so layout tests can assert
 // that stacked cards' vertical bands [top, top + height] are genuinely disjoint.
-export function heightPctOf(node: IdeaNode): number {
-  const subitems = node.subitems?.length ?? 0;
-  return ((NODE_BASE_PX + subitems * NODE_SUBITEM_PX) / REF_CANVAS_PX) * 100;
+export function heightPctOf(node: IdeaNode, options: AutoLayoutOptions = {}): number {
+  const showDetails = options.showDetails !== false;
+  const subitems = showDetails ? node.subitems?.length ?? 0 : 0;
+  const markdownExtraPx = showDetails ? Math.min(markdownVisualLineCount(node) * MARKDOWN_LINE_PX, MAX_MARKDOWN_EXTRA_PX) : 0;
+  return ((NODE_BASE_PX + subitems * NODE_SUBITEM_PX + markdownExtraPx) / REF_CANVAS_PX) * 100;
 }
 
-export function computeAutoLayout(nodes: IdeaNode[]): Map<string, NodePosition> {
+function markdownVisualLineCount(node: IdeaNode): number {
+  const body = node.markdownContent?.body.trim();
+  if (!body) return 0;
+  return body
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / MARKDOWN_WRAP_CHARS)), 0);
+}
+
+export function computeAutoLayout(nodes: IdeaNode[], options: AutoLayoutOptions = {}): Map<string, NodePosition> {
   preloadAutoLayoutWasm();
-  return computeAutoLayoutWasm(nodes) ?? computeAutoLayoutTs(nodes);
+  return computeAutoLayoutWasm(nodes, options) ?? computeAutoLayoutTs(nodes, options);
 }
 
-export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition> {
+export function computeAutoLayoutTs(nodes: IdeaNode[], options: AutoLayoutOptions = {}): Map<string, NodePosition> {
   const positions = new Map<string, NodePosition>();
   if (nodes.length === 0) return positions;
 
@@ -114,7 +133,7 @@ export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition
   // restore index order within each side for readable top-to-bottom ordering. Deterministic.
   const branchWeight = (node: IdeaNode): number => {
     const children = childrenOf.get(node.id) ?? [];
-    if (children.length === 0) return heightPctOf(node);
+    if (children.length === 0) return heightPctOf(node, options);
     return children.reduce((sum, child) => sum + branchWeight(child), 0);
   };
   const weighted = branches
@@ -152,7 +171,7 @@ export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition
     const assign = (node: IdeaNode, depth: number): number => {
       columns.set(node.id, sign * depth);
       members.push(node.id);
-      const height = heightPctOf(node);
+      const height = heightPctOf(node, options);
       const children = childrenOf.get(node.id) ?? [];
       if (children.length === 0) {
         const center = cursor.value + height / 2;
@@ -175,7 +194,7 @@ export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition
     let bottom = -Infinity;
     for (const id of members) {
       const center = centers.get(id) ?? 0;
-      const half = heightPctOf(nodeById.get(id)!) / 2;
+      const half = heightPctOf(nodeById.get(id)!, options) / 2;
       if (center - half < top) top = center - half;
       if (center + half > bottom) bottom = center + half;
     }
@@ -197,7 +216,7 @@ export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition
   const fallback = { value: 0 };
   for (const node of nodes) {
     if (columns.has(node.id) || node.id === theme?.id) continue;
-    const height = heightPctOf(node);
+    const height = heightPctOf(node, options);
     columns.set(node.id, 1);
     centers.set(node.id, 50 + fallback.value + height / 2);
     fallback.value += height + GAP_PCT;
@@ -210,7 +229,7 @@ export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition
       node.id,
       pointToPosition({
         x: 50 + column * COL_STEP,
-        y: center - heightPctOf(node) / 2,
+        y: center - heightPctOf(node, options) / 2,
       }),
     );
   }

@@ -297,7 +297,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, onPersist
           canRedo={ideaMap.canRedo}
           onUndo={ideaMap.undo}
           onRedo={ideaMap.redo}
-          onAutoLayout={ideaMap.autoLayout}
+          onAutoLayout={() => ideaMap.autoLayout({ showDetails: showNodeDetails })}
           onSelectNode={ideaMap.setSelectedNodeId}
           onMoveNode={ideaMap.moveNode}
           onStartMove={ideaMap.startMove}

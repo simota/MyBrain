@@ -62,6 +62,22 @@ describe('canvas_layout.wasm auto-layout parity', () => {
     expect(computeAutoLayoutWithWasmExports(nodes, exports)).toEqual(computeAutoLayoutTs(nodes));
   });
 
+  test('matches TypeScript layout when detail content is hidden', async () => {
+    const exports = await loadExports();
+    const rich = (id: string): IdeaNode => ({
+      ...node(id, 'branch'),
+      subitems: ['a', 'b', 'c', 'd'],
+      markdownContent: {
+        body: ['# Detail', '- one', '- two', '- three'].join('\n'),
+        updatedAt: '2026-06-25T00:00:00.000Z',
+      },
+    });
+    const nodes = [node('root', undefined, 'root'), node('branch', 'root'), rich('a'), rich('b'), rich('c')];
+    expect(computeAutoLayoutWithWasmExports(nodes, exports, { showDetails: false })).toEqual(
+      computeAutoLayoutTs(nodes, { showDetails: false }),
+    );
+  });
+
   test('matches wide multi-root branch balancing from the TypeScript layout', async () => {
     const exports = await loadExports();
     const nodes = makeWideTree(96);

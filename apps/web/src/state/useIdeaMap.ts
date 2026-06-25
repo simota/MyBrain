@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { UNTITLED_CANVAS_TITLE } from './useCanvasLibrary';
 import { modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
-import { computeAutoLayout } from '../domain/autoLayout';
+import { computeAutoLayout, type AutoLayoutOptions } from '../domain/autoLayout';
 import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
 import { buildHypothesis } from '../domain/hypothesis';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
@@ -632,10 +632,10 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   // nodes array by reference, so the history effect records exactly one undo entry; selection and
   // every other document field are left untouched. No-ops (returns false, no history) on a map too
   // small to arrange. The caller frames the result with fitView — the hook owns no canvas viewport.
-  function autoLayout() {
+  function autoLayout(options?: AutoLayoutOptions) {
     if (nodes.length < 2) return false;
 
-    const layout = computeAutoLayout(nodes);
+    const layout = computeAutoLayout(nodes, options);
 
     invalidatePendingAiRequest();
     setNodes((current) =>

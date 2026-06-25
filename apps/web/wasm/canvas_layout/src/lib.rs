@@ -1,4 +1,4 @@
-const RECORD_FIELDS: usize = 3;
+const RECORD_FIELDS: usize = 4;
 const OUTPUT_FIELDS: usize = 2;
 const BYTES_PER_I32: usize = 4;
 
@@ -7,12 +7,14 @@ const CANVAS_MAX_X: i32 = 500;
 const CANVAS_MIN_Y: i32 = -300;
 const CANVAS_MAX_Y: i32 = 400;
 
-const COL_STEP: f64 = 32.0;
-const GAP_PCT: f64 = 5.0;
-const BRANCH_GAP_PCT: f64 = 10.0;
-const CENTER_BRANCH_GAP_PCT: f64 = 22.0;
+const COL_STEP: f64 = 40.0;
+const GAP_PCT: f64 = 8.0;
+const BRANCH_GAP_PCT: f64 = 14.0;
+const CENTER_BRANCH_GAP_PCT: f64 = 48.0;
 const NODE_BASE_PX: f64 = 56.0;
 const NODE_SUBITEM_PX: f64 = 32.0;
+const MARKDOWN_LINE_PX: f64 = 14.0;
+const MAX_MARKDOWN_EXTRA_PX: f64 = 168.0;
 const REF_CANVAS_PX: f64 = 700.0;
 
 #[derive(Clone, Debug)]
@@ -20,6 +22,7 @@ struct NodeRecord {
     parent_index: i32,
     is_theme_candidate: bool,
     subitem_count: i32,
+    markdown_line_count: i32,
 }
 
 #[no_mangle]
@@ -74,6 +77,7 @@ fn read_records(input: &[u8], node_count: usize) -> Vec<NodeRecord> {
                 parent_index: read_i32(input, base),
                 is_theme_candidate: read_i32(input, base + 1) != 0,
                 subitem_count: read_i32(input, base + 2).max(0),
+                markdown_line_count: read_i32(input, base + 3).max(0),
             }
         })
         .collect()
@@ -95,7 +99,9 @@ fn write_i32(bytes: &mut [u8], field_index: usize, value: i32) {
 }
 
 fn height_pct_of(node: &NodeRecord) -> f64 {
-    ((NODE_BASE_PX + node.subitem_count as f64 * NODE_SUBITEM_PX) / REF_CANVAS_PX) * 100.0
+    let markdown_extra_px = (node.markdown_line_count as f64 * MARKDOWN_LINE_PX).min(MAX_MARKDOWN_EXTRA_PX);
+    ((NODE_BASE_PX + node.subitem_count as f64 * NODE_SUBITEM_PX + markdown_extra_px) / REF_CANVAS_PX)
+        * 100.0
 }
 
 fn clamp(value: f64, min: i32, max: i32) -> f64 {
@@ -383,6 +389,16 @@ mod tests {
             parent_index,
             is_theme_candidate,
             subitem_count,
+            markdown_line_count: 0,
+        }
+    }
+
+    fn markdown_node(parent_index: i32, is_theme_candidate: bool, markdown_line_count: i32) -> NodeRecord {
+        NodeRecord {
+            parent_index,
+            is_theme_candidate,
+            subitem_count: 0,
+            markdown_line_count,
         }
     }
 
@@ -429,6 +445,11 @@ mod tests {
             node(1, false, 4),
         ]);
         assert!((tall[2].1 - tall[3].1).abs() > (plain[2].1 - plain[3].1).abs());
+    }
+
+    #[test]
+    fn markdown_content_increases_vertical_spacing() {
+        assert!(height_pct_of(&markdown_node(-1, true, 8)) > height_pct_of(&node(-1, true, 0)));
     }
 
     #[test]
