@@ -46,8 +46,8 @@ describe.skipIf(!runDbIntegration)("PrismaPersistenceService DB integration", ()
     };
 
     try {
-      const first = await service.importLocalDraft(subject, { draft, projectTitle: draft.theme, import_id: importId });
-      const second = await service.importLocalDraft(subject, { draft, projectTitle: draft.theme, import_id: importId });
+      const first = await service.importLocalDraft(subject, { draft, import_id: importId });
+      const second = await service.importLocalDraft(subject, { draft, import_id: importId });
       const mapDocument = await service.getMap(subject, first.map_id);
       const foreignKeys = await client.$queryRawUnsafe<Array<{ foreign_keys: number | bigint }>>("PRAGMA foreign_keys");
       const journalMode = await client.$queryRawUnsafe<Array<{ journal_mode: string }>>("PRAGMA journal_mode");
@@ -60,7 +60,7 @@ describe.skipIf(!runDbIntegration)("PrismaPersistenceService DB integration", ()
       expect(journalMode[0]?.journal_mode).toBe("wal");
       expect(Number(busyTimeout[0]?.timeout)).toBeGreaterThanOrEqual(5000);
     } finally {
-      await client.project.deleteMany({ where: { importClientId: importId } });
+      await client.map.deleteMany({ where: { importClientId: importId } });
       await client.$disconnect();
     }
   });

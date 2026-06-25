@@ -170,21 +170,12 @@ export const LocalIdeaMapDraftSchema = z
 export const ImportLocalDraftRequestSchema = z
   .object({
     draft: LocalIdeaMapDraftSchema,
-    projectTitle: z.string().trim().min(1).max(200).optional(),
     import_id: z.string().trim().min(1).max(160).optional()
-  })
-  .strict();
-
-export const CreateProjectRequestSchema = z
-  .object({
-    title: z.string().trim().min(1).max(200),
-    description: z.string().trim().max(1000).optional()
   })
   .strict();
 
 export const CreateMapRequestSchema = z
   .object({
-    project_id: PersistedResourceIdSchema,
     title: z.string().trim().min(1).max(200),
     mode: z.enum(modeValues).optional()
   })
@@ -199,7 +190,6 @@ export const SaveMapRequestSchema = z
 
 export type LocalIdeaMapDraft = z.infer<typeof LocalIdeaMapDraftSchema>;
 export type ImportLocalDraftRequest = z.infer<typeof ImportLocalDraftRequestSchema>;
-export type CreateProjectRequest = z.infer<typeof CreateProjectRequestSchema>;
 export type CreateMapRequest = z.infer<typeof CreateMapRequestSchema>;
 export type SaveMapRequest = z.infer<typeof SaveMapRequestSchema>;
 export type DbMapMode = "DIVERGENCE" | "DEEP_DIVE" | "EVALUATION" | "VALIDATION";

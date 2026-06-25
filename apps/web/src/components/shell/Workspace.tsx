@@ -32,7 +32,6 @@ const arrowKeyToDirection: Record<string, 'up' | 'down' | 'left' | 'right'> = {
 interface WorkspaceProps {
   // localStorage slot for this canvas's document; remount via `key` swaps documents cleanly.
   storageKey: string;
-  remoteProjectId?: string;
   remoteMapId?: string;
   remoteRevision?: number;
   onPersist: (meta: PersistedCanvasMeta) => void;
@@ -42,8 +41,8 @@ interface WorkspaceProps {
   onChangeTheme: (theme: ThemeId) => void;
 }
 
-export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevision, onPersist, onRemotePersist, onBackToHome, theme, onChangeTheme }: WorkspaceProps) {
-  const ideaMap = useIdeaMap(undefined, { storageKey, remoteProjectId, remoteMapId, remoteRevision, onPersist, onRemotePersist });
+export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, onRemotePersist, onBackToHome, theme, onChangeTheme }: WorkspaceProps) {
+  const ideaMap = useIdeaMap(undefined, { storageKey, remoteMapId, remoteRevision, onPersist, onRemotePersist });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is
@@ -266,7 +265,7 @@ export function Workspace({ storageKey, remoteProjectId, remoteMapId, remoteRevi
     >
       {isFullscreen ? null : (
         <TopBar
-          projectTitle={ideaMap.hasStarted ? ideaMap.theme : '新しい思考テーマ'}
+          title={ideaMap.hasStarted ? ideaMap.theme : '新しい思考テーマ'}
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
           onBackToHome={onBackToHome}
           displayFilter={displayFilter}

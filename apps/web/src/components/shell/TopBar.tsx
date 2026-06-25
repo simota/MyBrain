@@ -1,7 +1,7 @@
 import { displayFilters, type DisplayFilterId } from '../../data/constants';
 
 interface TopBarProps {
-  projectTitle?: string;
+  title?: string;
   onToggleFullscreen?: () => void;
   onBackToHome?: () => void;
   displayFilter: DisplayFilterId;
@@ -11,7 +11,7 @@ interface TopBarProps {
 }
 
 export function TopBar({
-  projectTitle = 'BtoB SaaS',
+  title = 'BtoB SaaS',
   onToggleFullscreen,
   onBackToHome,
   displayFilter,
@@ -28,7 +28,7 @@ export function TopBar({
       ) : (
         <div className="brand">MyBrain</div>
       )}
-      <div className="project-title">{projectTitle}</div>
+      <div className="workspace-title">{title}</div>
       <nav className="display-filter-tabs" aria-label="表示フィルター">
         {displayFilters.map((item) => (
           <button

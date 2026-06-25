@@ -5,7 +5,6 @@ import {
   toDbMapMode,
   toPersistenceMapDocument,
   type CreateMapRequest,
-  type CreateProjectRequest,
   type ImportLocalDraftRequest,
   type SaveMapRequest
 } from "../persistenceSchemas.js";
@@ -14,22 +13,12 @@ import type { IdeaNode } from "../types.js";
 import type { DeleteAccountDataRequest } from "../schemas.js";
 
 export interface ImportLocalDraftResult {
-  project_id: string;
   map_id: string;
   revision: number;
 }
 
-export interface ProjectSummary {
-  id: string;
-  title: string;
-  description: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface MapSummary {
   id: string;
-  project_id: string;
   title: string;
   mode: string;
   selected_node_id: string | null;
@@ -92,16 +81,13 @@ export interface PersistedMapDocument {
 }
 
 export interface PersistenceService {
-  listProjects(externalSubjectId: string): Promise<ProjectSummary[]>;
-  createProject(externalSubjectId: string, input: CreateProjectRequest): Promise<ProjectSummary>;
-  listMaps(externalSubjectId: string, projectId?: string): Promise<MapSummary[]>;
-  createMap(externalSubjectId: string, input: CreateMapRequest): Promise<MapSummary | null>;
+  listMaps(externalSubjectId: string): Promise<MapSummary[]>;
+  createMap(externalSubjectId: string, input: CreateMapRequest): Promise<MapSummary>;
   getMap(externalSubjectId: string, mapId: string): Promise<PersistedMapDocument | null>;
   saveMap(externalSubjectId: string, mapId: string, input: SaveMapRequest): Promise<SaveMapResult>;
   acceptSuggestion(externalSubjectId: string, input: AcceptSuggestionInput): Promise<IdeaNode | null>;
   exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null>;
   deleteMap(externalSubjectId: string, mapId: string): Promise<boolean>;
-  deleteProject(externalSubjectId: string, projectId: string): Promise<boolean>;
   deleteAccountData(externalSubjectId: string, input: DeleteAccountDataRequest): Promise<DeleteAccountDataResult>;
   importLocalDraft(externalSubjectId: string, input: ImportLocalDraftRequest): Promise<ImportLocalDraftResult>;
 }
@@ -109,48 +95,19 @@ export interface PersistenceService {
 export class PrismaPersistenceService implements PersistenceService {
   constructor(private readonly client: PrismaClient) {}
 
-  async listProjects(_externalSubjectId: string): Promise<ProjectSummary[]> {
-    const projects = await this.client.project.findMany({
-      where: { deletedAt: null },
-      orderBy: { updatedAt: "desc" }
-    });
-    return projects.map(projectSummary);
-  }
-
-  async createProject(_externalSubjectId: string, input: CreateProjectRequest): Promise<ProjectSummary> {
-    const project = await this.client.project.create({
-      data: {
-        title: input.title,
-        description: input.description ?? null
-      }
-    });
-    return projectSummary(project);
-  }
-
-  async listMaps(_externalSubjectId: string, projectId?: string): Promise<MapSummary[]> {
+  async listMaps(_externalSubjectId: string): Promise<MapSummary[]> {
     const maps = await this.client.map.findMany({
       where: {
-        deletedAt: null,
-        ...(projectId ? { projectId } : {}),
-        project: { deletedAt: null }
+        deletedAt: null
       },
       orderBy: { updatedAt: "desc" }
     });
     return maps.map(mapSummary);
   }
 
-  async createMap(_externalSubjectId: string, input: CreateMapRequest): Promise<MapSummary | null> {
-    const project = await this.client.project.findFirst({
-      where: {
-        id: input.project_id,
-        deletedAt: null
-      }
-    });
-    if (!project) return null;
-
+  async createMap(_externalSubjectId: string, input: CreateMapRequest): Promise<MapSummary> {
     const map = await this.client.map.create({
       data: {
-        projectId: project.id,
         title: input.title,
         mode: input.mode ? toDbMapMode(input.mode) : "DIVERGENCE"
       }
@@ -167,8 +124,7 @@ export class PrismaPersistenceService implements PersistenceService {
     const existing = await this.client.map.findFirst({
       where: {
         id: mapId,
-        deletedAt: null,
-        project: { deletedAt: null }
+        deletedAt: null
       }
     });
     if (!existing) return { status: "not_found" };
@@ -353,8 +309,7 @@ export class PrismaPersistenceService implements PersistenceService {
     const map = await this.client.map.findFirst({
       where: {
         id: mapId,
-        deletedAt: null,
-        project: { deletedAt: null }
+        deletedAt: null
       },
       select: { id: true }
     });
@@ -373,35 +328,8 @@ export class PrismaPersistenceService implements PersistenceService {
     return true;
   }
 
-  async deleteProject(_externalSubjectId: string, projectId: string): Promise<boolean> {
-    const project = await this.client.project.findFirst({
-      where: {
-        id: projectId,
-        deletedAt: null
-      },
-      select: { id: true }
-    });
-    if (!project) return false;
-
-    await this.client.$transaction(async (tx) => {
-      const deletedAt = new Date();
-      const maps = await tx.map.findMany({ where: { projectId, deletedAt: null }, select: { id: true } });
-      const mapIds = maps.map((map) => map.id);
-
-      if (mapIds.length > 0) {
-        await tx.nodeComment.updateMany({ where: { node: { mapId: { in: mapIds } } }, data: { deletedAt } });
-        await tx.edge.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt } });
-        await tx.node.updateMany({ where: { mapId: { in: mapIds } }, data: { deletedAt } });
-        await tx.map.updateMany({ where: { id: { in: mapIds } }, data: { deletedAt } });
-      }
-
-      await tx.project.update({ where: { id: project.id }, data: { deletedAt } });
-    });
-    return true;
-  }
-
   async deleteAccountData(_externalSubjectId: string, _input: DeleteAccountDataRequest): Promise<DeleteAccountDataResult> {
-    await this.client.project.deleteMany();
+    await this.client.map.deleteMany();
     return { deleted: true };
   }
 
@@ -412,32 +340,24 @@ export class PrismaPersistenceService implements PersistenceService {
 
     return this.client.$transaction(async (tx) => {
       if (input.import_id) {
-        const existingProject = await tx.project.findFirst({
+        const existingMap = await tx.map.findFirst({
           where: {
             importClientId: input.import_id,
             deletedAt: null
           },
-          include: { maps: { where: { deletedAt: null }, orderBy: { createdAt: "asc" }, take: 1 } }
+          orderBy: { createdAt: "asc" }
         });
-        const existingMap = existingProject?.maps[0];
-        if (existingProject && existingMap) {
+        if (existingMap) {
           return {
-            project_id: existingProject.id,
             map_id: existingMap.id,
             revision: existingMap.revision
           };
         }
       }
-      const project = await tx.project.create({
-        data: {
-          importClientId: input.import_id ?? null,
-          title: input.projectTitle ?? document.title
-        }
-      });
       const map = await tx.map.create({
         data: {
           id: mapId,
-          projectId: project.id,
+          importClientId: input.import_id ?? null,
           title: document.title,
           mode: document.mode,
           selectedPromptActionId: document.selectedPromptActionId,
@@ -490,7 +410,6 @@ export class PrismaPersistenceService implements PersistenceService {
       await createComments(tx, nodeIds, document.nodeComments);
 
       return {
-        project_id: project.id,
         map_id: map.id,
         revision: map.revision
       };
@@ -501,8 +420,7 @@ export class PrismaPersistenceService implements PersistenceService {
     const map = await this.client.map.findFirst({
       where: {
         id: mapId,
-        deletedAt: null,
-        project: { deletedAt: null }
+        deletedAt: null
       },
       include: {
         nodes: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } },
@@ -568,8 +486,7 @@ export class PrismaPersistenceService implements PersistenceService {
     return this.client.map.findFirst({
       where: {
         id: mapId,
-        deletedAt: null,
-        project: { deletedAt: null }
+        deletedAt: null
       }
     });
   }
@@ -599,20 +516,9 @@ function requiredMappedNodeId(nodeIds: Map<string, string>, localId: string): st
   return id;
 }
 
-function projectSummary(project: { id: string; title: string; description: string | null; createdAt: Date; updatedAt: Date }): ProjectSummary {
-  return {
-    id: project.id,
-    title: project.title,
-    description: project.description,
-    created_at: project.createdAt.toISOString(),
-    updated_at: project.updatedAt.toISOString()
-  };
-}
-
 function mapSummary(map: PrismaMap): MapSummary {
   return {
     id: map.id,
-    project_id: map.projectId,
     title: map.title,
     mode: map.mode,
     selected_node_id: map.selectedNodeId,

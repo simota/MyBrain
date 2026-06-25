@@ -86,7 +86,7 @@ button {
   border-radius: var(--radius-sm);
 }
 
-.project-title {
+.workspace-title {
   color: var(--color-text);
   font-weight: var(--weight-bold);
   white-space: nowrap;

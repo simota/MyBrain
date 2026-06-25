@@ -79,7 +79,7 @@ describe('canvasStore', () => {
     saveCanvasIndex({
       version: 1,
       activeId: 'canvas-x',
-      canvases: [{ id: 'canvas-x', title: 'X', nodeCount: 1, createdAt: 1, updatedAt: 1, remoteProjectId: 'project-db-1', remoteMapId: 'map-db-1', syncedAt: 2 }],
+      canvases: [{ id: 'canvas-x', title: 'X', nodeCount: 1, createdAt: 1, updatedAt: 1, remoteMapId: 'map-db-1', syncedAt: 2 }],
     });
 
     expect(loadCanvasIndex().activeId).toBe('canvas-x');

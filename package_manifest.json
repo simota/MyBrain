@@ -16,6 +16,7 @@
     "apps/server/prisma/migrations/20260624102500_remove_unused_history_tables/migration.sql",
     "apps/server/prisma/migrations/20260625101500_remove_personal_users_table/migration.sql",
     "apps/server/prisma/migrations/20260625104500_remove_ai_suggestions_table/migration.sql",
+    "apps/server/prisma/migrations/20260625111000_collapse_projects_into_maps/migration.sql",
     "apps/server/prisma/migrations/migration_lock.toml",
     "apps/server/prisma/postgresql_migrations_archive/20260623000000_init_persistence/migration.sql",
     "apps/server/prisma/postgresql_migrations_archive/20260623010000_add_map_revision_and_local_ids/migration.sql",

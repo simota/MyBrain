@@ -172,7 +172,7 @@ describe('App behavior', () => {
   test('shows the bare theme in the top bar without a 案 suffix', async () => {
     await renderStartedApp('製造業向け業務支援');
 
-    // The top-bar project title is the theme itself — the old "案" suffix is gone.
+    // The top-bar title is the theme itself — the old "案" suffix is gone.
     expect(screen.queryByText('製造業向け業務支援案')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Top Bar')).toHaveTextContent('製造業向け業務支援');
   });
@@ -1049,7 +1049,7 @@ describe('Canvas home CRUD', () => {
 
   test('automatically syncs a local canvas to the default local DB persistence API from the home list', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1' }), {
+      new Response(JSON.stringify({ map_id: 'map-db-1' }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
       }),

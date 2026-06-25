@@ -41,7 +41,6 @@ interface UseIdeaMapOptions {
   storageKey?: string;
   // Notified on each autosave so the canvas index can track title / node count / recency.
   onPersist?: (meta: PersistedCanvasMeta) => void;
-  remoteProjectId?: string;
   remoteMapId?: string;
   remoteRevision?: number;
   persistenceClient?: PersistenceClient | null;
@@ -392,7 +391,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     remoteSaveTimer.current = setTimeout(() => {
       void persistenceClient.saveMap({
         mapId: options.remoteMapId as string,
-        projectId: options.remoteProjectId,
         expectedRevision: remoteRevisionRef.current,
         draft,
       }).then((result) => {
@@ -423,7 +421,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     nodeComments,
     nodes,
     options.remoteMapId,
-    options.remoteProjectId,
     persistenceClient,
     selectedNode.id,
     selectedPromptActionId,

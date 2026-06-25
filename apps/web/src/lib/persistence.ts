@@ -6,7 +6,6 @@ const AUTH_TOKEN_KEY = 'ideamap.auth-token.v1';
 const DEFAULT_LOCAL_API_BASE_URL = 'http://localhost:8787';
 
 export interface RemoteMapRef {
-  projectId: string;
   mapId: string;
   revision?: number;
 }
@@ -28,8 +27,8 @@ export interface LocalIdeaMapDraft {
 }
 
 export interface PersistenceClient {
-  importLocalDraft(input: { draft: unknown; projectTitle: string; importId?: string }): Promise<PersistenceSyncResult>;
-  saveMap(input: { mapId: string; draft: unknown; projectId?: string; expectedRevision?: number }): Promise<PersistenceSyncResult>;
+  importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult>;
+  saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
 }
 
@@ -81,14 +80,13 @@ export function configurePersistenceAuthTokenProvider(provider: AuthTokenProvide
 }
 
 function importedMapRef(value: unknown): RemoteMapRef | null {
-  if (!isRecord(value) || typeof value.project_id !== 'string' || typeof value.map_id !== 'string') return null;
-  return { projectId: value.project_id, mapId: value.map_id, ...(typeof value.revision === 'number' ? { revision: value.revision } : {}) };
+  if (!isRecord(value) || typeof value.map_id !== 'string') return null;
+  return { mapId: value.map_id, ...(typeof value.revision === 'number' ? { revision: value.revision } : {}) };
 }
 
-function savedMapRef(value: unknown, fallbackProjectId?: string): RemoteMapRef | null {
+function savedMapRef(value: unknown): RemoteMapRef | null {
   if (!isRecord(value) || !isRecord(value.map) || typeof value.map.id !== 'string') return null;
-  const projectId = typeof value.map.project_id === 'string' ? value.map.project_id : fallbackProjectId;
-  return projectId ? { projectId, mapId: value.map.id, ...(typeof value.map.revision === 'number' ? { revision: value.map.revision } : {}) } : null;
+  return { mapId: value.map.id, ...(typeof value.map.revision === 'number' ? { revision: value.map.revision } : {}) };
 }
 
 export class HttpPersistenceClient implements PersistenceClient {
@@ -98,12 +96,11 @@ export class HttpPersistenceClient implements PersistenceClient {
     private readonly tokenProvider: AuthTokenProvider = getBrowserAuthToken,
   ) {}
 
-  async importLocalDraft(input: { draft: unknown; projectTitle: string; importId?: string }): Promise<PersistenceSyncResult> {
+  async importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult> {
     const response = await this.request('/v1/maps:import-local-draft', {
       method: 'POST',
       body: JSON.stringify({
         draft: input.draft,
-        projectTitle: input.projectTitle,
         ...(input.importId ? { import_id: input.importId } : {}),
       }),
     });
@@ -113,7 +110,7 @@ export class HttpPersistenceClient implements PersistenceClient {
     return remote ? { status: 'ok', remote } : { status: 'unavailable' };
   }
 
-  async saveMap(input: { mapId: string; draft: unknown; projectId?: string; expectedRevision?: number }): Promise<PersistenceSyncResult> {
+  async saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult> {
     const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}`, {
       method: 'PUT',
       body: JSON.stringify({
@@ -124,7 +121,7 @@ export class HttpPersistenceClient implements PersistenceClient {
     if (response.status === 409) return { status: 'conflict' };
     if (!response.ok) return { status: 'unavailable' };
 
-    const remote = savedMapRef(await response.json(), input.projectId);
+    const remote = savedMapRef(await response.json());
     return remote ? { status: 'ok', remote } : { status: 'unavailable' };
   }
 

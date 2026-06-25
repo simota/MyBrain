@@ -37,7 +37,7 @@ export function CanvasHome({
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
       <header className="top-bar">
         <div className="brand">MyBrain</div>
-        <div className="project-title">思考キャンバス一覧</div>
+        <div className="workspace-title">思考キャンバス一覧</div>
         <label className="theme-select" style={{ marginLeft: 'auto' }}>
           <span className="theme-select-label">テーマ</span>
           <select aria-label="カラーテーマ" value={theme} onChange={(event) => onChangeTheme(event.target.value as ThemeId)}>

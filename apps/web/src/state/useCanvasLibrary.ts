@@ -132,8 +132,8 @@ export function useCanvasLibrary() {
     try {
       setSyncStatusById((current) => ({ ...current, [entry.id]: 'syncing' }));
       const result = entry.remoteMapId
-        ? await client.saveMap({ mapId: entry.remoteMapId, projectId: entry.remoteProjectId, expectedRevision: entry.remoteRevision, draft })
-        : await client.importLocalDraft({ draft, projectTitle: entry.title, importId: entry.id });
+        ? await client.saveMap({ mapId: entry.remoteMapId, expectedRevision: entry.remoteRevision, draft })
+        : await client.importLocalDraft({ draft, importId: entry.id });
 
       if (result.status === 'conflict') {
         setSyncStatusById((current) => ({ ...current, [entry.id]: 'conflict' }));
@@ -149,7 +149,7 @@ export function useCanvasLibrary() {
         ...current,
         canvases: current.canvases.map((item) =>
           item.id === entry.id
-            ? { ...item, remoteProjectId: result.remote.projectId, remoteMapId: result.remote.mapId, remoteRevision: result.remote.revision, syncedAt }
+            ? { ...item, remoteMapId: result.remote.mapId, remoteRevision: result.remote.revision, syncedAt }
             : item,
         ),
       }));
@@ -218,7 +218,6 @@ export function useCanvasLibrary() {
         entry.id === id
           ? {
             ...entry,
-            remoteProjectId: remote.projectId,
             remoteMapId: remote.mapId,
             remoteRevision: remote.revision,
             syncedAt: Date.now(),

@@ -17,7 +17,6 @@ function App() {
       <Workspace
         key={library.activeCanvasId}
         storageKey={canvasDocKey(library.activeCanvasId)}
-        remoteProjectId={library.activeCanvas?.remoteProjectId}
         remoteMapId={library.activeCanvas?.remoteMapId}
         remoteRevision={library.activeCanvas?.remoteRevision}
         onPersist={library.recordActiveMeta}

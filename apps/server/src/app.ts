@@ -10,7 +10,6 @@ import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
 import { createPrismaPersistenceService, type PersistenceService } from "./persistence/prismaPersistence.js";
 import {
   CreateMapRequestSchema,
-  CreateProjectRequestSchema,
   ImportLocalDraftRequestSchema,
   PersistedResourceIdSchema,
   SaveMapRequestSchema
@@ -110,7 +109,6 @@ const openApiDocument = {
   },
   paths: {
     "/v1/healthz": { get: { responses: { "200": { description: "healthy" } } } },
-    "/v1/projects": { get: { responses: { "200": { description: "project list" } } }, post: { responses: { "201": { description: "created project" } } } },
     "/v1/maps": { get: { responses: { "200": { description: "map list" } } }, post: { responses: { "201": { description: "created map" } } } },
     "/v1/maps:generate": { post: { responses: { "200": { description: "generated map" } } } },
     "/v1/maps:import-local-draft": { post: { responses: { "201": { description: "imported persisted map" } } } },
@@ -120,7 +118,6 @@ const openApiDocument = {
     "/v1/hypothesis:generate": { post: { responses: { "200": { description: "hypothesis" } } } },
     "/v1/validation:generate": { post: { responses: { "200": { description: "validation actions" } } } },
     "/v1/maps/{mapId}/export": { get: { responses: { "200": { description: "markdown export" } } } },
-    "/v1/projects/{projectId}": { delete: { responses: { "204": { description: "soft deleted project" } } } },
     "/v1/account:delete-data": { post: { responses: { "200": { description: "hard deleted account product data" } } } },
     "/openapi.json": { get: { responses: { "200": { description: "OpenAPI document" } } } }
   },
@@ -166,44 +163,6 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
 
   app.get("/openapi.json", (c) => c.json(openApiDocument));
 
-  app.get("/v1/projects", async (c) => {
-    const principal = await authResolver(c);
-    if (!principal) {
-      return unauthorized(c);
-    }
-    return c.json({ projects: await getPersistence().listProjects(principal.externalSubjectId) });
-  });
-
-  app.post("/v1/projects", async (c) => {
-    const principal = await authResolver(c);
-    if (!principal) {
-      return unauthorized(c);
-    }
-    const body = await readJson(c);
-    const parsed = CreateProjectRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      return invalidInput(c);
-    }
-    const project = await getPersistence().createProject(principal.externalSubjectId, parsed.data);
-    return c.json({ project }, 201);
-  });
-
-  app.delete("/v1/projects/:projectId", async (c) => {
-    const principal = await authResolver(c);
-    if (!principal) {
-      return unauthorized(c);
-    }
-    const parsedProjectId = PersistedResourceIdSchema.safeParse(c.req.param("projectId"));
-    if (!parsedProjectId.success) {
-      return invalidInput(c);
-    }
-    const deleted = await getPersistence().deleteProject(principal.externalSubjectId, parsedProjectId.data);
-    if (!deleted) {
-      return notFound(c);
-    }
-    return c.body(null, 204);
-  });
-
   app.post("/v1/account:delete-data", async (c) => {
     const principal = await authResolver(c);
     if (!principal) {
@@ -222,8 +181,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
     if (!principal) {
       return unauthorized(c);
     }
-    const projectId = c.req.query("project_id")?.trim();
-    return c.json({ maps: await getPersistence().listMaps(principal.externalSubjectId, projectId || undefined) });
+    return c.json({ maps: await getPersistence().listMaps(principal.externalSubjectId) });
   });
 
   app.post("/v1/maps", async (c) => {
@@ -237,9 +195,6 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
       return invalidInput(c);
     }
     const map = await getPersistence().createMap(principal.externalSubjectId, parsed.data);
-    if (!map) {
-      return notFound(c);
-    }
     return c.json({ map }, 201);
   });
 

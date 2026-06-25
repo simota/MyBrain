@@ -7,15 +7,12 @@ import type {
   ImportLocalDraftResult,
   MapSummary,
   PersistedMapDocument,
-  PersistenceService,
-  ProjectSummary
+  PersistenceService
 } from "./persistence/prismaPersistence.js";
 import type { AISuggestionsResponse, SuggestionCandidate } from "./types.js";
 
-const persistedProjectId = "11111111-1111-4111-8111-111111111111";
 const persistedMapId = "22222222-2222-4222-8222-222222222222";
 const missingMapId = "33333333-3333-4333-8333-333333333333";
-const missingProjectId = "44444444-4444-4444-8444-444444444444";
 const authTokenSecret = "test-auth-secret-32-bytes-minimum-value";
 
 class TooManySuggestionsProvider extends MockAIProvider {
@@ -184,17 +181,9 @@ class InvalidProvider implements AIProvider {
 
 class RecordingPersistence implements PersistenceService {
   calls: Array<{ externalSubjectId: string; title: string }> = [];
-  projectCalls: string[] = [];
-  readonly project: ProjectSummary = {
-    id: persistedProjectId,
-    title: "製造業営業AI",
-    description: null,
-    created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z"
-  };
+  persistenceCalls: string[] = [];
   readonly map: MapSummary = {
     id: persistedMapId,
-    project_id: persistedProjectId,
     title: "製造業営業AI",
     mode: "DEEP_DIVE",
     selected_node_id: "node-1",
@@ -204,29 +193,18 @@ class RecordingPersistence implements PersistenceService {
     updated_at: "2026-01-01T00:00:00.000Z"
   };
 
-  async listProjects(externalSubjectId: string): Promise<ProjectSummary[]> {
-    this.projectCalls.push(`list:${externalSubjectId}`);
-    return [this.project];
-  }
-
-  async createProject(externalSubjectId: string, input: Parameters<PersistenceService["createProject"]>[1]): Promise<ProjectSummary> {
-    this.projectCalls.push(`create:${externalSubjectId}:${input.title}`);
-    return { ...this.project, title: input.title, description: input.description ?? null };
-  }
-
-  async listMaps(externalSubjectId: string, projectId?: string): Promise<MapSummary[]> {
-    this.projectCalls.push(`maps:${externalSubjectId}:${projectId ?? "all"}`);
+  async listMaps(externalSubjectId: string): Promise<MapSummary[]> {
+    this.persistenceCalls.push(`maps:${externalSubjectId}`);
     return [this.map];
   }
 
-  async createMap(externalSubjectId: string, input: Parameters<PersistenceService["createMap"]>[1]): Promise<MapSummary | null> {
-    this.projectCalls.push(`createMap:${externalSubjectId}:${input.project_id}:${input.title}`);
-    if (input.project_id === missingProjectId) return null;
-    return { ...this.map, project_id: input.project_id, title: input.title };
+  async createMap(externalSubjectId: string, input: Parameters<PersistenceService["createMap"]>[1]): Promise<MapSummary> {
+    this.persistenceCalls.push(`createMap:${externalSubjectId}:${input.title}`);
+    return { ...this.map, title: input.title };
   }
 
   async getMap(externalSubjectId: string, mapId: string): Promise<PersistedMapDocument | null> {
-    this.projectCalls.push(`getMap:${externalSubjectId}:${mapId}`);
+    this.persistenceCalls.push(`getMap:${externalSubjectId}:${mapId}`);
     if (mapId === missingMapId) return null;
     return {
       map: { ...this.map, id: mapId, viewport_json: null },
@@ -237,7 +215,7 @@ class RecordingPersistence implements PersistenceService {
   }
 
   async saveMap(externalSubjectId: string, mapId: string, input: Parameters<PersistenceService["saveMap"]>[2]): ReturnType<PersistenceService["saveMap"]> {
-    this.projectCalls.push(`saveMap:${externalSubjectId}:${mapId}:${input.draft.theme}`);
+    this.persistenceCalls.push(`saveMap:${externalSubjectId}:${mapId}:${input.draft.theme}`);
     if (mapId === missingMapId) return { status: "not_found" };
     if (input.expected_revision === 999) return { status: "conflict", document: null };
     return {
@@ -252,7 +230,7 @@ class RecordingPersistence implements PersistenceService {
   }
 
   async acceptSuggestion(externalSubjectId: string, input: Parameters<PersistenceService["acceptSuggestion"]>[1]) {
-    this.projectCalls.push(`acceptSuggestion:${externalSubjectId}:${input.map_id}:${input.suggestion.label}`);
+    this.persistenceCalls.push(`acceptSuggestion:${externalSubjectId}:${input.map_id}:${input.suggestion.label}`);
     if (input.map_id === missingMapId) return null;
     const now = "2026-01-01T00:00:00.000Z";
     return {
@@ -275,30 +253,24 @@ class RecordingPersistence implements PersistenceService {
   }
 
   async exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null> {
-    this.projectCalls.push(`export:${externalSubjectId}:${mapId}`);
+    this.persistenceCalls.push(`export:${externalSubjectId}:${mapId}`);
     if (mapId === missingMapId) return null;
     return [`# ${this.map.title}`, "", `Map: ${mapId}`].join("\n");
   }
 
   async deleteMap(externalSubjectId: string, mapId: string): Promise<boolean> {
-    this.projectCalls.push(`deleteMap:${externalSubjectId}:${mapId}`);
+    this.persistenceCalls.push(`deleteMap:${externalSubjectId}:${mapId}`);
     return mapId !== missingMapId;
   }
 
-  async deleteProject(externalSubjectId: string, projectId: string): Promise<boolean> {
-    this.projectCalls.push(`deleteProject:${externalSubjectId}:${projectId}`);
-    return projectId !== missingProjectId;
-  }
-
   async deleteAccountData(externalSubjectId: string, _input: Parameters<PersistenceService["deleteAccountData"]>[1]): ReturnType<PersistenceService["deleteAccountData"]> {
-    this.projectCalls.push(`deleteAccount:${externalSubjectId}`);
+    this.persistenceCalls.push(`deleteAccount:${externalSubjectId}`);
     return { deleted: true };
   }
 
   async importLocalDraft(externalSubjectId: string, input: Parameters<PersistenceService["importLocalDraft"]>[1]): Promise<ImportLocalDraftResult> {
     this.calls.push({ externalSubjectId, title: input.draft.theme });
     return {
-      project_id: "project-1",
       map_id: "map-1",
       revision: 1
     };
@@ -417,12 +389,12 @@ describe("MyBrain backend contract", () => {
     await expect(res.json()).resolves.toMatchObject({ status: "ok" });
   });
 
-  it("requires a stable subject before listing projects", async () => {
+  it("requires a stable subject before listing maps", async () => {
     const persistence = new RecordingPersistence();
-    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/projects");
+    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps");
 
     expect(res.status).toBe(401);
-    expect(persistence.projectCalls).toHaveLength(0);
+    expect(persistence.persistenceCalls).toHaveLength(0);
     await expect(res.json()).resolves.toMatchObject({ error_code: "AUTH_REQUIRED" });
   });
 
@@ -431,12 +403,12 @@ describe("MyBrain backend contract", () => {
     const res = await createApp(new MockAIProvider(), {
       authResolver: productionAuthResolver(),
       persistence
-    }).request("/v1/projects", {
+    }).request("/v1/maps", {
       headers: { "x-ideamap-subject": "forged-subject" }
     });
 
     expect(res.status).toBe(401);
-    expect(persistence.projectCalls).toHaveLength(0);
+    expect(persistence.persistenceCalls).toHaveLength(0);
     await expect(res.json()).resolves.toMatchObject({ error_code: "AUTH_REQUIRED" });
   });
 
@@ -445,13 +417,13 @@ describe("MyBrain backend contract", () => {
     const res = await createApp(new MockAIProvider(), {
       authResolver: productionAuthResolver(),
       persistence
-    }).request("/v1/projects", {
+    }).request("/v1/maps", {
       headers: { Authorization: signedAuthHeader("auth0|user-1") }
     });
 
     expect(res.status).toBe(200);
-    expect(persistence.projectCalls).toEqual(["list:auth0|user-1"]);
-    await expect(res.json()).resolves.toEqual({ projects: [persistence.project] });
+    expect(persistence.persistenceCalls).toEqual(["maps:auth0|user-1"]);
+    await expect(res.json()).resolves.toEqual({ maps: [persistence.map] });
   });
 
   it("authenticates persistence APIs with a provider OIDC JWT", async () => {
@@ -482,14 +454,14 @@ describe("MyBrain backend contract", () => {
         IDEAMAP_AUTH_AUDIENCE: "ideamap-api"
       }, { fetch: fetchMock }),
       persistence
-    }).request("/v1/projects", {
+    }).request("/v1/maps", {
       headers: { Authorization: `Bearer ${token}` }
     });
 
     expect(res.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(persistence.projectCalls).toEqual(["list:clerk|user-1"]);
-    await expect(res.json()).resolves.toEqual({ projects: [persistence.project] });
+    expect(persistence.persistenceCalls).toEqual(["maps:clerk|user-1"]);
+    await expect(res.json()).resolves.toEqual({ maps: [persistence.map] });
   });
 
   it("does not fall back to trusted subject headers when bearer authentication fails", async () => {
@@ -497,7 +469,7 @@ describe("MyBrain backend contract", () => {
     const res = await createApp(new MockAIProvider(), {
       authResolver: productionAuthResolver(),
       persistence
-    }).request("/v1/projects", {
+    }).request("/v1/maps", {
       headers: {
         Authorization: "Bearer invalid-token",
         "x-ideamap-subject": "forged-subject"
@@ -505,7 +477,7 @@ describe("MyBrain backend contract", () => {
     });
 
     expect(res.status).toBe(401);
-    expect(persistence.projectCalls).toHaveLength(0);
+    expect(persistence.persistenceCalls).toHaveLength(0);
   });
 
   it("rejects expired signed bearer tokens", async () => {
@@ -513,98 +485,57 @@ describe("MyBrain backend contract", () => {
     const res = await createApp(new MockAIProvider(), {
       authResolver: productionAuthResolver(),
       persistence
-    }).request("/v1/projects", {
+    }).request("/v1/maps", {
       headers: { Authorization: signedAuthHeader("auth0|expired", Math.floor(Date.now() / 1000) - 1) }
     });
 
     expect(res.status).toBe(401);
-    expect(persistence.projectCalls).toHaveLength(0);
+    expect(persistence.persistenceCalls).toHaveLength(0);
   });
 
-  it("lists projects for the authenticated subject", async () => {
+  it("lists maps for the authenticated subject", async () => {
     const persistence = new RecordingPersistence();
-    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/projects", {
+    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps", {
       headers: { "x-ideamap-subject": "subject-1" }
     });
 
     expect(res.status).toBe(200);
-    expect(persistence.projectCalls).toEqual(["list:subject-1"]);
-    await expect(res.json()).resolves.toEqual({ projects: [persistence.project] });
-  });
-
-  it("creates a project for the authenticated subject", async () => {
-    const persistence = new RecordingPersistence();
-    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
-      body: JSON.stringify({ title: "新規プロジェクト", description: "検証用" })
-    });
-
-    expect(res.status).toBe(201);
-    expect(persistence.projectCalls).toEqual(["create:subject-1:新規プロジェクト"]);
-    await expect(res.json()).resolves.toMatchObject({
-      project: { title: "新規プロジェクト", description: "検証用" }
-    });
-  });
-
-  it("rejects invalid project creation before invoking persistence", async () => {
-    const persistence = new RecordingPersistence();
-    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
-      body: JSON.stringify({ title: "" })
-    });
-
-    expect(res.status).toBe(400);
-    expect(persistence.projectCalls).toHaveLength(0);
-    await expect(res.json()).resolves.toMatchObject({ error_code: "REQUEST_INVALID" });
-  });
-
-  it("lists maps with an optional project filter", async () => {
-    const persistence = new RecordingPersistence();
-    const res = await createApp(new MockAIProvider(), { persistence }).request(`/v1/maps?project_id=${persistedProjectId}`, {
-      headers: { "x-ideamap-subject": "subject-1" }
-    });
-
-    expect(res.status).toBe(200);
-    expect(persistence.projectCalls).toEqual([`maps:subject-1:${persistedProjectId}`]);
+    expect(persistence.persistenceCalls).toEqual(["maps:subject-1"]);
     await expect(res.json()).resolves.toEqual({ maps: [persistence.map] });
   });
 
-  it("creates maps under an owned project", async () => {
+  it("lists maps without a project container", async () => {
+    const persistence = new RecordingPersistence();
+    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps", {
+      headers: { "x-ideamap-subject": "subject-1" }
+    });
+
+    expect(res.status).toBe(200);
+    expect(persistence.persistenceCalls).toEqual(["maps:subject-1"]);
+    await expect(res.json()).resolves.toEqual({ maps: [persistence.map] });
+  });
+
+  it("creates maps as top-level persisted documents", async () => {
     const persistence = new RecordingPersistence();
     const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
-      body: JSON.stringify({ project_id: persistedProjectId, title: "保存対象", mode: "深掘り" })
+      body: JSON.stringify({ title: "保存対象", mode: "深掘り" })
     });
 
     expect(res.status).toBe(201);
-    expect(persistence.projectCalls).toEqual([`createMap:subject-1:${persistedProjectId}:保存対象`]);
+    expect(persistence.persistenceCalls).toEqual(["createMap:subject-1:保存対象"]);
     await expect(res.json()).resolves.toMatchObject({
-      map: { project_id: persistedProjectId, title: "保存対象" }
+      map: { id: persistedMapId, title: "保存対象" }
     });
   });
 
-  it("returns not found when creating a map under an inaccessible project", async () => {
-    const persistence = new RecordingPersistence();
-    const res = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
-      body: JSON.stringify({ project_id: missingProjectId, title: "保存対象" })
-    });
-
-    expect(res.status).toBe(404);
-    expect(persistence.projectCalls).toEqual([`createMap:subject-1:${missingProjectId}:保存対象`]);
-    await expect(res.json()).resolves.toMatchObject({ error_code: "NOT_FOUND" });
-  });
-
-  it("rejects invalid persisted resource ids before invoking persistence", async () => {
+  it("rejects invalid map creation payloads and resource ids before invoking persistence", async () => {
     const persistence = new RecordingPersistence();
     const createRes = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-ideamap-subject": "subject-1" },
-      body: JSON.stringify({ project_id: "not-a-uuid", title: "保存対象" })
+      body: JSON.stringify({ title: "" })
     });
     const readRes = await createApp(new MockAIProvider(), { persistence }).request("/v1/maps/not-a-uuid", {
       headers: { "x-ideamap-subject": "subject-1" }
@@ -612,7 +543,7 @@ describe("MyBrain backend contract", () => {
 
     expect(createRes.status).toBe(400);
     expect(readRes.status).toBe(400);
-    expect(persistence.projectCalls).toHaveLength(0);
+    expect(persistence.persistenceCalls).toHaveLength(0);
   });
 
   it("returns a complete persisted map document", async () => {
@@ -622,7 +553,7 @@ describe("MyBrain backend contract", () => {
     });
 
     expect(res.status).toBe(200);
-    expect(persistence.projectCalls).toEqual([`getMap:subject-1:${persistedMapId}`]);
+    expect(persistence.persistenceCalls).toEqual([`getMap:subject-1:${persistedMapId}`]);
     await expect(res.json()).resolves.toMatchObject({ map: { id: persistedMapId }, nodes: [], edges: [] });
   });
 
@@ -635,7 +566,7 @@ describe("MyBrain backend contract", () => {
     });
 
     expect(res.status).toBe(200);
-    expect(persistence.projectCalls).toEqual([`saveMap:subject-1:${persistedMapId}:製造業営業AI`]);
+    expect(persistence.persistenceCalls).toEqual([`saveMap:subject-1:${persistedMapId}:製造業営業AI`]);
     await expect(res.json()).resolves.toMatchObject({ map: { id: persistedMapId, title: "製造業営業AI" } });
   });
 
@@ -648,7 +579,7 @@ describe("MyBrain backend contract", () => {
     });
 
     expect(res.status).toBe(409);
-    expect(persistence.projectCalls).toEqual([`saveMap:subject-1:${persistedMapId}:製造業営業AI`]);
+    expect(persistence.persistenceCalls).toEqual([`saveMap:subject-1:${persistedMapId}:製造業営業AI`]);
     await expect(res.json()).resolves.toMatchObject({ error_code: "REVISION_CONFLICT" });
   });
 
@@ -665,7 +596,7 @@ describe("MyBrain backend contract", () => {
 
     expect(getRes.status).toBe(404);
     expect(putRes.status).toBe(404);
-    expect(persistence.projectCalls).toEqual([
+    expect(persistence.persistenceCalls).toEqual([
       `getMap:subject-1:${missingMapId}`,
       `saveMap:subject-1:${missingMapId}:製造業営業AI`
     ]);
@@ -679,7 +610,7 @@ describe("MyBrain backend contract", () => {
     });
 
     expect(res.status).toBe(204);
-    expect(persistence.projectCalls).toEqual([`deleteMap:subject-1:${persistedMapId}`]);
+    expect(persistence.persistenceCalls).toEqual([`deleteMap:subject-1:${persistedMapId}`]);
   });
 
   it("returns not found when deleting an inaccessible map", async () => {
@@ -690,14 +621,14 @@ describe("MyBrain backend contract", () => {
     });
 
     expect(res.status).toBe(404);
-    expect(persistence.projectCalls).toEqual([`deleteMap:subject-1:${missingMapId}`]);
+    expect(persistence.persistenceCalls).toEqual([`deleteMap:subject-1:${missingMapId}`]);
     await expect(res.json()).resolves.toMatchObject({ error_code: "NOT_FOUND" });
   });
 
-  it("applies project and account deletion policies behind explicit endpoints", async () => {
+  it("applies map and account deletion policies behind explicit endpoints", async () => {
     const persistence = new RecordingPersistence();
     const app = createApp(new MockAIProvider(), { persistence });
-    const projectDeleteRes = await app.request(`/v1/projects/${persistedProjectId}`, {
+    const mapDeleteRes = await app.request(`/v1/maps/${persistedMapId}`, {
       method: "DELETE",
       headers: { "x-ideamap-subject": "subject-1" }
     });
@@ -707,10 +638,10 @@ describe("MyBrain backend contract", () => {
       body: JSON.stringify({ confirm: "delete-my-account-data" })
     });
 
-    expect(projectDeleteRes.status).toBe(204);
+    expect(mapDeleteRes.status).toBe(204);
     expect(accountDeleteRes.status).toBe(200);
-    expect(persistence.projectCalls).toEqual([
-      `deleteProject:subject-1:${persistedProjectId}`,
+    expect(persistence.persistenceCalls).toEqual([
+      `deleteMap:subject-1:${persistedMapId}`,
       "deleteAccount:subject-1"
     ]);
   });
@@ -881,7 +812,7 @@ describe("MyBrain backend contract", () => {
     });
 
     expect(res.status).toBe(200);
-    expect(persistence.projectCalls).toEqual([`acceptSuggestion:subject-1:${persistedMapId}:Persisted accepted branch`]);
+    expect(persistence.persistenceCalls).toEqual([`acceptSuggestion:subject-1:${persistedMapId}:Persisted accepted branch`]);
     await expect(res.json()).resolves.toMatchObject({
       node: { id: "accepted-db-node", map_id: persistedMapId, label: "Persisted accepted branch" }
     });
@@ -909,7 +840,7 @@ describe("MyBrain backend contract", () => {
     });
 
     expect(res.status).toBe(404);
-    expect(persistence.projectCalls).toEqual([`acceptSuggestion:subject-1:${missingMapId}:Missing accepted branch`]);
+    expect(persistence.persistenceCalls).toEqual([`acceptSuggestion:subject-1:${missingMapId}:Missing accepted branch`]);
   });
 
   it("rejects accept payloads that are not AI-created suggestions", async () => {
@@ -985,7 +916,7 @@ describe("MyBrain backend contract", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/markdown");
-    expect(persistence.projectCalls).toEqual([`export:subject-1:${persistedMapId}`]);
+    expect(persistence.persistenceCalls).toEqual([`export:subject-1:${persistedMapId}`]);
     await expect(res.text()).resolves.toContain(`Map: ${persistedMapId}`);
   });
 
@@ -1007,7 +938,7 @@ describe("MyBrain backend contract", () => {
     expect(validationRes.status).toBe(200);
     await expect(hypothesisRes.json()).resolves.toMatchObject({ hypothesis: { who: "A narrow early adopter segment" } });
     await expect(validationRes.json()).resolves.toMatchObject({ actions: [{ target: "Five likely early adopters" }] });
-    expect(persistence.projectCalls).toEqual([]);
+    expect(persistence.persistenceCalls).toEqual([]);
   });
 
   it.each(["%20", "x".repeat(121)])("rejects invalid export map id %s", async (mapId) => {
@@ -1041,7 +972,7 @@ describe("MyBrain backend contract", () => {
 
     expect(res.status).toBe(201);
     expect(persistence.calls).toEqual([{ externalSubjectId: "subject-1", title: "製造業営業AI" }]);
-    await expect(res.json()).resolves.toEqual({ project_id: "project-1", map_id: "map-1", revision: 1 });
+    await expect(res.json()).resolves.toEqual({ map_id: "map-1", revision: 1 });
   });
 
   it("answers CORS preflight for local draft imports", async () => {

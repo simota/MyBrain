@@ -11,7 +11,7 @@ describe('HttpPersistenceClient', () => {
 
   test('imports a local draft with the stable browser subject header', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1' }), {
+      new Response(JSON.stringify({ map_id: 'map-db-1' }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -19,9 +19,9 @@ describe('HttpPersistenceClient', () => {
     vi.stubGlobal('fetch', fetchMock);
     const client = new HttpPersistenceClient('http://localhost:8787/', () => 'subject-1');
 
-    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業支援' });
+    const result = await client.importLocalDraft({ draft: { version: 1 } });
 
-    expect(result).toEqual({ status: 'ok', remote: { projectId: 'project-db-1', mapId: 'map-db-1' } });
+    expect(result).toEqual({ status: 'ok', remote: { mapId: 'map-db-1' } });
     expect(fetchMock).toHaveBeenCalledWith(
       'http://localhost:8787/v1/maps:import-local-draft',
       expect.objectContaining({
@@ -33,7 +33,7 @@ describe('HttpPersistenceClient', () => {
 
   test('sends a stable import id for idempotent local draft imports', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1', revision: 1 }), {
+      new Response(JSON.stringify({ map_id: 'map-db-1', revision: 1 }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -41,19 +41,18 @@ describe('HttpPersistenceClient', () => {
     vi.stubGlobal('fetch', fetchMock);
     const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
 
-    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業支援', importId: 'local-canvas-1' });
+    const result = await client.importLocalDraft({ draft: { version: 1 }, importId: 'local-canvas-1' });
 
-    expect(result).toEqual({ status: 'ok', remote: { projectId: 'project-db-1', mapId: 'map-db-1', revision: 1 } });
+    expect(result).toEqual({ status: 'ok', remote: { mapId: 'map-db-1', revision: 1 } });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
       draft: { version: 1 },
-      projectTitle: '製造業支援',
       import_id: 'local-canvas-1',
     });
   });
 
   test('uses bearer auth instead of the fallback subject header when a token is available', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1' }), {
+      new Response(JSON.stringify({ map_id: 'map-db-1' }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -61,7 +60,7 @@ describe('HttpPersistenceClient', () => {
     vi.stubGlobal('fetch', fetchMock);
     const client = new HttpPersistenceClient('http://localhost:8787', () => 'fallback-subject', () => 'signed-token');
 
-    const result = await client.importLocalDraft({ draft: { version: 1 }, projectTitle: '製造業支援' });
+    const result = await client.importLocalDraft({ draft: { version: 1 } });
 
     expect(result.status).toBe('ok');
     expect(fetchMock).toHaveBeenCalledWith(
@@ -74,7 +73,7 @@ describe('HttpPersistenceClient', () => {
 
   test('updates an existing remote map without retrying failed mutations', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ map: { id: 'map-db-1', project_id: 'project-db-1', revision: 3 } }), {
+      new Response(JSON.stringify({ map: { id: 'map-db-1', revision: 3 } }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -84,7 +83,7 @@ describe('HttpPersistenceClient', () => {
 
     const result = await client.saveMap({ mapId: 'map-db-1', draft: { version: 1 }, expectedRevision: 2 });
 
-    expect(result).toEqual({ status: 'ok', remote: { projectId: 'project-db-1', mapId: 'map-db-1', revision: 3 } });
+    expect(result).toEqual({ status: 'ok', remote: { mapId: 'map-db-1', revision: 3 } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:8787/v1/maps/map-db-1', expect.objectContaining({
       method: 'PUT',

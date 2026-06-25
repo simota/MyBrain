@@ -445,7 +445,7 @@ describe('useIdeaMap', () => {
 
   test('debounces remote autosave for DB-linked maps', async () => {
     vi.useFakeTimers();
-    const saveMap = vi.fn().mockResolvedValue({ status: 'ok', remote: { projectId: 'project-db-1', mapId: 'map-db-1' } });
+    const saveMap = vi.fn().mockResolvedValue({ status: 'ok', remote: { mapId: 'map-db-1' } });
     const persistenceClient = {
       importLocalDraft: vi.fn(),
       saveMap,
@@ -455,7 +455,6 @@ describe('useIdeaMap', () => {
     try {
       const { result, unmount } = renderHook(() =>
         useIdeaMap(undefined, {
-          remoteProjectId: 'project-db-1',
           remoteMapId: 'map-db-1',
           persistenceClient,
         }),
@@ -482,7 +481,6 @@ describe('useIdeaMap', () => {
       expect(saveMap).toHaveBeenCalledTimes(1);
       expect(saveMap).toHaveBeenCalledWith(expect.objectContaining({
         mapId: 'map-db-1',
-        projectId: 'project-db-1',
         draft: expect.objectContaining({ theme: '製造業向け業務支援' }),
       }));
 

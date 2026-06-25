@@ -21,7 +21,6 @@ describe('useCanvasLibrary', () => {
 
     act(() => {
       result.current.recordActiveRemote({
-        projectId: 'project-db-1',
         mapId: 'map-db-1',
         revision: 2,
       });
@@ -36,7 +35,6 @@ describe('useCanvasLibrary', () => {
     expect(entry).toMatchObject({
       title: '同期済みキャンバス',
       nodeCount: 3,
-      remoteProjectId: 'project-db-1',
       remoteMapId: 'map-db-1',
       remoteRevision: 2,
     });
@@ -44,7 +42,7 @@ describe('useCanvasLibrary', () => {
 
   test('automatically imports a local draft with the default local API URL', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ project_id: 'project-db-1', map_id: 'map-db-1', revision: 1 }), {
+      new Response(JSON.stringify({ map_id: 'map-db-1', revision: 1 }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
       }),

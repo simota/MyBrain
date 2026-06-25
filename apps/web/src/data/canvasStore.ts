@@ -14,7 +14,6 @@ export interface CanvasIndexEntry {
   nodeCount: number;
   createdAt: number;
   updatedAt: number;
-  remoteProjectId?: string;
   remoteMapId?: string;
   remoteRevision?: number;
   syncedAt?: number;
@@ -72,7 +71,6 @@ function parseIndex(raw: string | null): CanvasIndex | null {
         createdAt: typeof entry.createdAt === 'number' ? entry.createdAt : Date.now(),
         updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : Date.now(),
       };
-      if (typeof entry.remoteProjectId === 'string') output.remoteProjectId = entry.remoteProjectId;
       if (typeof entry.remoteMapId === 'string') output.remoteMapId = entry.remoteMapId;
       if (typeof entry.remoteRevision === 'number') output.remoteRevision = entry.remoteRevision;
       if (typeof entry.syncedAt === 'number') output.syncedAt = entry.syncedAt;
