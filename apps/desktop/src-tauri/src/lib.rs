@@ -208,7 +208,7 @@ fn ensure_local_api(
     let port = reserve_loopback_port(Some(desktop_api_port()))?;
     let base_url = format!("http://127.0.0.1:{port}");
     let mcp = desktop_mcp_config(&base_url);
-    let mut command = local_api_command()?;
+    let mut command = local_api_command(app)?;
     command
         .env("HOST", "127.0.0.1")
         .env("PORT", port.to_string())
@@ -299,7 +299,7 @@ fn mcp_subject() -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn local_api_command() -> Result<Command, String> {
+fn local_api_command(app: &tauri::AppHandle) -> Result<Command, String> {
     if let Ok(binary) = env::var("IDEAMAP_DESKTOP_API_BIN") {
         let mut command = Command::new(binary);
         if let Ok(args) = env::var("IDEAMAP_DESKTOP_API_ARGS") {
@@ -318,7 +318,25 @@ fn local_api_command() -> Result<Command, String> {
         return Ok(command);
     }
 
-    Err("Packaged local API sidecar is not configured. Set IDEAMAP_DESKTOP_API_BIN for internal smoke builds.".to_string())
+    let server_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?
+        .join("server");
+    let server_entry = server_dir.join("dist").join("index.js");
+    if !server_entry.is_file() {
+        return Err(format!(
+            "Packaged local API entry was not found at {}.",
+            server_entry.display()
+        ));
+    }
+
+    let mut command = Command::new("node");
+    command
+        .arg(server_entry)
+        .current_dir(server_dir)
+        .env("NODE_ENV", "production");
+    Ok(command)
 }
 
 fn repo_root_from_manifest() -> Result<PathBuf, String> {
