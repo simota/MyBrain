@@ -197,7 +197,7 @@ export function createMcpHandler(persistence: PersistenceService, runtime: McpRu
       if (request.method === "tools/call") {
         const call = ToolCallSchema.parse(request.params);
         const result = await callTool(persistence, runtime, call.name, toolArguments(call.arguments));
-        return c.json(jsonResult(request.id, result));
+        return c.json(jsonResult(request.id, toolCallResult(result)));
       }
       return c.json(jsonError(request.id, -32601, "MCP_TOOL_NOT_FOUND"), 404);
     } catch (error: unknown) {
@@ -315,6 +315,16 @@ function toolArguments(value: Record<string, unknown> | null | undefined): Recor
   if (!value) return {};
   const { _meta: _meta, ...args } = value;
   return args;
+}
+
+function toolCallResult(result: McpJsonValue): McpJsonValue {
+  return {
+    content: [{
+      type: "text",
+      text: JSON.stringify(result, null, 2)
+    }],
+    structuredContent: result
+  };
 }
 
 function usageGuide(): McpJsonValue {

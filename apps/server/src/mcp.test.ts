@@ -145,6 +145,32 @@ function callTool(name: string, args: Record<string, unknown> = {}, authToken = 
   return mcpRequest("tools/call", { name, arguments: args }, authToken);
 }
 
+type JsonRpcToolResult = {
+  result: {
+    content: Array<{
+      type: string;
+      text: string;
+    }>;
+    structuredContent: Record<string, unknown>;
+  };
+};
+
+async function expectToolResult(res: Response) {
+  const body = await res.json() as JsonRpcToolResult;
+  expect(body).toMatchObject({
+    result: {
+      content: [
+        expect.objectContaining({
+          type: "text",
+          text: expect.any(String)
+        })
+      ],
+      structuredContent: expect.any(Object)
+    }
+  });
+  return body;
+}
+
 describe("local MCP server", () => {
   it("is unreachable when disabled", async () => {
     const persistence = new McpPersistence();
@@ -248,9 +274,12 @@ describe("local MCP server", () => {
 
     expect(res.status).toBe(200);
     expect(persistence.calls).toEqual([`list:${subject}`]);
-    await expect(res.json()).resolves.toMatchObject({
+    const body = await expectToolResult(res);
+    expect(body).toMatchObject({
       result: {
-        maps: [{ id: mapId, title: "MCP Map", mode: "DIVERGENCE", revision: 3, updatedAt: "2026-01-02T00:00:00.000Z" }]
+        structuredContent: {
+          maps: [{ id: mapId, title: "MCP Map", mode: "DIVERGENCE", revision: 3, updatedAt: "2026-01-02T00:00:00.000Z" }]
+        }
       }
     });
   });
@@ -288,12 +317,15 @@ describe("local MCP server", () => {
 
     expect(res.status).toBe(200);
     expect(persistence.calls).toEqual([]);
-    await expect(res.json()).resolves.toMatchObject({
+    const body = await expectToolResult(res);
+    expect(body).toMatchObject({
       result: {
-        version: "mybrain.mcp.v1",
-        tools: expect.arrayContaining([
-          expect.objectContaining({ name: "get_schema_catalog" })
-        ])
+        structuredContent: {
+          version: "mybrain.mcp.v1",
+          tools: expect.arrayContaining([
+            expect.objectContaining({ name: "get_schema_catalog" })
+          ])
+        }
       }
     });
   });
@@ -318,20 +350,24 @@ describe("local MCP server", () => {
 
     expect(guideRes.status).toBe(200);
     expect(persistence.calls).toEqual([]);
-    await expect(guideRes.json()).resolves.toMatchObject({
+    const body = await expectToolResult(guideRes);
+    expect(body.result.content.at(0)?.text).toContain("mybrain.mcp.usage.v1");
+    expect(body).toMatchObject({
       result: {
-        version: "mybrain.mcp.usage.v1",
-        serverName: "mybrain",
-        endpoint: {
-          desktopDefaultUrl: "http://127.0.0.1:48787/mcp"
-        },
-        recommendedFirstCalls: expect.arrayContaining([
-          expect.objectContaining({ tool: "get_schema_catalog" }),
-          expect.objectContaining({ tool: "list_maps" })
-        ]),
-        safety: {
-          localOnly: true,
-          destructiveToolsExposed: false
+        structuredContent: {
+          version: "mybrain.mcp.usage.v1",
+          serverName: "mybrain",
+          endpoint: {
+            desktopDefaultUrl: "http://127.0.0.1:48787/mcp"
+          },
+          recommendedFirstCalls: expect.arrayContaining([
+            expect.objectContaining({ tool: "get_schema_catalog" }),
+            expect.objectContaining({ tool: "list_maps" })
+          ]),
+          safety: {
+            localOnly: true,
+            destructiveToolsExposed: false
+          }
         }
       }
     });
@@ -363,7 +399,12 @@ describe("local MCP server", () => {
       markdownContent: { body: "Evidence to validate." }
     });
     expect(persistence.importedDraft?.nodeComments[0]).toMatchObject({ createdBy: "ai" });
-    await expect(res.json()).resolves.toMatchObject({ result: { map_id: mapId, revision: 1, node_count: 2, edge_count: 1 } });
+    const body = await expectToolResult(res);
+    expect(body).toMatchObject({
+      result: {
+        structuredContent: { map_id: mapId, revision: 1, node_count: 2, edge_count: 1 }
+      }
+    });
   });
 
   it("returns conflict instead of overwriting stale maps", async () => {
@@ -376,7 +417,8 @@ describe("local MCP server", () => {
 
     expect(res.status).toBe(200);
     expect(persistence.calls).toEqual([`get:${subject}:${mapId}`, `save:${subject}:${mapId}:999`]);
-    await expect(res.json()).resolves.toMatchObject({ result: { status: "conflict" } });
+    const body = await expectToolResult(res);
+    expect(body).toMatchObject({ result: { structuredContent: { status: "conflict" } } });
   });
 
   it("updates node markdown without changing description", async () => {
@@ -394,6 +436,8 @@ describe("local MCP server", () => {
       description: "keep this",
       markdownContent: { body: "## Updated\nKeep description separate." }
     });
+    const body = await expectToolResult(res);
+    expect(body).toMatchObject({ result: { structuredContent: { status: "ok" } } });
   });
 
   it("denies tools when the token lacks the required capability", async () => {
