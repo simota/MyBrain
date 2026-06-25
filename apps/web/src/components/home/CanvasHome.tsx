@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { CanvasIndexEntry } from '../../data/canvasStore';
-import type { CanvasSyncStatus } from '../../state/useCanvasLibrary';
+import type { CanvasIndexEntry, CanvasSyncStatus } from '../../state/useCanvasLibrary';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
 

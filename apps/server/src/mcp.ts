@@ -130,17 +130,30 @@ const AddCommentArgsSchema = z
   })
   .strict();
 
+const toolInputSchemas = {
+  list_maps: jsonSchema(ListMapsArgsSchema),
+  get_map: jsonSchema(GetMapArgsSchema),
+  get_current_map_context: jsonSchema(ListMapsArgsSchema),
+  export_map_markdown: jsonSchema(GetMapArgsSchema),
+  get_usage_guide: jsonSchema(ListMapsArgsSchema),
+  get_schema_catalog: jsonSchema(ListMapsArgsSchema),
+  create_map_from_ai_session: jsonSchema(CreateMapArgsSchema),
+  add_nodes_from_ai_session: jsonSchema(AddNodesArgsSchema),
+  upsert_node_markdown: jsonSchema(UpsertMarkdownArgsSchema),
+  add_node_comment: jsonSchema(AddCommentArgsSchema)
+};
+
 const tools = [
-  tool("list_maps", "List persisted map summaries.", "maps:read"),
-  tool("get_map", "Get one persisted map document.", "maps:read"),
-  tool("get_current_map_context", "Get current desktop map context when available.", "maps:read"),
-  tool("export_map_markdown", "Export one map as Markdown.", "export:read"),
-  tool("get_usage_guide", "Get LLM-facing usage guidance for this MyBrain MCP server.", "schema:read"),
-  tool("get_schema_catalog", "Get MCP tool schema metadata.", "schema:read"),
-  tool("create_map_from_ai_session", "Create a map from structured AI wall-chat output.", "maps:write"),
-  tool("add_nodes_from_ai_session", "Add AI-created nodes and edges to an existing map.", "nodes:write"),
-  tool("upsert_node_markdown", "Create or update one node Markdown body.", "nodes:write"),
-  tool("add_node_comment", "Add one AI-created node comment.", "comments:write")
+  tool("list_maps", "List persisted map summaries.", "maps:read", toolInputSchemas.list_maps),
+  tool("get_map", "Get one persisted map document.", "maps:read", toolInputSchemas.get_map),
+  tool("get_current_map_context", "Get current desktop map context when available.", "maps:read", toolInputSchemas.get_current_map_context),
+  tool("export_map_markdown", "Export one map as Markdown.", "export:read", toolInputSchemas.export_map_markdown),
+  tool("get_usage_guide", "Get LLM-facing usage guidance for this MyBrain MCP server.", "schema:read", toolInputSchemas.get_usage_guide),
+  tool("get_schema_catalog", "Get MCP tool schema metadata.", "schema:read", toolInputSchemas.get_schema_catalog),
+  tool("create_map_from_ai_session", "Create a map from structured AI wall-chat output.", "maps:write", toolInputSchemas.create_map_from_ai_session),
+  tool("add_nodes_from_ai_session", "Add AI-created nodes and edges to an existing map.", "nodes:write", toolInputSchemas.add_nodes_from_ai_session),
+  tool("upsert_node_markdown", "Create or update one node Markdown body.", "nodes:write", toolInputSchemas.upsert_node_markdown),
+  tool("add_node_comment", "Add one AI-created node comment.", "comments:write", toolInputSchemas.add_node_comment)
 ] as const;
 
 export function resolveMcpServerOptions(env: NodeJS.ProcessEnv = process.env): McpServerOptions {
@@ -245,7 +258,18 @@ async function callTool(persistence: PersistenceService, runtime: McpRuntime, na
     ListMapsArgsSchema.parse(args);
     return {
       version: "mybrain.mcp.v1",
-      tools: tools.map((item) => ({ name: item.name, description: item.description, requiredScope: item.scope })),
+      inputConventions: [
+        "Tool arguments use camelCase field names.",
+        "Do not send persisted DB/API read fields such as local_id, parent_id, source_node_id, or target_node_id as write arguments.",
+        "For new nodes, set nodes[].id to a stable local id and nodes[].parentId to another new node id or root.",
+        "For new edges, use edges[].sourceNodeId and edges[].targetNodeId."
+      ],
+      tools: tools.map((item) => ({
+        name: item.name,
+        description: item.description,
+        requiredScope: item.scope,
+        inputSchema: item.inputSchema
+      })),
       limits: {
         mapsPerWriteCall: 1,
         nodesPerWriteCall: MAX_NODES_PER_WRITE,
@@ -302,12 +326,12 @@ async function callTool(persistence: PersistenceService, runtime: McpRuntime, na
   throw new McpError(404, -32601, "MCP_TOOL_NOT_FOUND");
 }
 
-function tool(name: string, description: string, scope: string) {
+function tool(name: string, description: string, scope: string, inputSchema: McpJsonValue) {
   return {
     name,
     description,
     scope,
-    inputSchema: { type: "object" }
+    inputSchema
   };
 }
 
@@ -325,6 +349,10 @@ function toolCallResult(result: McpJsonValue): McpJsonValue {
     }],
     structuredContent: result
   };
+}
+
+function jsonSchema(schema: z.ZodType): McpJsonValue {
+  return sanitizeJson(z.toJSONSchema(schema));
 }
 
 function usageGuide(): McpJsonValue {
@@ -345,8 +373,14 @@ function usageGuide(): McpJsonValue {
     recommendedFirstCalls: [
       { method: "tools/list", purpose: "Discover available tools." },
       { tool: "get_usage_guide", purpose: "Read operating rules and workflows." },
-      { tool: "get_schema_catalog", purpose: "Read tool names, scopes, and limits." },
+      { tool: "get_schema_catalog", purpose: "Read tool names, scopes, input schemas, field conventions, and limits." },
       { tool: "list_maps", purpose: "Find persisted maps before reading or writing." }
+    ],
+    inputConventions: [
+      "Use camelCase for all write arguments, matching tools/list inputSchema and get_schema_catalog.",
+      "Do not copy persisted read-model field names into write calls: local_id -> id, parent_id -> parentId, source_node_id -> sourceNodeId, target_node_id -> targetNodeId.",
+      "create_map_from_ai_session requires title. Optional nodes use id, parentId, label, type, description, markdownBody, confidence, and evidenceLevel.",
+      "If an edge or comment references a node created in the same call, reference that node's nodes[].id."
     ],
     operatingRules: [
       "Call list_maps before modifying an existing map unless the user already provided a map id and current revision.",

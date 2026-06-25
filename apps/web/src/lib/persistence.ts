@@ -1,18 +1,37 @@
-import type { IdeaNode, MindMapConnection, Mode, NodeComment } from '../domain/types';
+import type {
+  Confidence,
+  CreatedBy,
+  EvidenceLevel,
+  IdeaNode,
+  MindMapConnection,
+  Mode,
+  NodeComment,
+  NodeState,
+  NodeType,
+} from '../domain/types';
 import type { PromptActionId } from '../data/constants';
 import { getDesktopRuntimeConfig } from './desktopRuntime';
 
-const LOCAL_SUBJECT_KEY = 'ideamap.persistence-subject.v1';
-const AUTH_TOKEN_KEY = 'ideamap.auth-token.v1';
 const DEFAULT_LOCAL_API_BASE_URL = 'http://localhost:8787';
+const DEFAULT_LOCAL_SUBJECT = 'local|default';
 
 export interface RemoteMapRef {
   mapId: string;
   revision?: number;
 }
 
+export interface RemoteMapSummary {
+  id: string;
+  title: string;
+  revision: number;
+  updatedAt: string;
+}
+
+export type PersistenceListResult = { status: 'ok'; maps: RemoteMapSummary[] } | { status: 'unavailable' };
+export type PersistenceLoadResult = { status: 'ok'; draft: LocalIdeaMapDraft; remote: RemoteMapRef; updatedAt?: string } | { status: 'unavailable' };
 export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'conflict' } | { status: 'unavailable' };
 export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailable' };
+export type PersistenceCreateResult = { status: 'ok'; map: RemoteMapSummary } | { status: 'unavailable' };
 
 export interface LocalIdeaMapDraft {
   version: 1;
@@ -27,6 +46,9 @@ export interface LocalIdeaMapDraft {
 }
 
 export interface PersistenceClient {
+  listMaps(): Promise<PersistenceListResult>;
+  getMap(input: { mapId: string }): Promise<PersistenceLoadResult>;
+  createMap(input: { title: string; mode?: Mode }): Promise<PersistenceCreateResult>;
   importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult>;
   saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
@@ -39,24 +61,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function getStorage(): Storage | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch (_error: unknown) {
-    return null;
-  }
-}
-
 export function getLocalPersistenceSubject(): string {
-  const storage = getStorage();
-  const existing = storage?.getItem(LOCAL_SUBJECT_KEY);
-  if (existing) return existing;
-
-  const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
-  const subject = `local-${cryptoApi?.randomUUID?.() ?? Date.now().toString(36)}`;
-  storage?.setItem(LOCAL_SUBJECT_KEY, subject);
-  return subject;
+  return DEFAULT_LOCAL_SUBJECT;
 }
 
 export async function getBrowserAuthToken(): Promise<string | null> {
@@ -67,10 +73,6 @@ export async function getBrowserAuthToken(): Promise<string | null> {
 }
 
 export function getStoredBrowserAuthToken(): string | null {
-  const storage = getStorage();
-  const stored = storage?.getItem(AUTH_TOKEN_KEY)?.trim();
-  if (stored) return stored;
-
   const devToken = import.meta.env.VITE_IDEAMAP_DEV_AUTH_TOKEN?.trim();
   return devToken || null;
 }
@@ -95,12 +97,174 @@ function savedMapRef(value: unknown): RemoteMapRef | null {
   return { mapId: value.map.id, ...(typeof value.map.revision === 'number' ? { revision: value.map.revision } : {}) };
 }
 
+function remoteMapSummary(value: unknown): RemoteMapSummary | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.title !== 'string') return null;
+  return {
+    id: value.id,
+    title: value.title,
+    revision: typeof value.revision === 'number' ? value.revision : 0,
+    updatedAt: typeof value.updated_at === 'string' ? value.updated_at : new Date().toISOString(),
+  };
+}
+
+function remoteMapSummaries(value: unknown): RemoteMapSummary[] | null {
+  if (!isRecord(value) || !Array.isArray(value.maps)) return null;
+  return value.maps.flatMap((item) => remoteMapSummary(item) ?? []);
+}
+
+const nodeTypes: NodeType[] = ['root', 'idea', 'customer', 'problem', 'solution', 'revenue', 'competitor', 'risk', 'mvp', 'learning'];
+const nodeStates: Array<Exclude<NodeState, 'suggestion'>> = ['confirmed', 'edited', 'hypothesis', 'validating', 'learned', 'rejected', 'focused'];
+const createdByValues: CreatedBy[] = ['user', 'ai'];
+const confidenceValues: Confidence[] = ['unknown', 'low', 'medium', 'high'];
+const evidenceLevelValues: EvidenceLevel[] = ['none', 'assumption', 'interview', 'landing_page', 'paid_commitment'];
+
+function stringValue(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function numberValue(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function enumValue<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && allowed.includes(value.toLowerCase() as T)
+    ? value.toLowerCase() as T
+    : fallback;
+}
+
+function localMode(value: unknown): Mode {
+  if (value === 'DEEP_DIVE') return '深掘り';
+  if (value === 'EVALUATION') return '評価';
+  if (value === 'VALIDATION') return '実験';
+  return '発散';
+}
+
+function nodeMarkdownContent(value: unknown): IdeaNode['markdownContent'] | undefined {
+  if (!isRecord(value) || typeof value.body !== 'string') return undefined;
+  return {
+    body: value.body,
+    updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : new Date().toISOString(),
+  };
+}
+
+function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
+  if (!isRecord(value) || !isRecord(value.map) || typeof value.map.id !== 'string') return null;
+  const map = value.map;
+  const mapId = String(map.id);
+  const rawNodes = Array.isArray(value.nodes) ? value.nodes.filter(isRecord) : [];
+  const rawEdges = Array.isArray(value.edges) ? value.edges.filter(isRecord) : [];
+  const rawComments = Array.isArray(value.node_comments) ? value.node_comments.filter(isRecord) : [];
+  const idsByDbId = new Map(rawNodes.map((node) => [stringValue(node.id), stringValue(node.local_id, stringValue(node.id))]));
+
+  const nodes: IdeaNode[] = rawNodes.map((node, index) => {
+    const id = stringValue(node.local_id, stringValue(node.id, `remote-node-${index}`));
+    const parentId = idsByDbId.get(stringValue(node.parent_id));
+    const markdownContent = nodeMarkdownContent(node.rich_content_json);
+    return {
+      id,
+      label: stringValue(node.label, 'Untitled node'),
+      type: enumValue(node.type, nodeTypes, 'idea'),
+      state: enumValue(node.state, nodeStates, 'confirmed'),
+      description: stringValue(node.description),
+      position: {
+        left: numberValue(node.position_x, 50),
+        top: numberValue(node.position_y, 10),
+      },
+      ...(parentId ? { parentId } : {}),
+      createdBy: enumValue(node.created_by, createdByValues, 'user'),
+      confidence: enumValue(node.confidence, confidenceValues, 'unknown'),
+      evidenceLevel: enumValue(node.evidence_level, evidenceLevelValues, 'assumption'),
+      ...(markdownContent ? { markdownContent } : {}),
+    };
+  });
+
+  if (nodes.length === 0) {
+    nodes.push({
+      id: 'root',
+      label: stringValue(map.title, 'Untitled map'),
+      type: 'root',
+      state: 'confirmed',
+      description: '',
+      position: { left: '50%', top: '10%' },
+      createdBy: 'user',
+    });
+  }
+
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const selectedNodeId = idsByDbId.get(stringValue(map.selected_node_id)) ?? nodes[0]?.id ?? 'root';
+  const draft: LocalIdeaMapDraft = {
+    version: 1,
+    hasStarted: true,
+    theme: stringValue(map.title, 'Untitled map'),
+    mode: localMode(map.mode),
+    nodes,
+    connections: rawEdges.flatMap((edge, index) => {
+      const sourceNodeId = idsByDbId.get(stringValue(edge.source_node_id));
+      const targetNodeId = idsByDbId.get(stringValue(edge.target_node_id));
+      return sourceNodeId && targetNodeId
+        ? [{ id: stringValue(edge.local_id, stringValue(edge.id, `remote-edge-${index}`)), sourceNodeId, targetNodeId, kind: 'custom' as const }]
+        : [];
+    }),
+    nodeComments: rawComments.flatMap((comment, index) => {
+      const nodeId = idsByDbId.get(stringValue(comment.node_id));
+      return nodeId && nodeIds.has(nodeId)
+        ? [{
+          id: stringValue(comment.local_id, stringValue(comment.id, `remote-comment-${index}`)),
+          nodeId,
+          body: stringValue(comment.body),
+          commenterLabel: stringValue(comment.commenter_label, 'MCP'),
+          createdAtLabel: stringValue(comment.created_at, new Date().toISOString()),
+          scope: stringValue(comment.scope, 'mcp'),
+        }]
+        : [];
+    }),
+    selectedNodeId: nodeIds.has(selectedNodeId) ? selectedNodeId : nodes[0]?.id ?? 'root',
+    selectedPromptActionId: stringValue(map.selected_prompt_action_id, 'customer_profile') as LocalIdeaMapDraft['selectedPromptActionId'],
+  };
+
+  return {
+    status: 'ok',
+    draft,
+    remote: { mapId, ...(typeof map.revision === 'number' ? { revision: map.revision } : {}) },
+    ...(typeof map.updated_at === 'string' ? { updatedAt: map.updated_at } : {}),
+  };
+}
+
 export class HttpPersistenceClient implements PersistenceClient {
   constructor(
     private readonly baseUrl: string,
     private readonly subjectProvider: () => string = getLocalPersistenceSubject,
     private readonly tokenProvider: AuthTokenProvider = getBrowserAuthToken,
   ) {}
+
+  async listMaps(): Promise<PersistenceListResult> {
+    const response = await this.request('/v1/maps', { method: 'GET' });
+    if (!response?.ok) return { status: 'unavailable' };
+
+    const maps = remoteMapSummaries(await response.json());
+    return maps ? { status: 'ok', maps } : { status: 'unavailable' };
+  }
+
+  async getMap(input: { mapId: string }): Promise<PersistenceLoadResult> {
+    const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}`, { method: 'GET' });
+    if (!response?.ok) return { status: 'unavailable' };
+
+    return persistedMapDraft(await response.json()) ?? { status: 'unavailable' };
+  }
+
+  async createMap(input: { title: string; mode?: Mode }): Promise<PersistenceCreateResult> {
+    const response = await this.request('/v1/maps', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: input.title,
+        ...(input.mode ? { mode: input.mode } : {}),
+      }),
+    });
+    if (!response?.ok) return { status: 'unavailable' };
+
+    const map = remoteMapSummary(await response.json());
+    return map ? { status: 'ok', map } : { status: 'unavailable' };
+  }
 
   async importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult> {
     const response = await this.request('/v1/maps:import-local-draft', {
@@ -110,7 +274,7 @@ export class HttpPersistenceClient implements PersistenceClient {
         ...(input.importId ? { import_id: input.importId } : {}),
       }),
     });
-    if (!response.ok) return { status: 'unavailable' };
+    if (!response?.ok) return { status: 'unavailable' };
 
     const remote = importedMapRef(await response.json());
     return remote ? { status: 'ok', remote } : { status: 'unavailable' };
@@ -124,8 +288,8 @@ export class HttpPersistenceClient implements PersistenceClient {
         ...(typeof input.expectedRevision === 'number' ? { expected_revision: input.expectedRevision } : {}),
       }),
     });
-    if (response.status === 409) return { status: 'conflict' };
-    if (!response.ok) return { status: 'unavailable' };
+    if (response?.status === 409) return { status: 'conflict' };
+    if (!response?.ok) return { status: 'unavailable' };
 
     const remote = savedMapRef(await response.json());
     return remote ? { status: 'ok', remote } : { status: 'unavailable' };
@@ -135,7 +299,7 @@ export class HttpPersistenceClient implements PersistenceClient {
     const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}`, {
       method: 'DELETE',
     });
-    return response.ok ? { status: 'ok' } : { status: 'unavailable' };
+    return response?.ok ? { status: 'ok' } : { status: 'unavailable' };
   }
 
   private async request(path: string, init: RequestInit) {
@@ -147,10 +311,14 @@ export class HttpPersistenceClient implements PersistenceClient {
       headers['x-ideamap-subject'] = this.subjectProvider();
     }
 
-    return fetch(`${this.baseUrl.replace(/\/$/, '')}${path}`, {
-      ...init,
-      headers,
-    });
+    try {
+      return await fetch(`${this.baseUrl.replace(/\/$/, '')}${path}`, {
+        ...init,
+        headers,
+      });
+    } catch (_error: unknown) {
+      return null;
+    }
   }
 }
 

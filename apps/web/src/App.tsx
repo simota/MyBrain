@@ -1,6 +1,5 @@
 import { CanvasHome } from './components/home/CanvasHome';
 import { Workspace } from './components/shell/Workspace';
-import { canvasDocKey } from './data/canvasStore';
 import { useCanvasLibrary } from './state/useCanvasLibrary';
 import { useTheme } from './theme/useTheme';
 
@@ -12,14 +11,15 @@ function App() {
   const { theme, setTheme } = useTheme();
   const library = useCanvasLibrary();
 
-  if (library.activeCanvasId) {
+  if (library.activeCanvasId && library.activeDraft) {
     return (
       <Workspace
         key={library.activeCanvasId}
-        storageKey={canvasDocKey(library.activeCanvasId)}
+        initialDraft={library.activeDraft}
         remoteMapId={library.activeCanvas?.remoteMapId}
         remoteRevision={library.activeCanvas?.remoteRevision}
         onPersist={library.recordActiveMeta}
+        onDraftPersist={library.recordActiveDraft}
         onRemotePersist={library.recordActiveRemote}
         onBackToHome={library.goHome}
         theme={theme}

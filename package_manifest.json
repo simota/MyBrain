@@ -99,8 +99,6 @@
     "apps/web/src/components/shell/TopBar.tsx",
     "apps/web/src/components/shell/TopBar.test.tsx",
     "apps/web/src/components/shell/Workspace.tsx",
-    "apps/web/src/data/canvasStore.test.ts",
-    "apps/web/src/data/canvasStore.ts",
     "apps/web/src/data/constants.ts",
     "apps/web/src/data/seed.ts",
     "apps/web/src/domain/autoLayout.test.ts",

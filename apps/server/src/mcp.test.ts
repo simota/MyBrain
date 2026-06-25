@@ -268,6 +268,49 @@ describe("local MCP server", () => {
     expect(persistence.calls).toEqual([]);
   });
 
+  it("lists precise input schemas for tool arguments", async () => {
+    const persistence = new McpPersistence();
+    const res = await enabledApp(persistence).request("/mcp", mcpRequest("tools/list"));
+
+    expect(res.status).toBe(200);
+    expect(persistence.calls).toEqual([]);
+    await expect(res.json()).resolves.toMatchObject({
+      result: {
+        tools: expect.arrayContaining([
+          expect.objectContaining({
+            name: "create_map_from_ai_session",
+            inputSchema: expect.objectContaining({
+              type: "object",
+              required: ["title"],
+              additionalProperties: false,
+              properties: expect.objectContaining({
+                title: expect.objectContaining({ type: "string" }),
+                nodes: expect.objectContaining({
+                  items: expect.objectContaining({
+                    properties: expect.objectContaining({
+                      id: expect.objectContaining({ type: "string" }),
+                      parentId: expect.objectContaining({ type: "string" }),
+                      label: expect.objectContaining({ type: "string" })
+                    })
+                  })
+                }),
+                edges: expect.objectContaining({
+                  items: expect.objectContaining({
+                    required: ["sourceNodeId", "targetNodeId"],
+                    properties: expect.objectContaining({
+                      sourceNodeId: expect.objectContaining({ type: "string" }),
+                      targetNodeId: expect.objectContaining({ type: "string" })
+                    })
+                  })
+                })
+              })
+            })
+          })
+        ])
+      }
+    });
+  });
+
   it("lists map summaries without node or markdown content", async () => {
     const persistence = new McpPersistence();
     const res = await enabledApp(persistence).request("/mcp", callTool("list_maps"));
@@ -322,7 +365,25 @@ describe("local MCP server", () => {
       result: {
         structuredContent: {
           version: "mybrain.mcp.v1",
+          inputConventions: expect.arrayContaining([
+            expect.stringContaining("camelCase"),
+            expect.stringContaining("local_id")
+          ]),
           tools: expect.arrayContaining([
+            expect.objectContaining({
+              name: "create_map_from_ai_session",
+              inputSchema: expect.objectContaining({
+                properties: expect.objectContaining({
+                  nodes: expect.objectContaining({
+                    items: expect.objectContaining({
+                      properties: expect.objectContaining({
+                        parentId: expect.objectContaining({ type: "string" })
+                      })
+                    })
+                  })
+                })
+              })
+            }),
             expect.objectContaining({ name: "get_schema_catalog" })
           ])
         }
@@ -363,6 +424,10 @@ describe("local MCP server", () => {
           recommendedFirstCalls: expect.arrayContaining([
             expect.objectContaining({ tool: "get_schema_catalog" }),
             expect.objectContaining({ tool: "list_maps" })
+          ]),
+          inputConventions: expect.arrayContaining([
+            expect.stringContaining("camelCase"),
+            expect.stringContaining("local_id -> id")
           ]),
           safety: {
             localOnly: true,

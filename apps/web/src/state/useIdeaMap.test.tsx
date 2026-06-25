@@ -422,6 +422,9 @@ describe('useIdeaMap', () => {
     vi.useFakeTimers();
     const saveMap = vi.fn().mockResolvedValue({ status: 'ok', remote: { mapId: 'map-db-1' } });
     const persistenceClient = {
+      listMaps: vi.fn(),
+      getMap: vi.fn(),
+      createMap: vi.fn(),
       importLocalDraft: vi.fn(),
       saveMap,
       deleteMap: vi.fn(),

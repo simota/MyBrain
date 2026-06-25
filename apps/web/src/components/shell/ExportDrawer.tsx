@@ -23,7 +23,7 @@ export type ImportExportResult =
 interface ExportDrawerProps {
   draft: LocalIdeaMapDraft;
   onClose: () => void;
-  onImportExport: (value: unknown) => ImportExportResult;
+  onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
   getCanvasElement?: () => HTMLElement | null;
 }
 
@@ -95,7 +95,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
     if (!file) return;
 
     try {
-      const result = onImportExport(JSON.parse(await file.text()));
+      const result = await onImportExport(JSON.parse(await file.text()));
       if (result.status === 'ok') {
         setStatus(`${result.title} を新しいキャンバスとして読み込みました。`);
       } else {
@@ -121,7 +121,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
       return;
     }
 
-    const imported = onImportExport(result.value);
+    const imported = await onImportExport(result.value);
     setStatus(imported.status === 'ok' ? `${imported.title} を新しいキャンバスとして読み込みました。` : imported.reason);
   }
 

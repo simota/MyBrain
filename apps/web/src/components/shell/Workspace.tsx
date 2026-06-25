@@ -7,7 +7,7 @@ import { TopBar } from './TopBar';
 import { ExportDrawer, type ImportExportResult } from './ExportDrawer';
 import type { DisplayFilterId } from '../../data/constants';
 import { type PersistedCanvasMeta, useIdeaMap } from '../../state/useIdeaMap';
-import type { RemoteMapRef } from '../../lib/persistence';
+import type { LocalIdeaMapDraft, RemoteMapRef } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
@@ -31,20 +31,20 @@ const arrowKeyToDirection: Record<string, 'up' | 'down' | 'left' | 'right'> = {
 };
 
 interface WorkspaceProps {
-  // localStorage slot for this canvas's document; remount via `key` swaps documents cleanly.
-  storageKey: string;
+  initialDraft: LocalIdeaMapDraft;
   remoteMapId?: string;
   remoteRevision?: number;
   onPersist: (meta: PersistedCanvasMeta) => void;
+  onDraftPersist: (draft: LocalIdeaMapDraft) => void;
   onRemotePersist: (remote: RemoteMapRef) => void;
   onBackToHome: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
-  onImportExport: (value: unknown) => ImportExportResult;
+  onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
 }
 
-export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, onRemotePersist, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
-  const ideaMap = useIdeaMap(undefined, { storageKey, remoteMapId, remoteRevision, onPersist, onRemotePersist });
+export function Workspace({ initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+  const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is

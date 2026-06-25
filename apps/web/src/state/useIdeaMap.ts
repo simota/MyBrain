@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { UNTITLED_CANVAS_TITLE } from '../data/canvasStore';
+import { UNTITLED_CANVAS_TITLE } from './useCanvasLibrary';
 import { modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
 import { computeAutoLayout } from '../domain/autoLayout';
@@ -17,14 +17,13 @@ import type {
 } from '../domain/types';
 import {
   createPersistenceClient,
+  type LocalIdeaMapDraft,
   type PersistenceClient,
   type RemoteMapRef,
 } from '../lib/persistence';
 import { copyText } from '../lib/clipboard';
 
 export type RemoteSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
-
-const LOCAL_DRAFT_STORAGE_KEY = 'ideamap.local-draft.v1';
 
 // Lightweight metadata the document reports to its owner (the canvas library) on every autosave.
 export interface PersistedCanvasMeta {
@@ -34,28 +33,14 @@ export interface PersistedCanvasMeta {
 }
 
 interface UseIdeaMapOptions {
-  // Which localStorage slot this document reads from and autosaves to. Defaults to the single-draft
-  // key so standalone use (and the existing test suite) keeps its original behavior; the canvas
-  // library passes a per-canvas key.
-  storageKey?: string;
+  initialDraft?: LocalIdeaMapDraft;
   // Notified on each autosave so the canvas index can track title / node count / recency.
   onPersist?: (meta: PersistedCanvasMeta) => void;
+  onDraftPersist?: (draft: LocalIdeaMapDraft) => void;
   remoteMapId?: string;
   remoteRevision?: number;
   persistenceClient?: PersistenceClient | null;
   onRemotePersist?: (remote: RemoteMapRef) => void;
-}
-
-interface IdeaMapDraft {
-  version: 1;
-  hasStarted: boolean;
-  theme: string;
-  mode: Mode;
-  nodes: IdeaNode[];
-  connections: MindMapConnection[];
-  nodeComments: NodeComment[];
-  selectedNodeId: string;
-  selectedPromptActionId: PromptActionId;
 }
 
 // A point-in-time copy of the whole editable document, used by the undo/redo stack. Selection is
@@ -100,10 +85,6 @@ function commentCreatedAtLabel(date = new Date()) {
   return date.toISOString().slice(0, 16).replace('T', ' ');
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
 function isPromptActionId(value: unknown): value is PromptActionId {
   return typeof value === 'string' && promptActions.some((action) => action.id === value);
 }
@@ -115,48 +96,6 @@ function isMode(value: unknown): value is Mode {
 function normalizeMode(value: unknown): Mode {
   if (value === '検証') return '実験';
   return isMode(value) ? value : '深掘り';
-}
-
-function getLocalStorage() {
-  if (typeof window === 'undefined') return null;
-
-  try {
-    return window.localStorage;
-  } catch (_error: unknown) {
-    return null;
-  }
-}
-
-function readLocalDraft(storageKey: string): IdeaMapDraft | null {
-  const storage = getLocalStorage();
-  if (!storage) return null;
-
-  try {
-    const raw = storage.getItem(storageKey);
-    if (!raw) return null;
-
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || parsed.version !== 1) return null;
-    if (typeof parsed.theme !== 'string' || !Array.isArray(parsed.nodes)) return null;
-    if (!Array.isArray(parsed.nodeComments) || typeof parsed.selectedNodeId !== 'string') return null;
-    if (!isPromptActionId(parsed.selectedPromptActionId)) return null;
-    if (!parsed.nodes.some((node) => isRecord(node) && node.id === parsed.selectedNodeId)) return null;
-
-    return {
-      version: 1,
-      hasStarted: parsed.hasStarted === true,
-      theme: parsed.theme,
-      // Older drafts predate the mode field; fall back to the default thinking mode.
-      mode: normalizeMode(parsed.mode),
-      nodes: (parsed.nodes as IdeaNode[]).map((node) => ({ ...node, markdownContent: normalizeNodeMarkdownContent(node) })),
-      connections: Array.isArray(parsed.connections) ? (parsed.connections as MindMapConnection[]) : [],
-      nodeComments: parsed.nodeComments as NodeComment[],
-      selectedNodeId: parsed.selectedNodeId,
-      selectedPromptActionId: parsed.selectedPromptActionId,
-    };
-  } catch (_error: unknown) {
-    return null;
-  }
 }
 
 function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
@@ -177,7 +116,6 @@ function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
 }
 
 export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions = {}) {
-  const storageKey = options.storageKey ?? LOCAL_DRAFT_STORAGE_KEY;
   const persistenceClient = useMemo(
     () => options.persistenceClient ?? createPersistenceClient(),
     [options.persistenceClient],
@@ -185,16 +123,18 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   // Held in a ref so a fresh onPersist identity each render does not re-trigger the autosave effect.
   const onPersistRef = useRef(options.onPersist);
   onPersistRef.current = options.onPersist;
+  const onDraftPersistRef = useRef(options.onDraftPersist);
+  onDraftPersistRef.current = options.onDraftPersist;
   const onRemotePersistRef = useRef(options.onRemotePersist);
   onRemotePersistRef.current = options.onRemotePersist;
 
-  const restoredDraft = useMemo(() => readLocalDraft(storageKey), [storageKey]);
+  const restoredDraft = options.initialDraft;
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
   const [theme, setTheme] = useState(restoredDraft?.theme ?? 'BtoB SaaS');
   // Default to '深掘り' — it preserves the previously hardcoded active TopBar tab and keeps the
   // selected-node-centric Thinking Panel as the initial thinking surface.
   const [mode, setModeState] = useState<Mode>(restoredDraft?.mode ?? '深掘り');
-  const [nodes, setNodes] = useState<IdeaNode[]>(restoredDraft?.nodes ?? initialNodes);
+  const [nodes, setNodes] = useState<IdeaNode[]>((restoredDraft?.nodes ?? initialNodes).map((node) => ({ ...node, markdownContent: normalizeNodeMarkdownContent(node) })));
   const [connections, setConnections] = useState<MindMapConnection[]>(restoredDraft?.connections ?? []);
   const connectionsRef = useRef(restoredDraft?.connections ?? []);
   const [nodeComments, setNodeComments] = useState<NodeComment[]>(restoredDraft?.nodeComments ?? []);
@@ -237,9 +177,9 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   // instead of recording the restore as a brand-new edit.
   const isRestoring = useRef(false);
   const [historyVersion, setHistoryVersion] = useState(0);
-  // True while a node drag is in progress. Both the history effect and the autosave effect check
-  // this ref and skip their work during the drag; only the final commitMove clears it, allowing a
-  // single snapshot to be recorded (and a single localStorage flush to happen) at drag-end.
+  // True while a node drag is in progress. Both the history effect and the remote autosave effect
+  // check this ref and skip their work during the drag; only the final commitMove clears it,
+  // allowing a single snapshot and save to happen at drag-end.
   const isDragging = useRef(false);
   // The nodes array reference captured at drag-start. Compared with the nodes reference at
   // commitMove time: if they differ (the drag actually moved the node), the history effect records
@@ -288,13 +228,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     });
 
     const draft = currentDraft;
-
-    const storage = getLocalStorage();
-    try {
-      storage?.setItem(storageKey, JSON.stringify(draft));
-    } catch (_error: unknown) {
-      // Local autosave is best-effort; UI state must remain usable if storage is unavailable.
-    }
+    onDraftPersistRef.current?.(draft);
 
     if (!options.remoteMapId || !persistenceClient) return;
 
@@ -320,7 +254,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
         }
       }).catch((_error: unknown) => {
         if (sequence === remoteSaveSequence.current) setRemoteSaveStatus('failed');
-        // Remote autosave is best-effort; local autosave remains the source of continuity.
+        // Remote autosave is best-effort; DB refresh/retry remains the source of continuity.
       });
     }, 700);
 
@@ -337,7 +271,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     persistenceClient,
     selectedNode.id,
     selectedPromptActionId,
-    storageKey,
     theme,
   ]);
 
