@@ -74,7 +74,8 @@ const CommentInputSchema = z
 const ToolCallSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
-    arguments: z.record(z.string(), z.unknown()).optional()
+    arguments: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+    _meta: z.unknown().optional()
   })
   .strict();
 
@@ -83,7 +84,8 @@ const JsonRpcRequestSchema = z
     jsonrpc: z.literal("2.0").optional(),
     id: z.union([z.string(), z.number(), z.null()]).optional(),
     method: z.string().trim().min(1).max(80),
-    params: z.unknown().optional()
+    params: z.unknown().optional(),
+    _meta: z.unknown().optional()
   })
   .strict();
 
@@ -133,6 +135,7 @@ const tools = [
   tool("get_map", "Get one persisted map document.", "maps:read"),
   tool("get_current_map_context", "Get current desktop map context when available.", "maps:read"),
   tool("export_map_markdown", "Export one map as Markdown.", "export:read"),
+  tool("get_usage_guide", "Get LLM-facing usage guidance for this MyBrain MCP server.", "schema:read"),
   tool("get_schema_catalog", "Get MCP tool schema metadata.", "schema:read"),
   tool("create_map_from_ai_session", "Create a map from structured AI wall-chat output.", "maps:write"),
   tool("add_nodes_from_ai_session", "Add AI-created nodes and edges to an existing map.", "nodes:write"),
@@ -193,7 +196,7 @@ export function createMcpHandler(persistence: PersistenceService, runtime: McpRu
       }
       if (request.method === "tools/call") {
         const call = ToolCallSchema.parse(request.params);
-        const result = await callTool(persistence, runtime, call.name, call.arguments ?? {});
+        const result = await callTool(persistence, runtime, call.name, toolArguments(call.arguments));
         return c.json(jsonResult(request.id, result));
       }
       return c.json(jsonError(request.id, -32601, "MCP_TOOL_NOT_FOUND"), 404);
@@ -233,6 +236,10 @@ async function callTool(persistence: PersistenceService, runtime: McpRuntime, na
     const markdown = await persistence.exportMarkdown(runtime.subject, parsed.mapId);
     if (markdown === null) throw new McpError(404, -32004, "MCP_RESOURCE_NOT_FOUND");
     return { mapId: parsed.mapId, markdown };
+  }
+  if (name === "get_usage_guide") {
+    ListMapsArgsSchema.parse(args);
+    return usageGuide();
   }
   if (name === "get_schema_catalog") {
     ListMapsArgsSchema.parse(args);
@@ -301,6 +308,78 @@ function tool(name: string, description: string, scope: string) {
     description,
     scope,
     inputSchema: { type: "object" }
+  };
+}
+
+function toolArguments(value: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  if (!value) return {};
+  const { _meta: _meta, ...args } = value;
+  return args;
+}
+
+function usageGuide(): McpJsonValue {
+  return {
+    version: "mybrain.mcp.usage.v1",
+    serverName: "mybrain",
+    transport: "HTTP Streamable-compatible JSON-RPC over POST /mcp",
+    endpoint: {
+      path: "/mcp",
+      desktopDefaultUrl: "http://127.0.0.1:48787/mcp",
+      auth: "Authorization: Bearer <MYBRAIN_MCP_TOKEN>"
+    },
+    startup: {
+      desktop: "MyBrain desktop starts the local API and enables MCP by default.",
+      serverDev: "Set MYBRAIN_MCP_ENABLED=true and MYBRAIN_MCP_TOKEN before starting apps/server.",
+      packagedMac: "Set launchctl setenv MYBRAIN_MCP_TOKEN <token> before launching through Finder or open when using a fixed external token."
+    },
+    recommendedFirstCalls: [
+      { method: "tools/list", purpose: "Discover available tools." },
+      { tool: "get_usage_guide", purpose: "Read operating rules and workflows." },
+      { tool: "get_schema_catalog", purpose: "Read tool names, scopes, and limits." },
+      { tool: "list_maps", purpose: "Find persisted maps before reading or writing." }
+    ],
+    operatingRules: [
+      "Call list_maps before modifying an existing map unless the user already provided a map id and current revision.",
+      "Call get_map before any existing-map write so you can use the latest revision and valid node ids.",
+      "Use expectedRevision from the most recent get_map result for existing-map writes.",
+      "Prefer additive writes: create nodes, add comments, or append focused Markdown sections.",
+      "Keep each write small and split large AI session summaries into multiple calls.",
+      "If a write returns result.status = conflict, call get_map again and ask the user before retrying with merged content.",
+      "Do not use MCP for deletion, filesystem, clipboard, account deletion, external sends, or public network exposure."
+    ],
+    workflows: [
+      {
+        name: "Create a new map from an AI session",
+        calls: ["create_map_from_ai_session"],
+        notes: "Use structured nodes, edges, and comments. Stable local ids help connect nodes in the same call."
+      },
+      {
+        name: "Add ideas to an existing map",
+        calls: ["list_maps", "get_map", "add_nodes_from_ai_session"],
+        notes: "Pass expectedRevision from get_map and use existing node ids for parents or edges."
+      },
+      {
+        name: "Update one node Markdown body",
+        calls: ["get_map", "upsert_node_markdown"],
+        notes: "Preserve user content unless the user explicitly asked for replacement."
+      },
+      {
+        name: "Add an AI comment",
+        calls: ["get_map", "add_node_comment"],
+        notes: "Use comments for critique, uncertainty, follow-up questions, and wall-chat observations."
+      },
+      {
+        name: "Export context",
+        calls: ["list_maps", "export_map_markdown"],
+        notes: "This returns Markdown only; it does not write files."
+      }
+    ],
+    safety: {
+      localOnly: true,
+      destructiveToolsExposed: false,
+      logsIncludePayloads: false,
+      currentMapContext: "get_current_map_context currently returns unavailable until the desktop bridge is wired."
+    }
   };
 }
 

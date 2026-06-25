@@ -232,6 +232,88 @@ describe("local MCP server", () => {
     });
   });
 
+  it("ignores MCP metadata on argument-free tool calls", async () => {
+    const persistence = new McpPersistence();
+    const request = {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "test",
+        method: "tools/call",
+        params: {
+          name: "get_schema_catalog",
+          arguments: {
+            _meta: {
+              progressToken: "client-progress"
+            }
+          },
+          _meta: {
+            clientRequestId: "client-request"
+          }
+        },
+        _meta: {
+          protocolVersion: "2025-06-18"
+        }
+      })
+    };
+
+    const res = await enabledApp(persistence).request("/mcp", request);
+
+    expect(res.status).toBe(200);
+    expect(persistence.calls).toEqual([]);
+    await expect(res.json()).resolves.toMatchObject({
+      result: {
+        version: "mybrain.mcp.v1",
+        tools: expect.arrayContaining([
+          expect.objectContaining({ name: "get_schema_catalog" })
+        ])
+      }
+    });
+  });
+
+  it("returns LLM-facing MCP usage guidance", async () => {
+    const persistence = new McpPersistence();
+    const listRes = await enabledApp(persistence).request("/mcp", mcpRequest("tools/list"));
+
+    expect(listRes.status).toBe(200);
+    await expect(listRes.json()).resolves.toMatchObject({
+      result: {
+        tools: expect.arrayContaining([
+          expect.objectContaining({
+            name: "get_usage_guide",
+            description: "Get LLM-facing usage guidance for this MyBrain MCP server."
+          })
+        ])
+      }
+    });
+
+    const guideRes = await enabledApp(persistence).request("/mcp", callTool("get_usage_guide"));
+
+    expect(guideRes.status).toBe(200);
+    expect(persistence.calls).toEqual([]);
+    await expect(guideRes.json()).resolves.toMatchObject({
+      result: {
+        version: "mybrain.mcp.usage.v1",
+        serverName: "mybrain",
+        endpoint: {
+          desktopDefaultUrl: "http://127.0.0.1:48787/mcp"
+        },
+        recommendedFirstCalls: expect.arrayContaining([
+          expect.objectContaining({ tool: "get_schema_catalog" }),
+          expect.objectContaining({ tool: "list_maps" })
+        ]),
+        safety: {
+          localOnly: true,
+          destructiveToolsExposed: false
+        }
+      }
+    });
+  });
+
   it("does not expose destructive tools", async () => {
     const persistence = new McpPersistence();
     const res = await enabledApp(persistence).request("/mcp", callTool("delete_map", { mapId }));

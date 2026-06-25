@@ -213,6 +213,7 @@ fn ensure_local_api(
         .env("HOST", "127.0.0.1")
         .env("PORT", port.to_string())
         .env("IDEAMAP_DESKTOP_MODE", "true")
+        .env("IDEAMAP_AUTH_PERSONAL_MODE", "true")
         .env(
             "DATABASE_URL",
             format!("file:{}", data_dir.join("ideamap.sqlite").display()),
