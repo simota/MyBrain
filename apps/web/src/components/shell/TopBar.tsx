@@ -62,7 +62,6 @@ export function TopBar({
           ⛶ 全画面
         </button>
       ) : null}
-      <button className="secondary-action">共有</button>
       <button className="primary-action">出力</button>
     </header>
   );

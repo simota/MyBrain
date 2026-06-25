@@ -79,4 +79,10 @@ describe('TopBar chrome', () => {
 
     expect(screen.queryByLabelText('カラーテーマ')).not.toBeInTheDocument();
   });
+
+  test('does not render the share action', () => {
+    render(<TopBar displayFilter="all" showNodeDetails onSelectDisplayFilter={vi.fn()} onToggleNodeDetails={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: '共有' })).not.toBeInTheDocument();
+  });
 });
