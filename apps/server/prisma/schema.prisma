@@ -77,42 +77,8 @@ enum SuggestionStatus {
   REGENERATED
 }
 
-enum ValidationMethod {
-  INTERVIEW
-  LP
-  MOCK
-  MANUAL_SERVICE
-  MVP
-}
-
-enum NextDecision {
-  CONTINUE
-  PIVOT
-  REJECT
-  REFINE
-}
-
-enum ExportFormat {
-  MARKDOWN
-}
-
-model User {
-  id                String    @id @default(uuid())
-  externalSubjectId String    @unique @map("external_subject_id")
-  email             String?   @unique
-  displayName       String?   @map("display_name")
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
-  deletedAt         DateTime? @map("deleted_at")
-
-  projects Project[]
-
-  @@map("users")
-}
-
 model Project {
   id             String    @id @default(uuid())
-  ownerId        String    @map("owner_id")
   importClientId String?   @map("import_client_id")
   title          String
   description    String?
@@ -120,13 +86,10 @@ model Project {
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
 
-  owner   User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  maps    Map[]
-  exports Export[]
+  maps Map[]
 
-  @@index([ownerId])
-  @@unique([ownerId, importClientId])
-  @@index([ownerId, updatedAt])
+  @@index([importClientId])
+  @@index([updatedAt])
   @@index([deletedAt])
   @@map("projects")
 }
@@ -148,9 +111,6 @@ model Map {
   nodes               Node[]
   edges               Edge[]
   aiSuggestions       AiSuggestion[]
-  validationLogs      ValidationLog[]
-  hypothesisSnapshots HypothesisSnapshot[]
-  exports             Export[]
 
   @@index([projectId])
   @@index([projectId, updatedAt])
@@ -185,8 +145,6 @@ model Node {
   incomingEdges       Edge[]               @relation("EdgeTarget")
   aiSuggestions       AiSuggestion[]
   acceptedSuggestions AiSuggestion[]       @relation("AcceptedAiSuggestion")
-  validationLogs      ValidationLog[]
-  hypothesisSnapshots HypothesisSnapshot[]
   comments            NodeComment[]
 
   @@index([mapId])
@@ -252,54 +210,6 @@ model AiSuggestion {
   @@map("ai_suggestions")
 }
 
-model ValidationLog {
-  id            String           @id @default(uuid())
-  mapId         String           @map("map_id")
-  nodeId        String?          @map("node_id")
-  method        ValidationMethod
-  target        String
-  question      String
-  successSignal String           @map("success_signal")
-  resultSummary String?          @map("result_summary")
-  nextDecision  NextDecision?    @map("next_decision")
-  createdAt     DateTime         @default(now()) @map("created_at")
-  updatedAt     DateTime         @updatedAt @map("updated_at")
-  deletedAt     DateTime?        @map("deleted_at")
-
-  map  Map   @relation(fields: [mapId], references: [id], onDelete: Cascade)
-  node Node? @relation(fields: [nodeId], references: [id], onDelete: SetNull)
-
-  @@index([mapId])
-  @@index([mapId, nodeId, createdAt])
-  @@index([nodeId])
-  @@index([deletedAt])
-  @@map("validation_logs")
-}
-
-model HypothesisSnapshot {
-  id                String     @id @default(uuid())
-  mapId             String     @map("map_id")
-  nodeId            String?    @map("node_id")
-  who               String
-  problem           String
-  solution          String
-  revenue           String
-  validation        String
-  confidence        Confidence @default(UNKNOWN)
-  openQuestionsJson Json       @map("open_questions_json")
-  createdAt         DateTime   @default(now()) @map("created_at")
-  deletedAt         DateTime?  @map("deleted_at")
-
-  map  Map   @relation(fields: [mapId], references: [id], onDelete: Cascade)
-  node Node? @relation(fields: [nodeId], references: [id], onDelete: SetNull)
-
-  @@index([mapId])
-  @@index([mapId, createdAt])
-  @@index([nodeId])
-  @@index([deletedAt])
-  @@map("hypothesis_snapshots")
-}
-
 model NodeComment {
   id             String    @id @default(uuid())
   nodeId         String    @map("node_id")
@@ -318,23 +228,4 @@ model NodeComment {
   @@unique([nodeId, localId])
   @@index([deletedAt])
   @@map("node_comments")
-}
-
-model Export {
-  id           String       @id @default(uuid())
-  projectId    String       @map("project_id")
-  mapId        String       @map("map_id")
-  format       ExportFormat @default(MARKDOWN)
-  title        String
-  metadataJson Json         @map("metadata_json")
-  createdAt    DateTime     @default(now()) @map("created_at")
-  deletedAt    DateTime?    @map("deleted_at")
-
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  map     Map     @relation(fields: [mapId], references: [id], onDelete: Cascade)
-
-  @@index([projectId])
-  @@index([mapId])
-  @@index([deletedAt])
-  @@map("exports")
 }

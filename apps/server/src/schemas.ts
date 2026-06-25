@@ -72,7 +72,6 @@ export const SuggestionNodeIdParamSchema = z.string().trim().min(1).max(120);
 export const ExportMapIdParamSchema = z.string().trim().min(1).max(120);
 export const OptionalPersistedMapIdSchema = z.string().trim().uuid().optional();
 export const OptionalPersistedNodeIdSchema = z.string().trim().uuid().nullable().optional();
-export const PersistedMapIdSchema = z.string().trim().uuid();
 
 export const AcceptSuggestionRequestSchema = z.object({
   suggestion: z.object({
@@ -104,42 +103,12 @@ export const ValidationRequestSchema = z.object({
   node_id: OptionalPersistedNodeIdSchema
 });
 
-export const ManualHypothesisSnapshotRequestSchema = z
-  .object({
-    node_id: OptionalPersistedNodeIdSchema,
-    local_node_id: z.string().trim().min(1).max(120).optional(),
-    hypothesis: z.object({
-      who: z.string().trim().min(1).max(500),
-      problem: z.string().trim().min(1).max(1000),
-      solution: z.string().trim().min(1).max(1000),
-      revenue: z.string().trim().max(1000).default("未設定"),
-      validation: z.string().trim().min(1).max(1000),
-      confidence: z.enum(["unknown", "low", "medium", "high"]),
-      open_questions: z.array(z.string().trim().min(1).max(500)).max(20).default([])
-    })
-  })
-  .strict();
-
-export const ManualValidationLogRequestSchema = z
-  .object({
-    node_id: OptionalPersistedNodeIdSchema,
-    local_node_id: z.string().trim().min(1).max(120).optional(),
-    target: z.string().trim().min(1).max(500),
-    question: z.string().trim().min(1).max(500).default("Local validation note"),
-    success_signal: z.string().trim().min(1).max(500).default("Learning captured"),
-    result_summary: z.string().trim().min(1).max(2000),
-    next_decision: z.enum(["CONTINUE", "PIVOT", "REJECT", "REFINE"]).optional()
-  })
-  .strict();
-
 export const DeleteAccountDataRequestSchema = z
   .object({
     confirm: z.literal("delete-my-account-data")
   })
   .strict();
 
-export type ManualHypothesisSnapshotRequest = z.infer<typeof ManualHypothesisSnapshotRequestSchema>;
-export type ManualValidationLogRequest = z.infer<typeof ManualValidationLogRequestSchema>;
 export type DeleteAccountDataRequest = z.infer<typeof DeleteAccountDataRequestSchema>;
 
 const stringSchema = { type: "string", minLength: 1, maxLength: 500 } as const;

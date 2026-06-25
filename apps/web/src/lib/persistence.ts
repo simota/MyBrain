@@ -1,4 +1,4 @@
-import type { Confidence, GhostSuggestion, HypothesisSnapshot, IdeaNode, MindMapConnection, Mode, NodeComment } from '../domain/types';
+import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment } from '../domain/types';
 import type { PromptActionId } from '../data/constants';
 
 const LOCAL_SUBJECT_KEY = 'ideamap.persistence-subject.v1';
@@ -13,9 +13,6 @@ export interface RemoteMapRef {
 
 export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'conflict' } | { status: 'unavailable' };
 export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailable' };
-export type PersistenceListExportsResult = { status: 'ok'; exports: ExportHistoryEntry[] } | { status: 'unavailable' };
-export type PersistenceListValidationLogsResult = { status: 'ok'; logs: ValidationLogHistoryEntry[] } | { status: 'unavailable' };
-export type PersistenceListHypothesisSnapshotsResult = { status: 'ok'; snapshots: HypothesisHistoryEntry[] } | { status: 'unavailable' };
 
 export interface LocalIdeaMapDraft {
   version: 1;
@@ -30,43 +27,9 @@ export interface LocalIdeaMapDraft {
   selectedPromptActionId: PromptActionId;
 }
 
-export interface ExportHistoryEntry {
-  id: string;
-  mapId: string;
-  format: string;
-  title: string;
-  createdAt: string;
-}
-
-export interface ValidationLogHistoryEntry {
-  id: string;
-  mapId: string;
-  nodeId: string | null;
-  nodeLocalId: string | null;
-  body: string;
-  target: string;
-  createdAt: string;
-}
-
-export interface HypothesisHistoryEntry {
-  id: string;
-  mapId: string;
-  nodeId: string | null;
-  nodeLocalId: string | null;
-  hypothesis: HypothesisSnapshot;
-  revenue: string;
-  createdAt: string;
-}
-
 export interface PersistenceClient {
   importLocalDraft(input: { draft: unknown; projectTitle: string; importId?: string }): Promise<PersistenceSyncResult>;
   saveMap(input: { mapId: string; draft: unknown; projectId?: string; expectedRevision?: number }): Promise<PersistenceSyncResult>;
-  saveHypothesisSnapshot(input: { mapId: string; nodeId?: string | null; localNodeId?: string; hypothesis: HypothesisSnapshot }): Promise<PersistenceMutationResult>;
-  recordValidationLog(input: { mapId: string; nodeId?: string | null; localNodeId?: string; target: string; resultSummary: string }): Promise<PersistenceMutationResult>;
-  listValidationLogs(input: { mapId: string }): Promise<PersistenceListValidationLogsResult>;
-  listHypothesisSnapshots(input: { mapId: string }): Promise<PersistenceListHypothesisSnapshotsResult>;
-  exportMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
-  listExports(input: { mapId: string }): Promise<PersistenceListExportsResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
 }
 
@@ -128,23 +91,6 @@ function savedMapRef(value: unknown, fallbackProjectId?: string): RemoteMapRef |
   return projectId ? { projectId, mapId: value.map.id, ...(typeof value.map.revision === 'number' ? { revision: value.map.revision } : {}) } : null;
 }
 
-function asString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null;
-}
-
-function lowerEnum(value: unknown) {
-  return typeof value === 'string' ? value.toLowerCase() : '';
-}
-
-function confidence(value: unknown): Confidence {
-  const normalized = lowerEnum(value);
-  return normalized === 'high' || normalized === 'medium' || normalized === 'low' ? normalized : 'unknown';
-}
-
-function mapRemoteConfidence(value: Confidence): 'unknown' | 'low' | 'medium' | 'high' {
-  return value;
-}
-
 export class HttpPersistenceClient implements PersistenceClient {
   constructor(
     private readonly baseUrl: string,
@@ -180,124 +126,6 @@ export class HttpPersistenceClient implements PersistenceClient {
 
     const remote = savedMapRef(await response.json(), input.projectId);
     return remote ? { status: 'ok', remote } : { status: 'unavailable' };
-  }
-
-  async saveHypothesisSnapshot(input: { mapId: string; nodeId?: string | null; localNodeId?: string; hypothesis: HypothesisSnapshot }): Promise<PersistenceMutationResult> {
-    const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}/hypothesis-snapshots`, {
-      method: 'POST',
-      body: JSON.stringify({
-        node_id: input.nodeId ?? null,
-        ...(input.localNodeId ? { local_node_id: input.localNodeId } : {}),
-        hypothesis: {
-          who: input.hypothesis.who,
-          problem: input.hypothesis.problem,
-          solution: input.hypothesis.solution,
-          revenue: '未設定',
-          validation: input.hypothesis.validation,
-          confidence: mapRemoteConfidence(input.hypothesis.confidence),
-          open_questions: input.hypothesis.openQuestions,
-        },
-      }),
-    });
-    return response.ok ? { status: 'ok' } : { status: 'unavailable' };
-  }
-
-  async recordValidationLog(input: { mapId: string; nodeId?: string | null; localNodeId?: string; target: string; resultSummary: string }): Promise<PersistenceMutationResult> {
-    const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}/validation-logs`, {
-      method: 'POST',
-      body: JSON.stringify({
-        node_id: input.nodeId ?? null,
-        ...(input.localNodeId ? { local_node_id: input.localNodeId } : {}),
-        target: input.target,
-        result_summary: input.resultSummary,
-      }),
-    });
-    return response.ok ? { status: 'ok' } : { status: 'unavailable' };
-  }
-
-  async listValidationLogs(input: { mapId: string }): Promise<PersistenceListValidationLogsResult> {
-    const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}/validation-logs`, { method: 'GET' });
-    if (!response.ok) return { status: 'unavailable' };
-    const body: unknown = await response.json();
-    if (!isRecord(body) || !Array.isArray(body.logs)) return { status: 'unavailable' };
-    return {
-      status: 'ok',
-      logs: body.logs.flatMap((item): ValidationLogHistoryEntry[] => {
-        if (!isRecord(item) || typeof item.id !== 'string') return [];
-        return [{
-          id: item.id,
-          mapId: asString(item.map_id) ?? input.mapId,
-          nodeId: asString(item.node_id),
-          nodeLocalId: asString(item.node_local_id),
-          body: asString(item.result_summary) ?? '',
-          target: asString(item.target) ?? '',
-          createdAt: asString(item.created_at) ?? '',
-        }];
-      }),
-    };
-  }
-
-  async listHypothesisSnapshots(input: { mapId: string }): Promise<PersistenceListHypothesisSnapshotsResult> {
-    const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}/hypothesis-snapshots`, { method: 'GET' });
-    if (!response.ok) return { status: 'unavailable' };
-    const body: unknown = await response.json();
-    if (!isRecord(body) || !Array.isArray(body.snapshots)) return { status: 'unavailable' };
-    return {
-      status: 'ok',
-      snapshots: body.snapshots.flatMap((item): HypothesisHistoryEntry[] => {
-        if (!isRecord(item) || typeof item.id !== 'string') return [];
-        const openQuestions = Array.isArray(item.open_questions_json)
-          ? item.open_questions_json.filter((question): question is string => typeof question === 'string')
-          : [];
-        return [{
-          id: item.id,
-          mapId: asString(item.map_id) ?? input.mapId,
-          nodeId: asString(item.node_id),
-          nodeLocalId: asString(item.node_local_id),
-          revenue: asString(item.revenue) ?? '',
-          createdAt: asString(item.created_at) ?? '',
-          hypothesis: {
-            who: asString(item.who) ?? '',
-            problem: asString(item.problem) ?? '',
-            solution: asString(item.solution) ?? '',
-            validation: asString(item.validation) ?? '',
-            confidence: confidence(item.confidence),
-            openQuestions,
-          },
-        }];
-      }),
-    };
-  }
-
-  async exportMap(input: { mapId: string }): Promise<PersistenceMutationResult> {
-    const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}/export`, {
-      method: 'GET',
-    });
-    return response.ok ? { status: 'ok' } : { status: 'unavailable' };
-  }
-
-  async listExports(input: { mapId: string }): Promise<PersistenceListExportsResult> {
-    const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}/exports`, {
-      method: 'GET',
-    });
-    if (!response.ok) return { status: 'unavailable' };
-
-    const body: unknown = await response.json();
-    if (!isRecord(body) || !Array.isArray(body.exports)) return { status: 'unavailable' };
-
-    return {
-      status: 'ok',
-      exports: body.exports.flatMap((item): ExportHistoryEntry[] => {
-        if (!isRecord(item) || typeof item.id !== 'string') return [];
-        return [{
-          id: item.id,
-          mapId: asString(item.map_id) ?? input.mapId,
-          format: asString(item.format) ?? 'MARKDOWN',
-          title: asString(item.title) ?? '',
-          createdAt: asString(item.created_at) ?? '',
-        }];
-      }),
-    };
   }
 
   async deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult> {

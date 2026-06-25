@@ -449,12 +449,6 @@ describe('useIdeaMap', () => {
     const persistenceClient = {
       importLocalDraft: vi.fn(),
       saveMap,
-      saveHypothesisSnapshot: vi.fn(),
-      recordValidationLog: vi.fn(),
-      listValidationLogs: vi.fn().mockResolvedValue({ status: 'ok', logs: [] }),
-      listHypothesisSnapshots: vi.fn().mockResolvedValue({ status: 'ok', snapshots: [] }),
-      exportMap: vi.fn(),
-      listExports: vi.fn().mockResolvedValue({ status: 'ok', exports: [] }),
       deleteMap: vi.fn(),
     };
 

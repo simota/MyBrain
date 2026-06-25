@@ -68,7 +68,7 @@ describe.skipIf(!runDbIntegration)("PrismaPersistenceService DB integration", ()
       expect(journalMode[0]?.journal_mode).toBe("wal");
       expect(Number(busyTimeout[0]?.timeout)).toBeGreaterThanOrEqual(5000);
     } finally {
-      await client.user.deleteMany({ where: { externalSubjectId: subject } });
+      await client.project.deleteMany({ where: { importClientId: importId } });
       await client.$disconnect();
     }
   });

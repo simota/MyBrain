@@ -18,8 +18,6 @@ import type {
 import { createAiClient, type AiClient } from '../lib/ai';
 import {
   createPersistenceClient,
-  type ExportHistoryEntry,
-  type HypothesisHistoryEntry,
   type PersistenceClient,
   type RemoteMapRef,
 } from '../lib/persistence';
@@ -75,13 +73,6 @@ interface DocumentSnapshot {
   mode: Mode;
   selectedNodeId: string;
   selectedPromptActionId: PromptActionId;
-}
-
-interface ValidationLogEntry {
-  id: string;
-  nodeId: string;
-  body: string;
-  createdAt: string;
 }
 
 // Cap on retained history depth — deep enough to cover a real editing session, bounded so a long
@@ -282,9 +273,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const connectionsRef = useRef(restoredDraft?.connections ?? []);
   const [ghosts, setGhosts] = useState<GhostSuggestion[]>(restoredDraft?.ghosts ?? initialGhosts);
   const [nodeComments, setNodeComments] = useState<NodeComment[]>(restoredDraft?.nodeComments ?? []);
-  const [validationLogs, setValidationLogs] = useState<ValidationLogEntry[]>([]);
-  const [exportHistory, setExportHistory] = useState<ExportHistoryEntry[]>([]);
-  const [hypothesisHistory, setHypothesisHistory] = useState<HypothesisHistoryEntry[]>([]);
   const [remoteSaveStatus, setRemoteSaveStatus] = useState<RemoteSaveStatus>(options.remoteMapId && !persistenceClient ? 'unconfigured' : 'idle');
   const [selectedNodeId, setSelectedNodeId] = useState(restoredDraft?.selectedNodeId ?? 'faq');
   // The id of a just-created node that should open straight into title editing.
@@ -315,9 +303,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
       return;
     }
 
-    void loadRemotePersistenceHistory(options.remoteMapId, persistenceClient).catch((_error: unknown) => {
-      setRemoteSaveStatus('failed');
-    });
+    setRemoteSaveStatus('idle');
   }, [options.remoteMapId, persistenceClient]);
 
   // Undo/redo stacks. `present` is the last committed snapshot; user edits push it onto `past`,
@@ -345,7 +331,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const visibleGhosts = ghosts.filter((ghost) => ghost.parentId === selectedNode.id).slice(0, MAX_VISIBLE_GHOSTS);
   const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
   const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
-  const selectedNodeValidationLogs = validationLogs.filter((log) => log.nodeId === selectedNode.id).slice(0, 5);
   const selectedNodeMarkdownContent = useMemo(() => normalizeMarkdownContent(selectedNode.markdownContent), [selectedNode.markdownContent]);
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
   const markdownDraft = useMemo(() => buildMarkdownDraft({ theme, nodes, selectedNode, hypothesis }), [hypothesis, nodes, selectedNode, theme]);
@@ -423,7 +408,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
         }
       }).catch((_error: unknown) => {
         if (sequence === remoteSaveSequence.current) setRemoteSaveStatus('failed');
-        // Remote autosave is best-effort; explicit DB sync remains available from the home screen.
+        // Remote autosave is best-effort; local autosave remains the source of continuity.
       });
     }, 700);
 
@@ -882,71 +867,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     return true;
   }
 
-  function addValidationLog(rawBody: string) {
-    const body = rawBody.trim();
-    if (!body) return false;
-
-    setValidationLogs((current) => [
-      {
-        id: `validation-log-${Date.now().toString(36)}-${current.length + 1}`,
-        nodeId: selectedNode.id,
-        body,
-        createdAt: new Date().toISOString(),
-      },
-      ...current,
-    ]);
-
-    if (options.remoteMapId && persistenceClient) {
-      void persistenceClient.recordValidationLog({
-        mapId: options.remoteMapId,
-        localNodeId: selectedNode.id,
-        target: selectedNode.label,
-        resultSummary: body,
-      }).catch((_error: unknown) => {
-        // DB logging is best-effort; the local note remains visible in the current session.
-      });
-    }
-
-    return true;
-  }
-
-  async function saveHypothesisSnapshot() {
-    if (!options.remoteMapId || !persistenceClient) return false;
-
-    const result = await persistenceClient.saveHypothesisSnapshot({
-      mapId: options.remoteMapId,
-      localNodeId: selectedNode.id,
-      hypothesis,
-    });
-    return result.status === 'ok';
-  }
-
-  async function loadExportHistory() {
-    if (!options.remoteMapId || !persistenceClient) return false;
-
-    const result = await persistenceClient.listExports({ mapId: options.remoteMapId });
-    if (result.status !== 'ok') return false;
-    setExportHistory(result.exports);
-    return true;
-  }
-
-  async function loadRemotePersistenceHistory(mapId: string, client: PersistenceClient) {
-    const [logsResult, snapshotsResult, exportsResult] = await Promise.all([
-      client.listValidationLogs({ mapId }),
-      client.listHypothesisSnapshots({ mapId }),
-      client.listExports({ mapId }),
-    ]);
-
-    if (logsResult.status === 'ok') {
-      setValidationLogs(logsResult.logs.flatMap((log): ValidationLogEntry[] => {
-        if (!log.nodeLocalId || !log.body) return [];
-        return [{ id: log.id, nodeId: log.nodeLocalId, body: log.body, createdAt: log.createdAt }];
-      }));
-    }
-    if (snapshotsResult.status === 'ok') setHypothesisHistory(snapshotsResult.snapshots);
-    if (exportsResult.status === 'ok') setExportHistory(exportsResult.exports);
-  }
-
   function acceptGhost(ghost: GhostSuggestion, edited = false, editedLabel?: string) {
     const currentGhost = visibleGhosts.find((item) => item.id === ghost.id);
 
@@ -1044,13 +964,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     if (!navigator.clipboard?.writeText) return false;
 
     try {
-      if (options.remoteMapId && persistenceClient) {
-        void persistenceClient.exportMap({ mapId: options.remoteMapId }).then((result) => {
-          if (result.status === 'ok') void loadExportHistory();
-        }).catch((_error: unknown) => {
-          // Export history is best-effort; clipboard export remains the primary user action.
-        });
-      }
       await navigator.clipboard.writeText(markdownDraft);
       return true;
     } catch (_error: unknown) {
@@ -1068,13 +981,10 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     selectedNode,
     selectedNodeId,
     selectedNodeComments,
-    selectedNodeValidationLogs,
     selectedNodeMarkdownContent,
     visibleGhosts,
     acceptedCount: acceptedNodes.length,
     hypothesis,
-    hypothesisHistory,
-    exportHistory,
     remoteSaveStatus,
     markdownDraft,
     aiRequestStatus,
@@ -1106,9 +1016,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     addConnection,
     removeConnection,
     addNodeComment,
-    addValidationLog,
-    saveHypothesisSnapshot,
-    loadExportHistory,
     copyMarkdownToClipboard,
     acceptGhost,
     dismissGhost,

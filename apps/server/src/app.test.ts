@@ -276,79 +276,6 @@ class RecordingPersistence implements PersistenceService {
     };
   }
 
-  async createHypothesisSnapshot(
-    externalSubjectId: string,
-    input: Parameters<PersistenceService["createHypothesisSnapshot"]>[1],
-    output: Parameters<PersistenceService["createHypothesisSnapshot"]>[2]
-  ): Promise<boolean> {
-    this.projectCalls.push(`hypothesis:${externalSubjectId}:${input.map_id ?? "none"}:${output.hypothesis.who}`);
-    return input.map_id !== missingMapId;
-  }
-
-  async createValidationLogs(
-    externalSubjectId: string,
-    input: Parameters<PersistenceService["createValidationLogs"]>[1],
-    output: Parameters<PersistenceService["createValidationLogs"]>[2]
-  ): Promise<boolean> {
-    this.projectCalls.push(`validation:${externalSubjectId}:${input.map_id ?? "none"}:${output.actions.length}`);
-    return input.map_id !== missingMapId;
-  }
-
-  async createManualHypothesisSnapshot(
-    externalSubjectId: string,
-    mapId: string,
-    input: Parameters<PersistenceService["createManualHypothesisSnapshot"]>[2]
-  ): Promise<boolean> {
-    this.projectCalls.push(`manualHypothesis:${externalSubjectId}:${mapId}:${input.hypothesis.who}`);
-    return mapId !== missingMapId;
-  }
-
-  async createManualValidationLog(
-    externalSubjectId: string,
-    mapId: string,
-    input: Parameters<PersistenceService["createManualValidationLog"]>[2]
-  ): Promise<boolean> {
-    this.projectCalls.push(`manualValidation:${externalSubjectId}:${mapId}:${input.result_summary}`);
-    return mapId !== missingMapId;
-  }
-
-  async listValidationLogs(externalSubjectId: string, mapId: string): ReturnType<PersistenceService["listValidationLogs"]> {
-    this.projectCalls.push(`validationLogs:${externalSubjectId}:${mapId}`);
-    if (mapId === missingMapId) return null;
-    return [{
-      id: "validation-log-1",
-      map_id: mapId,
-      node_id: "node-1",
-      node_local_id: "root",
-      method: "MANUAL_SERVICE",
-      target: "製造業営業AI",
-      question: "Local validation note",
-      success_signal: "Learning captured",
-      result_summary: "初回ヒアリングで課題を確認",
-      next_decision: null,
-      created_at: "2026-01-01T00:00:00.000Z"
-    }];
-  }
-
-  async listHypothesisSnapshots(externalSubjectId: string, mapId: string): ReturnType<PersistenceService["listHypothesisSnapshots"]> {
-    this.projectCalls.push(`hypothesisSnapshots:${externalSubjectId}:${mapId}`);
-    if (mapId === missingMapId) return null;
-    return [{
-      id: "hypothesis-1",
-      map_id: mapId,
-      node_id: "node-1",
-      node_local_id: "root",
-      who: "営業部門",
-      problem: "問い合わせ対応が重い",
-      solution: "FAQ AIで一次回答する",
-      revenue: "未設定",
-      validation: "5社ヒアリング",
-      confidence: "MEDIUM",
-      open_questions_json: ["支払い条件は何か"],
-      created_at: "2026-01-01T00:00:00.000Z"
-    }];
-  }
-
   async exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null> {
     this.projectCalls.push(`export:${externalSubjectId}:${mapId}`);
     if (mapId === missingMapId) return null;
@@ -358,19 +285,6 @@ class RecordingPersistence implements PersistenceService {
   async deleteMap(externalSubjectId: string, mapId: string): Promise<boolean> {
     this.projectCalls.push(`deleteMap:${externalSubjectId}:${mapId}`);
     return mapId !== missingMapId;
-  }
-
-  async listExports(externalSubjectId: string, mapId: string): ReturnType<PersistenceService["listExports"]> {
-    this.projectCalls.push(`exports:${externalSubjectId}:${mapId}`);
-    if (mapId === missingMapId) return null;
-    return [{
-      id: "export-1",
-      map_id: mapId,
-      format: "MARKDOWN",
-      title: this.map.title,
-      metadata_json: {},
-      created_at: "2026-01-01T00:00:00.000Z"
-    }];
   }
 
   async deleteProject(externalSubjectId: string, projectId: string): Promise<boolean> {
@@ -1065,7 +979,7 @@ describe("MyBrain backend contract", () => {
     await expect(res.text()).resolves.toContain("Map: map-1");
   });
 
-  it("records markdown exports for authenticated persisted maps", async () => {
+  it("returns markdown for authenticated persisted maps without recording history", async () => {
     const persistence = new RecordingPersistence();
     const res = await createApp(new MockAIProvider(), { persistence }).request(`/v1/maps/${persistedMapId}/export`, {
       headers: { "x-ideamap-subject": "subject-1" }
@@ -1077,7 +991,7 @@ describe("MyBrain backend contract", () => {
     await expect(res.text()).resolves.toContain(`Map: ${persistedMapId}`);
   });
 
-  it("persists generated hypothesis and validation actions when a persisted map id is supplied", async () => {
+  it("generates hypothesis and validation actions without persisting history rows", async () => {
     const persistence = new RecordingPersistence();
     const app = createApp(new MockAIProvider(), { persistence });
     const hypothesisRes = await app.request("/v1/hypothesis:generate", {
@@ -1093,30 +1007,9 @@ describe("MyBrain backend contract", () => {
 
     expect(hypothesisRes.status).toBe(200);
     expect(validationRes.status).toBe(200);
-    expect(persistence.projectCalls).toEqual([
-      `hypothesis:subject-1:${persistedMapId}:A narrow early adopter segment`,
-      `validation:subject-1:${persistedMapId}:1`
-    ]);
-  });
-
-  it("lists persisted validation logs and hypothesis snapshots", async () => {
-    const persistence = new RecordingPersistence();
-    const app = createApp(new MockAIProvider(), { persistence });
-    const logsRes = await app.request(`/v1/maps/${persistedMapId}/validation-logs`, {
-      headers: { "x-ideamap-subject": "subject-1" }
-    });
-    const snapshotsRes = await app.request(`/v1/maps/${persistedMapId}/hypothesis-snapshots`, {
-      headers: { "x-ideamap-subject": "subject-1" }
-    });
-
-    expect(logsRes.status).toBe(200);
-    expect(snapshotsRes.status).toBe(200);
-    await expect(logsRes.json()).resolves.toMatchObject({ logs: [{ node_local_id: "root" }] });
-    await expect(snapshotsRes.json()).resolves.toMatchObject({ snapshots: [{ node_local_id: "root" }] });
-    expect(persistence.projectCalls).toEqual([
-      `validationLogs:subject-1:${persistedMapId}`,
-      `hypothesisSnapshots:subject-1:${persistedMapId}`
-    ]);
+    await expect(hypothesisRes.json()).resolves.toMatchObject({ hypothesis: { who: "A narrow early adopter segment" } });
+    await expect(validationRes.json()).resolves.toMatchObject({ actions: [{ target: "Five likely early adopters" }] });
+    expect(persistence.projectCalls).toEqual([]);
   });
 
   it.each(["%20", "x".repeat(121)])("rejects invalid export map id %s", async (mapId) => {
