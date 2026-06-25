@@ -145,7 +145,7 @@ curl -s http://localhost:8787/mcp \
   -d '{"jsonrpc":"2.0","id":"tools","method":"tools/list"}'
 ```
 
-LLM/MCP クライアント向けの呼び出し規約は `docs/specs/mcp_server_llm_guide.md` を参照してください。
+MCP の有効化とクライアント設定は `docs/specs/mcp_server_setup.md`、LLM/MCP クライアント向けの呼び出し規約は `docs/specs/mcp_server_llm_guide.md` を参照してください。
 
 SQLite + Prisma persistence をローカルで確認する場合:
 
@@ -161,7 +161,7 @@ make db-migrate
 npm run desktop:dev
 ```
 
-desktop mode では Tauri がローカルAPIを `127.0.0.1` の動的ポートで起動し、SQLite DB は OS の app data directory 配下に置かれます。
+desktop mode では Tauri がローカルAPIを `127.0.0.1` の動的ポートで起動し、SQLite DB は OS の app data directory 配下に置かれます。MCP は desktop 起動時に既定で有効化され、起動ごとの local token が runtime config に渡されます。無効化したい場合は `IDEAMAP_MCP_ENABLED=false` を指定してください。
 
 検証コマンド:
 

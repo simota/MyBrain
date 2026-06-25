@@ -24,4 +24,37 @@ describe("local API server bootstrap", () => {
       await handle.close();
     }
   });
+
+  it("enables MCP from the provided environment", async () => {
+    const handle = await startLocalApi({
+      host: "127.0.0.1",
+      port: 0,
+      env: {
+        ...process.env,
+        IDEAMAP_DESKTOP_MODE: "true",
+        IDEAMAP_MCP_ENABLED: "true",
+        IDEAMAP_MCP_TOKEN: "server-test-mcp-token",
+        DATABASE_URL: "file::memory:"
+      }
+    });
+
+    try {
+      const res = await fetch(`${handle.baseUrl}/mcp`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer server-test-mcp-token"
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: "tools", method: "tools/list" })
+      });
+      expect(res.status).toBe(200);
+      await expect(res.json()).resolves.toMatchObject({
+        result: {
+          tools: expect.arrayContaining([expect.objectContaining({ name: "list_maps" })])
+        }
+      });
+    } finally {
+      await handle.close();
+    }
+  });
 });

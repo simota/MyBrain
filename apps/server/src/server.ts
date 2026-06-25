@@ -1,6 +1,7 @@
 import { serve, type ServerType } from "@hono/node-server";
 import { createAIProvider } from "./aiProvider.js";
 import { createApp, resolveAllowedOrigins, type AppOptions } from "./app.js";
+import { resolveMcpServerOptions } from "./mcp.js";
 
 export interface LocalApiOptions {
   env?: NodeJS.ProcessEnv;
@@ -41,7 +42,8 @@ export function startLocalApi(options: LocalApiOptions = {}): Promise<LocalApiHa
   const port = options.port ?? parsePort(env["PORT"], defaultPort);
   const appOptions: AppOptions = {
     ...options.appOptions,
-    allowedOrigins: options.appOptions?.allowedOrigins ?? resolveAllowedOrigins(env)
+    allowedOrigins: options.appOptions?.allowedOrigins ?? resolveAllowedOrigins(env),
+    mcp: options.appOptions?.mcp ?? resolveMcpServerOptions(env)
   };
   const app = createApp(createAIProvider(env), appOptions);
 

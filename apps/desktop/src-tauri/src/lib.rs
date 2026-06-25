@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{Manager, State};
+use uuid::Uuid;
 
 #[derive(Default)]
 struct ApiState {
@@ -20,6 +21,7 @@ struct ApiState {
 struct LocalApiProcess {
     child: Child,
     base_url: String,
+    mcp: DesktopMcpConfig,
 }
 
 impl Drop for LocalApiProcess {
@@ -34,8 +36,17 @@ impl Drop for LocalApiProcess {
 struct DesktopRuntimeConfig {
     desktop_mode: bool,
     api_base_url: Option<String>,
+    mcp: DesktopMcpConfig,
     startup_error: Option<String>,
     capabilities: DesktopCapabilities,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopMcpConfig {
+    enabled: bool,
+    endpoint_url: Option<String>,
+    token: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -101,13 +112,14 @@ fn desktop_runtime_config(
     app: tauri::AppHandle,
     state: State<'_, ApiState>,
 ) -> Result<DesktopRuntimeConfig, String> {
-    let (api_base_url, startup_error) = match ensure_local_api(&app, &state) {
-        Ok(base_url) => (Some(base_url), None),
-        Err(error) => (None, Some(error)),
+    let (api_base_url, mcp, startup_error) = match ensure_local_api(&app, &state) {
+        Ok(runtime) => (Some(runtime.base_url), runtime.mcp, None),
+        Err(error) => (None, disabled_mcp_config(), Some(error)),
     };
     Ok(DesktopRuntimeConfig {
         desktop_mode: true,
         api_base_url,
+        mcp,
         startup_error,
         capabilities: DesktopCapabilities {
             clipboard: true,
@@ -153,7 +165,16 @@ fn sanitize_file_name(file_name: &str, extension: &str) -> String {
     cleaned
 }
 
-fn ensure_local_api(app: &tauri::AppHandle, state: &State<'_, ApiState>) -> Result<String, String> {
+#[derive(Clone)]
+struct LocalApiRuntime {
+    base_url: String,
+    mcp: DesktopMcpConfig,
+}
+
+fn ensure_local_api(
+    app: &tauri::AppHandle,
+    state: &State<'_, ApiState>,
+) -> Result<LocalApiRuntime, String> {
     let mut guard = state
         .process
         .lock()
@@ -165,7 +186,10 @@ fn ensure_local_api(app: &tauri::AppHandle, state: &State<'_, ApiState>) -> Resu
             .map_err(|error| error.to_string())?
             .is_none()
         {
-            return Ok(process.base_url.clone());
+            return Ok(LocalApiRuntime {
+                base_url: process.base_url.clone(),
+                mcp: process.mcp.clone(),
+            });
         }
         *guard = None;
     }
@@ -181,6 +205,7 @@ fn ensure_local_api(app: &tauri::AppHandle, state: &State<'_, ApiState>) -> Resu
 
     let port = reserve_loopback_port()?;
     let base_url = format!("http://127.0.0.1:{port}");
+    let mcp = desktop_mcp_config(&base_url);
     let mut command = local_api_command()?;
     command
         .env("HOST", "127.0.0.1")
@@ -193,7 +218,20 @@ fn ensure_local_api(app: &tauri::AppHandle, state: &State<'_, ApiState>) -> Resu
         .env(
             "IDEAMAP_CORS_ORIGINS",
             "tauri://localhost,http://tauri.localhost,http://127.0.0.1:5173,http://localhost:5173",
-        )
+        );
+    if mcp.enabled {
+        command.env("IDEAMAP_MCP_ENABLED", "true");
+        if let Some(token) = &mcp.token {
+            command.env("IDEAMAP_MCP_TOKEN", token);
+        }
+        command.env(
+            "IDEAMAP_MCP_SUBJECT",
+            env::var("IDEAMAP_MCP_SUBJECT").unwrap_or_else(|_| "mcp|local".to_string()),
+        );
+    } else {
+        command.env("IDEAMAP_MCP_ENABLED", "false");
+    }
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -205,8 +243,40 @@ fn ensure_local_api(app: &tauri::AppHandle, state: &State<'_, ApiState>) -> Resu
     *guard = Some(LocalApiProcess {
         child,
         base_url: base_url.clone(),
+        mcp: mcp.clone(),
     });
-    Ok(base_url)
+    Ok(LocalApiRuntime { base_url, mcp })
+}
+
+fn desktop_mcp_config(base_url: &str) -> DesktopMcpConfig {
+    if env::var("IDEAMAP_MCP_ENABLED")
+        .map(|value| value == "false")
+        .unwrap_or(false)
+    {
+        return disabled_mcp_config();
+    }
+    let token = env::var("IDEAMAP_MCP_TOKEN")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(generate_mcp_token);
+    DesktopMcpConfig {
+        enabled: true,
+        endpoint_url: Some(format!("{base_url}/mcp")),
+        token: Some(token),
+    }
+}
+
+fn disabled_mcp_config() -> DesktopMcpConfig {
+    DesktopMcpConfig {
+        enabled: false,
+        endpoint_url: None,
+        token: None,
+    }
+}
+
+fn generate_mcp_token() -> String {
+    format!("ideamap-mcp-{}", Uuid::new_v4().simple())
 }
 
 fn local_api_command() -> Result<Command, String> {

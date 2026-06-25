@@ -181,6 +181,7 @@
     "docs/specs/markdown_node_editor.draft.md",
     "docs/specs/mcp_server.md",
     "docs/specs/mcp_server_llm_guide.md",
+    "docs/specs/mcp_server_setup.md",
     "docs/specs/desktop_application.md",
     "docs/specs/export_feature.md",
     "docs/specs/node_type_simplification.md",

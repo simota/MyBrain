@@ -1,6 +1,11 @@
 export interface DesktopRuntimeConfig {
   desktopMode: boolean;
   apiBaseUrl?: string;
+  mcp?: {
+    enabled: boolean;
+    endpointUrl?: string;
+    token?: string;
+  };
   startupError?: string;
   capabilities?: {
     clipboard?: boolean;
@@ -33,6 +38,7 @@ export async function loadDesktopRuntimeConfig(): Promise<DesktopRuntimeConfig |
   } catch (_error: unknown) {
     const config: DesktopRuntimeConfig = {
       desktopMode: true,
+      mcp: { enabled: false },
       startupError: 'デスクトップローカルAPIを起動できませんでした。',
       capabilities: { clipboard: false, fileDialog: false },
     };
