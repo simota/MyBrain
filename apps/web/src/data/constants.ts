@@ -1,7 +1,5 @@
 import type { Mode } from '../domain/types';
 
-export const MAX_VISIBLE_GHOSTS = 6;
-
 export const modes: Mode[] = ['発散', '深掘り', '評価', '実験'];
 
 export type DisplayFilterId = 'parents' | 'children' | 'all';
@@ -61,8 +59,6 @@ export const promptActions: PromptAction[] = [
   { id: 'mvp_slice', label: 'MVPを小さくする', command: '最小MVPに絞って' },
   { id: 'pricing_angle', label: '高単価化する', command: '高単価BtoBに寄せて' },
 ];
-
-export const baseSuggestionChips = promptActions.map((action) => action.label);
 
 // Switching mode pre-selects a sensible default perspective so the next candidate request matches the mode's
 // intent, but the user can still override it afterwards via the command bar chips (not forced).

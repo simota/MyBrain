@@ -1,10 +1,7 @@
-import { makeGhost, makeNode } from '../domain/nodeFactory';
-import type { GhostSuggestion, IdeaNode } from '../domain/types';
+import { makeNode } from '../domain/nodeFactory';
+import type { IdeaNode } from '../domain/types';
 
-// A fresh map starts blank: just the central theme node, no demo branches or ghosts. This is what
-// startTheme / startOver build. The rich `initialNodes` / `initialGhosts` below are NOT the live
-// starting state — they remain as the MockAiClient ghost templates (see lib/ai.ts) and as a sample
-// fixture for tests. They are never shown to the user as the initial map.
+// A fresh map starts blank: just the central theme node, no demo branches.
 export function makeRootNode(theme: string): IdeaNode {
   return makeNode('root', theme, 'root', { left: '44%', top: '40%' }, {
     description: '入力テーマ',
@@ -56,11 +53,4 @@ export const initialNodes: IdeaNode[] = [
     subitems: ['Slack連携', 'Notion連携', '社内文書検索'],
     tone: 'purple',
   }),
-];
-
-export const initialGhosts: GhostSuggestion[] = [
-  makeGhost('ghost-competition', '競合を考える', 'competitor', { left: '12%', top: '36%' }, 'faq', '既存SaaSだけでなく、Notion検索や人力対応も代替になり得ます。'),
-  makeGhost('ghost-barrier', '導入障壁', 'risk', { left: '22%', top: '46%' }, 'faq', '文書整備や権限管理が初期導入の重さになりそうです。', 'danger'),
-  makeGhost('ghost-mvp', 'MVPを考える', 'mvp', { right: '7%', top: '36%' }, 'faq', '最初は手動Botで問い合わせ削減の手応えを測れます。', 'purple'),
-  makeGhost('ghost-willingness', '支払い意欲', 'risk', { right: '16%', top: '46%' }, 'faq', '予算部署と有料PoCへの温度感が未実験です。', 'amber'),
 ];

@@ -1,21 +1,7 @@
 import { z } from "zod";
 
-export const MAX_VISIBLE_CANDIDATES = 6;
-
 const nodeTypeValues = [
   "root",
-  "idea",
-  "customer",
-  "problem",
-  "solution",
-  "revenue",
-  "competitor",
-  "risk",
-  "mvp",
-  "learning"
-] as const;
-
-const suggestionNodeTypeValues = [
   "idea",
   "customer",
   "problem",
@@ -52,44 +38,9 @@ export const GenerateMapRequestSchema = z.object({
   strengths: z.array(z.string().trim().min(1).max(120)).max(10).optional()
 });
 
-export const SuggestionsRequestSchema = z.object({
-  action: z
-    .enum([
-      "initial_map_generation",
-      "customer_deep_dive",
-      "problem_deep_dive",
-      "solution_generation",
-      "competitor_analysis",
-      "critical_review",
-      "hypothesis_generation",
-      "validation_plan_generation"
-    ])
-    .default("problem_deep_dive"),
-  context: z.record(z.string(), z.unknown()).default({})
-});
-
-export const SuggestionNodeIdParamSchema = z.string().trim().min(1).max(120);
 export const ExportMapIdParamSchema = z.string().trim().min(1).max(120);
 export const OptionalPersistedMapIdSchema = z.string().trim().uuid().optional();
 export const OptionalPersistedNodeIdSchema = z.string().trim().uuid().nullable().optional();
-
-export const AcceptSuggestionRequestSchema = z.object({
-  suggestion: z.object({
-    id: z.string().trim().min(1).max(120),
-    label: z.string().trim().min(1).max(120),
-    type: z.enum(suggestionNodeTypeValues).optional(),
-    state: z.literal("suggestion"),
-    reason: z.string().trim().min(1).max(500),
-    initialMarkdown: z.string().trim().min(1).max(20000),
-    confidence: z.enum(["unknown", "low", "medium", "high"]),
-    evidence_level: z.enum(evidenceLevelValues),
-    created_by: z.literal("ai")
-  }),
-  map_id: z.string().trim().min(1).max(120),
-  parent_id: z.string().trim().min(1).max(120).nullable().optional(),
-  position_x: z.number().finite().default(0),
-  position_y: z.number().finite().default(0)
-});
 
 export const HypothesisRequestSchema = z.object({
   map: z.record(z.string(), z.unknown()),
@@ -112,11 +63,9 @@ export const DeleteAccountDataRequestSchema = z
 export type DeleteAccountDataRequest = z.infer<typeof DeleteAccountDataRequestSchema>;
 
 const stringSchema = { type: "string", minLength: 1, maxLength: 500 } as const;
-const suggestionCandidateIdSchema = { type: "string", minLength: 1, maxLength: 120 } as const;
 const confidenceSchema = { enum: ["unknown", "low", "medium", "high"] } as const;
 const evidenceLevelSchema = { enum: evidenceLevelValues } as const;
 const nodeTypeSchema = { enum: nodeTypeValues } as const;
-const suggestionNodeTypeSchema = { enum: suggestionNodeTypeValues } as const;
 const nodeStateSchema = { enum: nodeStateValues } as const;
 
 export const aiV1NodeJsonSchema = {
@@ -158,32 +107,6 @@ export const aiV1NodeJsonSchema = {
   }
 } as const;
 
-export const aiV1SuggestionCandidateJsonSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: [
-    "id",
-    "label",
-    "state",
-    "reason",
-    "initial_markdown",
-    "confidence",
-    "evidence_level",
-    "created_by"
-  ],
-  properties: {
-    id: suggestionCandidateIdSchema,
-    label: { type: "string", minLength: 1, maxLength: 120 },
-    type: suggestionNodeTypeSchema,
-    state: { const: "suggestion" },
-    reason: { type: "string", minLength: 1, maxLength: 500 },
-    initial_markdown: { type: "string", minLength: 1, maxLength: 20000 },
-    confidence: confidenceSchema,
-    evidence_level: evidenceLevelSchema,
-    created_by: { const: "ai" }
-  }
-} as const;
-
 export const aiV1Schemas = {
   map: {
     $id: "ai.v1.map",
@@ -211,22 +134,6 @@ export const aiV1Schemas = {
             created_by: { enum: ["user", "ai"] }
           }
         }
-      },
-      questions: { type: "array", maxItems: 6, items: stringSchema }
-    }
-  },
-  suggestions: {
-    $id: "ai.v1.suggestions-response",
-    type: "object",
-    additionalProperties: false,
-    required: ["schema_version", "candidates", "questions"],
-    properties: {
-      schema_version: { const: "ai.v1" },
-      candidates: {
-        type: "array",
-        minItems: 0,
-        maxItems: MAX_VISIBLE_CANDIDATES,
-        items: aiV1SuggestionCandidateJsonSchema
       },
       questions: { type: "array", maxItems: 6, items: stringSchema }
     }

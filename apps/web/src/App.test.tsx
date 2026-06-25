@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from './App';
-import { initialGhosts, initialNodes } from './data/seed';
+import { initialNodes } from './data/seed';
 
 const CANVAS_ID = 'canvas-1';
 const CANVAS_DOC_KEY = `ideamap.canvas.${CANVAS_ID}.v1`;
@@ -23,7 +23,6 @@ function seedSampleCanvas(theme: string) {
       mode: '深掘り',
       nodes,
       connections: [],
-      ghosts: initialGhosts,
       nodeComments: [],
       selectedNodeId: 'root',
       selectedPromptActionId: 'customer_profile',
@@ -192,11 +191,9 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: /営業支援/ }));
-    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
 
     expect(screen.getByRole('button', { name: /営業支援/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
-    expect(screen.getByText(/営業支援で顧客像を具体化して/)).toBeInTheDocument();
   });
 
   test('moves a node with pointer drag and keeps links reactive', async () => {
@@ -526,7 +523,7 @@ describe('App behavior', () => {
     expect(screen.getAllByRole('heading', { level: 1, name: '製造業営業支援' }).length).toBeGreaterThan(0);
   });
 
-  test('supports keyboard shortcuts for node navigation, creation, command focus, and ghost generation', async () => {
+  test('supports keyboard shortcuts for node navigation and creation', async () => {
     const user = await renderStartedApp();
 
     await user.keyboard('{Tab}');
@@ -534,30 +531,6 @@ describe('App behavior', () => {
 
     await user.keyboard('{Enter}');
     expect(screen.getByRole('heading', { level: 1, name: '新規ノード' })).toBeInTheDocument();
-
-    await user.keyboard('{Meta>}k{/Meta}');
-    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
-    await user.keyboard('{Meta>}k{/Meta}');
-    expect(screen.getByRole('button', { name: '候補を生成' })).toHaveFocus();
-
-    await user.keyboard('[Space]');
-    // An explicit request auto-reveals the ghost frame, so the candidates show without a manual expand.
-    expect(await screen.findByLabelText('顧客セグメント ゴースト候補')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /候補.*を最小化/ })).toBeInTheDocument();
-  });
-
-  test('accepting a ghost turns it into a selected confirmed node', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
-    await user.click(await screen.findByRole('button', { name: /候補.*を表示/ }));
-    const ghost = screen.getByLabelText('競合を考える ゴースト候補');
-    await user.click(within(ghost).getByRole('button', { name: '正式ノードにする' }));
-
-    expect(screen.queryByLabelText('競合を考える ゴースト候補')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /競合を考える/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { level: 1, name: '競合を考える' })).toBeInTheDocument();
-    expect(screen.queryByText('正式ノード・実験案')).not.toBeInTheDocument();
   });
 
   test('toggles fullscreen to hide app chrome and restores it on exit', async () => {
@@ -589,35 +562,6 @@ describe('App behavior', () => {
     expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
   });
 
-  test('candidate frame is minimized by default and toggles open and closed', async () => {
-    const user = await renderStartedApp();
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
-
-    // Default minimized: ghost cards are not rendered, only a count toggle.
-    expect(screen.queryByLabelText('競合を考える ゴースト候補')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /候補.*を表示/ }));
-    expect(screen.getByLabelText('競合を考える ゴースト候補')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /候補.*を最小化/ }));
-    expect(screen.queryByLabelText('競合を考える ゴースト候補')).not.toBeInTheDocument();
-  });
-
-  test('an explicit candidate request auto-reveals the minimized ghost frame', async () => {
-    const user = await renderStartedApp();
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
-
-    // Seeded candidates stay minimized until the user asks — no auto-show on mere selection.
-    expect(screen.queryByLabelText('競合を考える ゴースト候補')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
-    await user.click(screen.getByRole('button', { name: '候補を生成' }));
-
-    // The request expands the frame on its own, so the fresh candidates are visible immediately.
-    expect(await screen.findByLabelText('顧客セグメント ゴースト候補')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /候補.*を最小化/ })).toBeInTheDocument();
-  });
-
   test('a long-press on a node opens its context menu (touch parity for right-click)', async () => {
     await renderStartedApp();
     const canvas = screen.getByLabelText('思考キャンバス領域');
@@ -639,53 +583,6 @@ describe('App behavior', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  test('requesting candidates refreshes ghost candidates without confirming them', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
-    await user.click(await screen.findByRole('button', { name: /候補.*を表示/ }));
-    const ghost = screen.getByLabelText('競合を考える ゴースト候補');
-    await user.click(within(ghost).getByRole('button', { name: '候補から外す' }));
-    expect(screen.queryByLabelText('競合を考える ゴースト候補')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
-    await user.click(screen.getByRole('button', { name: '候補を生成' }));
-
-    expect(await screen.findByLabelText('顧客セグメント ゴースト候補')).toBeInTheDocument();
-    expect(screen.getByText('ゴースト候補を更新しました。正式化するまで正式ノードではありません。')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /顧客セグメント/ })).not.toBeInTheDocument();
-  });
-
-  test('selecting a prompt chip changes the next ghost refresh action', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
-    await user.click(await screen.findByRole('button', { name: /候補.*を表示/ }));
-    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
-    await user.click(screen.getByRole('button', { name: 'MVPを小さくする' }));
-    expect(screen.getByRole('button', { name: 'MVPを小さくする' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/社内FAQで最小MVPに絞って/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '候補を生成' }));
-
-    expect(await screen.findByLabelText('手動で代替 ゴースト候補')).toBeInTheDocument();
-    expect(screen.queryByLabelText('顧客セグメント ゴースト候補')).not.toBeInTheDocument();
-  });
-
-  test('generates deepening ghost candidates for the problem category', async () => {
-    const user = await renderStartedApp();
-
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
-    await user.click(await screen.findByRole('button', { name: /候補.*を表示/ }));
-    await user.click(screen.getByRole('button', { name: /候補を作成/ }));
-    await user.click(screen.getByRole('button', { name: '課題を深掘り' }));
-    await user.click(screen.getByRole('button', { name: '候補を生成' }));
-
-    expect(await screen.findByLabelText('切実な課題 ゴースト候補')).toBeInTheDocument();
-    expect(screen.getByText(/社内FAQで切実な課題を深掘りして/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /切実な課題/ })).not.toBeInTheDocument();
   });
 
   test('defaults to all nodes with node content visible on the started map', async () => {
@@ -975,7 +872,6 @@ describe('Canvas home CRUD', () => {
         mode: '深掘り',
         nodes,
         connections: [],
-        ghosts: [],
         nodeComments: [],
         selectedNodeId: 'root',
         selectedPromptActionId: 'customer_profile',

@@ -1,4 +1,4 @@
-import type { GhostSuggestion, IdeaNode } from './types';
+import type { IdeaNode } from './types';
 
 // Depth = distance from a root along the parentId chain. A node with no parent (the central root or
 // a standalone idea) is depth 0; each parent hop adds 1. Used to drive the per-level node colouring.
@@ -28,9 +28,4 @@ export function computeNodeDepths(nodes: IdeaNode[]): Map<string, number> {
 
   for (const node of nodes) depthOf(node.id, new Set());
   return depths;
-}
-
-// A ghost is a candidate child of its parent, so it sits one level below it.
-export function ghostDepth(ghost: GhostSuggestion, nodeDepths: Map<string, number>): number {
-  return (nodeDepths.get(ghost.parentId) ?? 0) + 1;
 }

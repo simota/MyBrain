@@ -8,8 +8,6 @@ import {
   type ImportLocalDraftRequest,
   type SaveMapRequest
 } from "../persistenceSchemas.js";
-import type { AcceptSuggestionInput } from "../aiProvider.js";
-import type { IdeaNode } from "../types.js";
 import type { DeleteAccountDataRequest } from "../schemas.js";
 
 export interface ImportLocalDraftResult {
@@ -85,7 +83,6 @@ export interface PersistenceService {
   createMap(externalSubjectId: string, input: CreateMapRequest): Promise<MapSummary>;
   getMap(externalSubjectId: string, mapId: string): Promise<PersistedMapDocument | null>;
   saveMap(externalSubjectId: string, mapId: string, input: SaveMapRequest): Promise<SaveMapResult>;
-  acceptSuggestion(externalSubjectId: string, input: AcceptSuggestionInput): Promise<IdeaNode | null>;
   exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null>;
   deleteMap(externalSubjectId: string, mapId: string): Promise<boolean>;
   deleteAccountData(externalSubjectId: string, input: DeleteAccountDataRequest): Promise<DeleteAccountDataResult>;
@@ -252,50 +249,6 @@ export class PrismaPersistenceService implements PersistenceService {
 
     const saved = await this.loadMapDocument(externalSubjectId, mapId);
     return saved ? { status: "ok", document: saved } : { status: "not_found" };
-  }
-
-  async acceptSuggestion(externalSubjectId: string, input: AcceptSuggestionInput): Promise<IdeaNode | null> {
-    const map = await this.loadMap(externalSubjectId, input.map_id);
-    if (!map) return null;
-
-    const parentId = input.parent_id && isUuid(input.parent_id) && (await this.nodeBelongsToMap(input.map_id, input.parent_id)) ? input.parent_id : null;
-
-    const node = await this.client.$transaction(async (tx) => {
-      const created = await tx.node.create({
-        data: {
-          mapId: input.map_id,
-          parentId,
-          label: input.suggestion.label,
-          type: upper(input.suggestion.type ?? "idea"),
-          state: "CONFIRMED",
-          richContentJson: input.suggestion.initialMarkdown
-            ? ({ body: input.suggestion.initialMarkdown, updatedAt: new Date().toISOString() } as Prisma.InputJsonValue)
-            : Prisma.DbNull,
-          positionX: input.position_x,
-          positionY: input.position_y,
-          confidence: upper(input.suggestion.confidence),
-          evidenceLevel: upper(input.suggestion.evidence_level),
-          createdBy: "USER"
-        }
-      });
-
-      if (parentId) {
-        await tx.edge.create({
-          data: {
-            mapId: input.map_id,
-            sourceNodeId: parentId,
-            targetNodeId: created.id,
-            type: "HIERARCHY",
-            state: "CONFIRMED",
-            createdBy: "USER"
-          }
-        });
-      }
-
-      return created;
-    });
-
-    return ideaNode(node);
   }
 
   async exportMarkdown(externalSubjectId: string, mapId: string): Promise<string | null> {
@@ -491,17 +444,6 @@ export class PrismaPersistenceService implements PersistenceService {
     });
   }
 
-  private async nodeBelongsToMap(mapId: string, nodeId: string) {
-    const node = await this.client.node.findFirst({
-      where: {
-        id: nodeId,
-        mapId,
-        deletedAt: null
-      },
-      select: { id: true }
-    });
-    return node !== null;
-  }
 }
 
 export function createPrismaPersistenceService(): PersistenceService {
@@ -529,44 +471,6 @@ function mapSummary(map: PrismaMap): MapSummary {
   };
 }
 
-function ideaNode(node: {
-  id: string;
-  mapId: string;
-  parentId: string | null;
-  label: string;
-  type: string;
-  state: string;
-  description: string;
-  markdownContentJson?: Prisma.JsonValue | null;
-  positionX: number;
-  positionY: number;
-  collapsed: boolean;
-  confidence: string;
-  evidenceLevel: string;
-  createdBy: string;
-  createdAt: Date;
-  updatedAt: Date;
-}): IdeaNode {
-  return {
-    id: node.id,
-    map_id: node.mapId,
-    parent_id: node.parentId,
-    label: node.label,
-    type: lower(node.type) as IdeaNode["type"],
-    state: lower(node.state) as IdeaNode["state"],
-    description: node.description,
-    rich_content_json: node.markdownContentJson,
-    position_x: node.positionX,
-    position_y: node.positionY,
-    collapsed: node.collapsed,
-    confidence: lower(node.confidence) as IdeaNode["confidence"],
-    evidence_level: lower(node.evidenceLevel) as IdeaNode["evidence_level"],
-    created_by: lower(node.createdBy) as IdeaNode["created_by"],
-    created_at: node.createdAt.toISOString(),
-    updated_at: node.updatedAt.toISOString()
-  };
-}
-
 function buildMapMarkdown(document: PersistedMapDocument): string {
   return [
     `# ${document.map.title}`,
@@ -591,18 +495,6 @@ function buildMapMarkdown(document: PersistedMapDocument): string {
 function nodeMarkdown(value: unknown): string {
   if (!value || typeof value !== "object" || typeof (value as { body?: unknown }).body !== "string") return "";
   return (value as { body: string }).body.trim();
-}
-
-function lower(value: string): string {
-  return value.toLowerCase();
-}
-
-function upper<T extends string>(value: T): Uppercase<T> {
-  return value.toUpperCase() as Uppercase<T>;
-}
-
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 type TransactionClient = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];

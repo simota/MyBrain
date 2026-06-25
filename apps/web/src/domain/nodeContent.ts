@@ -1,5 +1,5 @@
-import { initialMarkdownFromText, normalizeMarkdownContent } from './markdownContent';
-import type { GhostSuggestion, IdeaNode, NodeMarkdownContent, NodeType } from './types';
+import { normalizeMarkdownContent } from './markdownContent';
+import type { IdeaNode, NodeMarkdownContent, NodeType } from './types';
 
 export type NodeDisplayMarker = {
   label: string;
@@ -26,10 +26,6 @@ export function isRootNode(node: Pick<IdeaNode, 'parentId' | 'id' | 'type'>): bo
 
 export function normalizeNodeMarkdownContent(node: IdeaNode): NodeMarkdownContent {
   return normalizeMarkdownContent(node.markdownContent);
-}
-
-export function normalizeGhostInitialMarkdown(ghost: GhostSuggestion): string {
-  return ghost.initialMarkdown.trim() || initialMarkdownFromText({ label: ghost.label, reason: ghost.reason });
 }
 
 export function deriveNodeDisplayMarker(node: IdeaNode): NodeDisplayMarker {

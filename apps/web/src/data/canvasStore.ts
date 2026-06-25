@@ -56,6 +56,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function stripRemovedDraftFields(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const { ghosts: _removedGhosts, ...draft } = value;
+  return draft;
+}
+
 function parseIndex(raw: string | null): CanvasIndex | null {
   if (!raw) return null;
   try {
@@ -111,7 +117,7 @@ function migrateLegacyDraft(storage: Storage): CanvasIndex | null {
   };
 
   try {
-    storage.setItem(canvasDocKey(id), raw);
+    storage.setItem(canvasDocKey(id), JSON.stringify(stripRemovedDraftFields(draft)));
     storage.setItem(INDEX_KEY, JSON.stringify(index));
     storage.removeItem(LEGACY_DRAFT_KEY);
   } catch (_error: unknown) {
@@ -158,7 +164,7 @@ export function readCanvasDoc(id: string): unknown | null {
 
   try {
     const raw = storage.getItem(canvasDocKey(id));
-    return raw ? JSON.parse(raw) : null;
+    return raw ? stripRemovedDraftFields(JSON.parse(raw)) : null;
   } catch (_error: unknown) {
     return null;
   }

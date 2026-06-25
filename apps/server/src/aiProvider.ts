@@ -1,31 +1,24 @@
 import type {
   AIHypothesisResponse,
   AIMapResponse,
-  AISuggestionsResponse,
   AIValidationResponse,
   IdeaEdge,
   IdeaNode,
-  NodeType,
-  SuggestionCandidate
+  NodeType
 } from "./types.js";
 import type {
-  AcceptSuggestionRequestSchema,
   GenerateMapRequestSchema,
   HypothesisRequestSchema,
-  SuggestionsRequestSchema,
   ValidationRequestSchema
 } from "./schemas.js";
 import type { z } from "zod";
 
 export type GenerateMapInput = z.infer<typeof GenerateMapRequestSchema>;
-export type SuggestionsInput = z.infer<typeof SuggestionsRequestSchema> & { nodeId: string };
-export type AcceptSuggestionInput = z.infer<typeof AcceptSuggestionRequestSchema>;
 export type HypothesisInput = z.infer<typeof HypothesisRequestSchema>;
 export type ValidationInput = z.infer<typeof ValidationRequestSchema>;
 
 export interface AIProvider {
   generateMap(input: GenerateMapInput): Promise<unknown>;
-  generateSuggestions(input: SuggestionsInput): Promise<unknown>;
   generateHypothesis(input: HypothesisInput): Promise<unknown>;
   generateValidation(input: ValidationInput): Promise<unknown>;
 }
@@ -49,20 +42,6 @@ function node(id: string, mapId: string, label: string, type: NodeType, x: numbe
     created_by: "ai",
     created_at: fixedNow,
     updated_at: fixedNow
-  };
-}
-
-function candidate(id: string, label: string, type: NonNullable<SuggestionCandidate["type"]>, reason: string): SuggestionCandidate {
-  return {
-    id,
-    label,
-    type,
-    state: "suggestion",
-    reason,
-    initial_markdown: reason,
-    confidence: "low",
-    evidence_level: "assumption",
-    created_by: "ai"
   };
 }
 
@@ -94,23 +73,6 @@ export class MockAIProvider implements AIProvider {
       nodes,
       edges,
       questions: ["Which customer segment has the strongest repeated pain?"]
-    };
-  }
-
-  async generateSuggestions(input: SuggestionsInput): Promise<AISuggestionsResponse> {
-    const prefix = input.action.replaceAll("_", "-");
-    return {
-      schema_version: "ai.v1",
-      candidates: [
-        candidate(`${prefix}-customer`, "Narrow the first customer segment", "customer", "A tighter customer slice makes interviews easier."),
-        candidate(`${prefix}-problem`, "Name the repeated manual task", "problem", "Repeated manual work is easier to validate than broad dissatisfaction."),
-        candidate(`${prefix}-risk`, "Identify the riskiest assumption", "risk", "The next validation should focus on the highest uncertainty.")
-      ],
-      questions: [
-        "Who experiences this issue every week?",
-        "What do they do today instead?",
-        "What evidence would change the next decision?"
-      ]
     };
   }
 
@@ -146,10 +108,6 @@ export class MockAIProvider implements AIProvider {
 
 class UnavailableAIProvider implements AIProvider {
   async generateMap(_input: GenerateMapInput): Promise<unknown> {
-    return { schema_version: "ai.v1", provider_status: "unavailable" };
-  }
-
-  async generateSuggestions(_input: SuggestionsInput): Promise<unknown> {
     return { schema_version: "ai.v1", provider_status: "unavailable" };
   }
 

@@ -9,8 +9,7 @@ import type { IdeaNode, NodePosition } from './types';
  *
  * Reads ONLY the parent/child tree (`parentId`, resolved cycle/orphan-safe via `computeNodeDepths`),
  * the original array order, and each node's rendered HEIGHT (driven by its subitem count), and
- * returns one `{ left, top }` % position per node. It positions CONFIRMED nodes only — ghost
- * suggestions and custom `connections` are never laid out here.
+ * returns one `{ left, top }` % position per node. Custom `connections` are never laid out here.
  *
  * Shape: a balanced, two-sided horizontal mind-map. The theme sits at the CENTRE; its first-level
  * branches radiate to the LEFT and RIGHT (split to balance each side's vertical extent). Each branch

@@ -150,7 +150,7 @@ describe('computeAutoLayout (radial / bilateral)', () => {
   });
 
   test('AC-010 an orphan (parent id not present) is laid out, not dropped', () => {
-    const nodes = [node('root', undefined, 'root'), node('a', 'root'), node('orphan', 'ghost-missing')];
+    const nodes = [node('root', undefined, 'root'), node('a', 'root'), node('orphan', 'missing-parent')];
     const layout = computeAutoLayout(nodes);
 
     expect(layout.has('orphan')).toBe(true);

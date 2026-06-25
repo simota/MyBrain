@@ -40,17 +40,6 @@ const validDraft: LocalIdeaMapDraft = {
       kind: "custom"
     }
   ],
-  ghosts: [
-    {
-      id: "ghost-problem-1",
-      label: "情報が散らばる",
-      type: "problem",
-      reason: "深掘り候補として保持する。",
-      initialMarkdown: "深掘り候補として保持する。",
-      position: { left: "75%", top: "60%" },
-      parentId: "customer-1"
-    }
-  ],
   nodeComments: [
     {
       id: "local-comment-1",
@@ -66,7 +55,7 @@ const validDraft: LocalIdeaMapDraft = {
 };
 
 describe("persistence draft schemas", () => {
-  it("maps a local map draft into a persistence document without persisting ghosts", () => {
+  it("maps a local map draft into a persistence document", () => {
     const parsed = LocalIdeaMapDraftSchema.safeParse(validDraft);
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw new Error("valid draft did not parse");
@@ -83,7 +72,6 @@ describe("persistence draft schemas", () => {
     expect(mapped.nodes.find((node) => node.localId === "customer-1")?.markdownContentJson).toEqual(expect.objectContaining({
       body: expect.stringContaining("見積もり準備を短縮できる")
     }));
-    expect(mapped.nodes.some((node) => node.localId === "ghost-problem-1")).toBe(false);
   });
 
   it("converts percentage-like CSS positions into numeric coordinates", () => {

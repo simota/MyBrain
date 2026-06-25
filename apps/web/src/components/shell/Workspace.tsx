@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { MindMapCanvas } from '../canvas/MindMapCanvas';
 import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawer';
 import { ThinkingPanel } from '../panel/ThinkingPanel';
@@ -143,16 +143,10 @@ export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, 
         return;
       }
 
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        document.querySelector<HTMLButtonElement>('[data-command-trigger="true"]')?.focus();
-        return;
-      }
-
       if (event.key === 'Tab') {
         // Only hijack Tab for node cycling while the user is already inside the canvas
-        // (focus on a node or nothing). Elsewhere, let native Tab reach the command bar,
-        // ghost actions, and the thinking panel so the keyboard flow is never trapped.
+        // (focus on a node or nothing). Elsewhere, let native Tab reach controls and the thinking
+        // panel so the keyboard flow is never trapped.
         const active = document.activeElement;
         const insideCanvas = !active || active === document.body || active.classList.contains('map-node');
         if (!insideCanvas) return;
@@ -210,11 +204,6 @@ export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, 
         return;
       }
 
-      if (event.key === ' ') {
-        event.preventDefault();
-        await ideaMap.requestGhosts();
-      }
-
       if (event.key.toLowerCase() === 'p' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         // "P" toggles the right Thinking Panel collapsed/expanded. Bare key only; no modifier.
         event.preventDefault();
@@ -239,23 +228,6 @@ export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, 
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [isFullscreen]);
-
-  // When candidates land after an explicit request, move focus to the first ghost action
-  // so keyboard users can complete the accept/dismiss loop without hunting for it.
-  const previousAiStatus = useRef(ideaMap.aiRequestStatus);
-  useEffect(() => {
-    const justBecameReady = previousAiStatus.current !== 'ready' && ideaMap.aiRequestStatus === 'ready';
-    previousAiStatus.current = ideaMap.aiRequestStatus;
-    if (!justBecameReady || ideaMap.visibleGhosts.length === 0) return;
-
-    // Land on the first ghost action when expanded; otherwise on the minimized suggestion toggle.
-    requestAnimationFrame(() => {
-      const target =
-        document.querySelector<HTMLButtonElement>('.ghost-actions button') ??
-        document.querySelector<HTMLButtonElement>('.ghost-toggle');
-      target?.focus();
-    });
-  }, [ideaMap.aiRequestStatus, ideaMap.visibleGhosts.length]);
 
   return (
     <div
@@ -306,23 +278,14 @@ export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, 
           nodes={ideaMap.nodes}
           connections={ideaMap.connections}
           selectedNode={ideaMap.selectedNode}
-          visibleGhosts={ideaMap.visibleGhosts}
-          acceptedCount={ideaMap.acceptedCount}
-          aiRequestStatus={ideaMap.aiRequestStatus}
           displayFilter={displayFilter}
           showNodeDetails={showNodeDetails}
-          selectedPromptActionId={ideaMap.selectedPromptActionId}
           canUndo={ideaMap.canUndo}
           canRedo={ideaMap.canRedo}
           onUndo={ideaMap.undo}
           onRedo={ideaMap.redo}
           onAutoLayout={ideaMap.autoLayout}
           onSelectNode={ideaMap.setSelectedNodeId}
-          onSelectPromptAction={ideaMap.setSelectedPromptActionId}
-          onAcceptGhost={ideaMap.acceptGhost}
-          onDismissGhost={ideaMap.dismissGhost}
-          onAlternativeGhost={ideaMap.requestAlternative}
-          onRequestGhosts={ideaMap.requestGhosts}
           onMoveNode={ideaMap.moveNode}
           onStartMove={ideaMap.startMove}
           onCommitMove={ideaMap.commitMove}

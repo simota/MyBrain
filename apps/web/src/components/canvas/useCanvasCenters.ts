@@ -1,25 +1,23 @@
 /**
  * Custom hook that measures and tracks the visual center of every rendered
- * node and ghost card on the canvas, plus the canvas pixel dimensions.
+ * node card on the canvas, plus the canvas pixel dimensions.
  *
  * Centers are measured in the VIEWPORT-INDEPENDENT "base" space (the position each card would
  * occupy at the identity viewport). The viewport transform is re-applied analytically per render by
  * the caller, so a pan/zoom frame never forces a DOM re-measure — measurement is driven only by the
- * geometry that actually moves cards relative to each other (node/ghost set, selection, ghost
- * expansion, live drag, and each auto-layout reflow frame).
+ * geometry that actually moves cards relative to each other (node set, selection, live drag, and
+ * each auto-layout reflow frame).
  *
  * Uses a ResizeObserver so measurements stay current when the canvas resizes.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import type { GhostSuggestion, IdeaNode } from '../../domain/types';
+import type { IdeaNode } from '../../domain/types';
 import { viewBoxToBaseCenter, type Viewport } from './MindMapCanvas.geometry';
 import type { CanvasSize, LinkPoint } from './MindMapCanvas.geometry';
 
 interface UseCanvasCentersOptions {
   canvasRef: RefObject<HTMLElement | null>;
   nodes: IdeaNode[];
-  visibleGhosts: GhostSuggestion[];
-  ghostsExpanded: boolean;
   selectedNodeId: string;
   dragState: unknown;
   viewport: Viewport;
@@ -39,8 +37,6 @@ interface UseCanvasCentersResult {
 export function useCanvasCenters({
   canvasRef,
   nodes,
-  visibleGhosts,
-  ghostsExpanded,
   selectedNodeId,
   dragState,
   viewport,
@@ -48,7 +44,7 @@ export function useCanvasCenters({
 }: UseCanvasCentersOptions): UseCanvasCentersResult {
   // Real measured canvas pixel size; null until first layout.
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
-  // Measured visual CENTER of each rendered node/ghost in IDENTITY-viewport viewBox units (0–100).
+  // Measured visual CENTER of each rendered node in IDENTITY-viewport viewBox units (0–100).
   // Links are drawn between these real centers — not derived from `node.position` — because CSS
   // transforms on `.map-node` (root `translateX(-50%)`, root/focus `scale()`, hover `translateY`)
   // move the card away from its `position`, so only the rendered rect tells us where the card is.
@@ -84,8 +80,8 @@ export function useCanvasCenters({
           size,
         );
       const next = new Map<string, LinkPoint>();
-      canvas.querySelectorAll<HTMLElement>('[data-node-id], [data-ghost-id]').forEach((element) => {
-        const key = element.dataset.nodeId ?? element.dataset.ghostId;
+      canvas.querySelectorAll<HTMLElement>('[data-node-id]').forEach((element) => {
+        const key = element.dataset.nodeId;
         if (!key) return;
         const box = element.getBoundingClientRect();
         next.set(key, toBase(box.left + box.width / 2, box.top + box.height / 2));
@@ -98,12 +94,12 @@ export function useCanvasCenters({
     const observer = new ResizeObserver(measure);
     observer.observe(canvas);
     return () => observer.disconnect();
-    // Re-measure whenever the rendered cards move RELATIVE to each other: node/ghost sets, selection
-    // (changes the focused card size), ghost expansion, live drag (the dragged card re-renders each
-    // move), and each auto-layout reflow frame (measureTick) while cards glide under a CSS
-    // transition. The viewport (pan/zoom) is deliberately NOT a dependency — it moves every card
-    // uniformly and is re-applied analytically by the caller, so it needs no DOM re-measure.
-  }, [canvasRef, nodes, visibleGhosts, ghostsExpanded, selectedNodeId, dragState, measureTick]);
+    // Re-measure whenever the rendered cards move RELATIVE to each other: node set, selection
+    // (changes the focused card size), live drag (the dragged card re-renders each move), and each
+    // auto-layout reflow frame (measureTick) while cards glide under a CSS transition. The viewport
+    // (pan/zoom) is deliberately NOT a dependency — it moves every card uniformly and is re-applied
+    // analytically by the caller, so it needs no DOM re-measure.
+  }, [canvasRef, nodes, selectedNodeId, dragState, measureTick]);
 
   return { canvasSize, baseCenters };
 }

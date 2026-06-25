@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { computeNodeDepths, ghostDepth } from './depth';
-import type { GhostSuggestion, IdeaNode } from './types';
+import { computeNodeDepths } from './depth';
+import type { IdeaNode } from './types';
 
 function node(id: string, parentId?: string): IdeaNode {
   return {
@@ -32,7 +32,7 @@ describe('computeNodeDepths', () => {
   });
 
   test('a parentId pointing at a missing node falls back to depth 0', () => {
-    const depths = computeNodeDepths([node('child', 'ghost-parent')]);
+    const depths = computeNodeDepths([node('child', 'missing-parent')]);
 
     expect(depths.get('child')).toBe(0);
   });
@@ -42,22 +42,5 @@ describe('computeNodeDepths', () => {
 
     expect(depths.get('a')).toBeTypeOf('number');
     expect(depths.get('b')).toBeTypeOf('number');
-  });
-});
-
-describe('ghostDepth', () => {
-  test('is one level below its parent node', () => {
-    const depths = computeNodeDepths([node('a'), node('b', 'a')]);
-    const ghost: GhostSuggestion = {
-      id: 'ghost-1',
-      label: 'g',
-      type: 'risk',
-      reason: 'r',
-      initialMarkdown: 'r',
-      position: { left: '0%', top: '0%' },
-      parentId: 'b',
-    };
-
-    expect(ghostDepth(ghost, depths)).toBe(2);
   });
 });

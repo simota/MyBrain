@@ -1,4 +1,4 @@
-import type { GhostSuggestion, IdeaNode, MindMapConnection, Mode, NodeComment } from '../domain/types';
+import type { IdeaNode, MindMapConnection, Mode, NodeComment } from '../domain/types';
 import type { PromptActionId } from '../data/constants';
 
 const LOCAL_SUBJECT_KEY = 'ideamap.persistence-subject.v1';
@@ -20,7 +20,6 @@ export interface LocalIdeaMapDraft {
   mode: Mode;
   nodes: IdeaNode[];
   connections: MindMapConnection[];
-  ghosts: GhostSuggestion[];
   nodeComments: NodeComment[];
   selectedNodeId: string;
   selectedPromptActionId: PromptActionId;

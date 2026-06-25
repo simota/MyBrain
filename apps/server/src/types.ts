@@ -58,24 +58,6 @@ export interface IdeaEdge {
   created_by: CreatedBy;
 }
 
-export interface SuggestionCandidate {
-  id: string;
-  label: string;
-  type?: Exclude<NodeType, "root">;
-  state: "suggestion";
-  reason: string;
-  initial_markdown: string;
-  confidence: "unknown" | "low" | "medium" | "high";
-  evidence_level: EvidenceLevel;
-  created_by: "ai";
-}
-
-export interface AISuggestionsResponse {
-  schema_version: "ai.v1";
-  candidates: SuggestionCandidate[];
-  questions: string[];
-}
-
 export interface AIMapResponse {
   schema_version: "ai.v1";
   root: IdeaNode;

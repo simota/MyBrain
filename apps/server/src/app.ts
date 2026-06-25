@@ -1,6 +1,5 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { randomUUID } from "node:crypto";
 import type { AIProvider } from "./aiProvider.js";
 import { createAIProvider } from "./aiProvider.js";
 import { createAuthResolver, type AuthResolver } from "./auth.js";
@@ -15,17 +14,13 @@ import {
   SaveMapRequestSchema
 } from "./persistenceSchemas.js";
 import {
-  AcceptSuggestionRequestSchema,
   DeleteAccountDataRequestSchema,
   ExportMapIdParamSchema,
   GenerateMapRequestSchema,
   HypothesisRequestSchema,
-  SuggestionNodeIdParamSchema,
-  SuggestionsRequestSchema,
   ValidationRequestSchema,
   aiV1Schemas
 } from "./schemas.js";
-import type { IdeaNode } from "./types.js";
 
 type AppVariables = {
   requestId: string;
@@ -73,34 +68,6 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-function acceptedNode(input: {
-  suggestion: { id: string; label: string; type?: Exclude<IdeaNode["type"], "root"> | undefined; initialMarkdown: string };
-  map_id: string;
-  parent_id?: string | null | undefined;
-  position_x: number;
-  position_y: number;
-}): IdeaNode {
-  const now = new Date().toISOString();
-  return {
-    id: `node-${randomUUID()}`,
-    map_id: input.map_id,
-    parent_id: input.parent_id ?? null,
-    label: input.suggestion.label,
-    type: input.suggestion.type ?? "idea",
-    state: "confirmed",
-    description: "",
-    rich_content_json: { body: input.suggestion.initialMarkdown, updatedAt: now },
-    position_x: input.position_x,
-    position_y: input.position_y,
-    collapsed: false,
-    confidence: "unknown",
-    evidence_level: "assumption",
-    created_by: "user",
-    created_at: now,
-    updated_at: now
-  };
-}
-
 const openApiDocument = {
   openapi: "3.1.0",
   info: {
@@ -113,8 +80,6 @@ const openApiDocument = {
     "/v1/maps:generate": { post: { responses: { "200": { description: "generated map" } } } },
     "/v1/maps:import-local-draft": { post: { responses: { "201": { description: "imported persisted map" } } } },
     "/v1/maps/{mapId}": { get: { responses: { "200": { description: "complete map document" } } }, put: { responses: { "200": { description: "saved map document" } } }, delete: { responses: { "204": { description: "soft deleted map" } } } },
-    "/v1/nodes/{nodeId}/suggestions": { post: { responses: { "200": { description: "suggestions" } } } },
-    "/v1/suggestions:accept": { post: { responses: { "200": { description: "confirmed node" } } } },
     "/v1/hypothesis:generate": { post: { responses: { "200": { description: "hypothesis" } } } },
     "/v1/validation:generate": { post: { responses: { "200": { description: "validation actions" } } } },
     "/v1/maps/{mapId}/export": { get: { responses: { "200": { description: "markdown export" } } } },
@@ -124,7 +89,6 @@ const openApiDocument = {
   components: {
     schemas: {
       aiV1Map: aiV1Schemas.map,
-      aiV1Suggestions: aiV1Schemas.suggestions,
       aiV1Hypothesis: aiV1Schemas.hypothesis,
       aiV1Validation: aiV1Schemas.validation
     }
@@ -210,43 +174,6 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
       return invalidAIOutput(c);
     }
     return c.json(validated.value);
-  });
-
-  app.post("/v1/nodes/:nodeId/suggestions", aiRouteLimit, async (c) => {
-    const parsedNodeId = SuggestionNodeIdParamSchema.safeParse(c.req.param("nodeId"));
-    if (!parsedNodeId.success) {
-      return invalidInput(c);
-    }
-    const body = await readJson(c);
-    const parsed = SuggestionsRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      return invalidInput(c);
-    }
-    const output = await provider.generateSuggestions({ ...parsed.data, nodeId: parsedNodeId.data });
-    const validated = validateAIOutput("suggestions", output);
-    if (!validated.ok) {
-      return invalidAIOutput(c);
-    }
-    return c.json(validated.value);
-  });
-
-  app.post("/v1/suggestions:accept", async (c) => {
-    const body = await readJson(c);
-    const parsed = AcceptSuggestionRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      return invalidInput(c);
-    }
-    const principal = await authResolver(c);
-    if (principal && isUuid(parsed.data.map_id)) {
-      const node = await getPersistence().acceptSuggestion(principal.externalSubjectId, parsed.data);
-      if (!node) {
-        return notFound(c);
-      }
-      return c.json({ node });
-    }
-    return c.json({
-      node: acceptedNode(parsed.data)
-    });
   });
 
   app.post("/v1/maps:import-local-draft", async (c) => {

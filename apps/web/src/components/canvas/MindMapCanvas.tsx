@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import type { DisplayFilterId, PromptActionId } from '../../data/constants';
+import type { DisplayFilterId } from '../../data/constants';
 import { computeNodeDepths } from '../../domain/depth';
-import type { GhostSuggestion, IdeaNode, MindMapConnection } from '../../domain/types';
-import type { AiRequestStatus } from '../../state/useIdeaMap';
+import type { IdeaNode, MindMapConnection } from '../../domain/types';
 import { depthLinkStroke } from '../../theme/depthStyle';
-import { CommandBar } from './CommandBar';
-import { GhostNode } from './GhostNode';
 import {
   addChildHandleTransform,
   baseCenterToViewBox,
@@ -49,23 +46,14 @@ interface MindMapCanvasProps {
   nodes: IdeaNode[];
   connections: MindMapConnection[];
   selectedNode: IdeaNode;
-  visibleGhosts: GhostSuggestion[];
-  acceptedCount: number;
-  aiRequestStatus: AiRequestStatus;
   displayFilter: DisplayFilterId;
   showNodeDetails: boolean;
-  selectedPromptActionId: PromptActionId;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => boolean;
   onRedo: () => boolean;
   onAutoLayout: () => boolean;
   onSelectNode: (nodeId: string) => void;
-  onSelectPromptAction: (actionId: PromptActionId) => void;
-  onAcceptGhost: (ghost: GhostSuggestion, edited?: boolean, editedLabel?: string) => void;
-  onDismissGhost: (ghostId: string) => void;
-  onAlternativeGhost: (ghost: GhostSuggestion) => void;
-  onRequestGhosts: () => Promise<void>;
   onMoveNode: (nodeId: string, position: IdeaNode['position']) => boolean;
   onStartMove: (nodeId: string) => boolean;
   onCommitMove: (nodeId: string, position: IdeaNode['position']) => boolean;
@@ -99,23 +87,14 @@ export function MindMapCanvas({
   nodes,
   connections,
   selectedNode,
-  visibleGhosts,
-  acceptedCount,
-  aiRequestStatus,
   displayFilter,
   showNodeDetails,
-  selectedPromptActionId,
   canUndo,
   canRedo,
   onUndo,
   onRedo,
   onAutoLayout,
   onSelectNode,
-  onSelectPromptAction,
-  onAcceptGhost,
-  onDismissGhost,
-  onAlternativeGhost,
-  onRequestGhosts,
   onMoveNode,
   onStartMove,
   onCommitMove,
@@ -146,8 +125,6 @@ export function MindMapCanvas({
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  // Suggestion (ghost) frame is minimized by default; users expand it via the toggle.
-  const [ghostsExpanded, setGhostsExpanded] = useState(false);
   // Keyboard/pointer shortcut legend overlay; opened via the "?" key or the help button.
   const [helpOpen, setHelpOpen] = useState(false);
   // True only during a layout reflow so the `data-laying-out` CSS transition is live in the DOM
@@ -157,10 +134,6 @@ export function MindMapCanvas({
   const [layoutTick, setLayoutTick] = useState(0);
   // Set true by an auto-layout action so the post-commit effect frames the tidied tree exactly once.
   const fitAfterLayoutRef = useRef(false);
-  // Tracks the previous request status so the effect below can detect the transition into
-  // `ready` (suggestions just landed) and auto-reveal the otherwise-minimized ghost frame.
-  const previousAiStatusRef = useRef(aiRequestStatus);
-
   const nodeDepths = useMemo(() => computeNodeDepths(nodes), [nodes]);
   const visibleNodeIds = useMemo(() => {
     const ids = new Set<string>();
@@ -170,10 +143,6 @@ export function MindMapCanvas({
     return ids;
   }, [displayFilter, nodeDepths, nodes]);
   const visibleNodes = useMemo(() => nodes.filter((node) => visibleNodeIds.has(node.id)), [nodes, visibleNodeIds]);
-  const visibleGhostsForCanvas = useMemo(
-    () => visibleGhosts.filter((ghost) => visibleNodeIds.has(ghost.parentId)),
-    [visibleGhosts, visibleNodeIds],
-  );
   const selectedNodeIsVisible = visibleNodeIds.has(selectedNode.id);
 
   const { viewport, isPanning, handleZoomButton, fitView, revealNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
@@ -182,8 +151,6 @@ export function MindMapCanvas({
   const { canvasSize, baseCenters } = useCanvasCenters({
     canvasRef,
     nodes: visibleNodes,
-    visibleGhosts: visibleGhostsForCanvas,
-    ghostsExpanded,
     selectedNodeId: selectedNode.id,
     dragState,
     viewport,
@@ -222,7 +189,7 @@ export function MindMapCanvas({
   const linkBetween = (
     fromKey: string,
     toKey: string,
-    meta: { id: string; isActive: boolean; isGhost: boolean; isCustom: boolean; accent?: string },
+    meta: { id: string; isActive: boolean; isCustom: boolean; accent?: string },
   ) => {
     const from = centers.get(fromKey);
     const to = centers.get(toKey);
@@ -241,29 +208,12 @@ export function MindMapCanvas({
         return linkBetween(parent.id, node.id, {
           id: `${parent.id}-${node.id}`,
           isActive,
-          isGhost: false,
           isCustom: false,
           accent: depthLinkStroke(depthOf(node.id)),
         });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween/depthOf are stable derivations of (centers, nodeLookup, nodeDepths); listing the inputs they read keeps this correct without re-creating the closures.
     [visibleNodes, centers, nodeLookup, nodeDepths, selectedNode.id],
-  );
-  const ghostLinks = useMemo(
-    () =>
-      visibleGhostsForCanvas.flatMap((ghost) => {
-        const parent = nodeLookup.get(ghost.parentId);
-        if (!parent) return [];
-
-        return linkBetween(parent.id, ghost.id, {
-          id: `${parent.id}-${ghost.id}`,
-          isActive: parent.id === selectedNode.id,
-          isGhost: true,
-          isCustom: false,
-        });
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween reads (centers, nodeLookup); listed here.
-    [visibleGhostsForCanvas, centers, nodeLookup, selectedNode.id],
   );
   const customLinks = useMemo(
     () =>
@@ -273,7 +223,7 @@ export function MindMapCanvas({
         if (!source || !target) return [];
 
         const isActive = source.id === selectedNode.id || target.id === selectedNode.id;
-        return linkBetween(connection.sourceNodeId, connection.targetNodeId, { id: connection.id, isActive, isGhost: false, isCustom: true });
+        return linkBetween(connection.sourceNodeId, connection.targetNodeId, { id: connection.id, isActive, isCustom: true });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween reads (centers, nodeLookup); listed here.
     [connections, centers, nodeLookup, selectedNode.id],
@@ -282,16 +232,6 @@ export function MindMapCanvas({
   const connectedToContextNode = contextNode
     ? connections.filter((connection) => connection.sourceNodeId === contextNode.id || connection.targetNodeId === contextNode.id)
     : [];
-
-  // When suggestions land after an explicit request (status enters `ready`), auto-reveal the ghost
-  // frame. Requesting is the user's own action, so showing the result is expected — not an unsolicited
-  // takeover — and it closes the "I asked for ideas but can't see them" gap (the frame defaults to
-  // minimized). Only fires on the transition, leaving the user free to minimize it again afterward.
-  useEffect(() => {
-    const becameReady = previousAiStatusRef.current !== 'ready' && aiRequestStatus === 'ready';
-    previousAiStatusRef.current = aiRequestStatus;
-    if (becameReady && visibleGhosts.length > 0) setGhostsExpanded(true);
-  }, [aiRequestStatus, visibleGhosts.length]);
 
   // Cancel any pending long-press timer (drag started, pointer lifted, or component unmounting).
   const clearLongPress = useCallback(() => {
@@ -589,7 +529,7 @@ export function MindMapCanvas({
     // Only a double-click on empty canvas creates a node — double-clicking a node edits its label,
     // and clicks on overlay controls keep their own behaviour.
     const target = event.target as HTMLElement;
-    if (target.closest('[data-node-id], [data-ghost-id], button, .command-bar, .node-context-menu, .connection-hint, .shortcut-help-overlay')) {
+    if (target.closest('[data-node-id], button, .node-context-menu, .connection-hint, .shortcut-help-overlay')) {
       return;
     }
 
@@ -601,10 +541,10 @@ export function MindMapCanvas({
 
   function handleCanvasPointerDown(event: PointerEvent<HTMLElement>) {
     if (event.button !== 0) return;
-    // Only empty canvas clears the context menu and starts pan; node/ghost/overlay targets keep
-    // their own pointer behaviour.
+    // Only empty canvas clears the context menu and starts pan; node/overlay targets keep their own
+    // pointer behaviour.
     const target = event.target as HTMLElement;
-    if (target.closest('[data-node-id], [data-ghost-id], button, .command-bar, .node-context-menu, .connection-hint')) {
+    if (target.closest('[data-node-id], button, .node-context-menu, .connection-hint')) {
       return;
     }
     setContextMenu(null);
@@ -677,12 +617,11 @@ export function MindMapCanvas({
         }}
       />
       <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {[...nodeLinks, ...customLinks, ...(ghostsExpanded ? ghostLinks : [])].map((link) => (
+        {[...nodeLinks, ...customLinks].map((link) => (
           <path
             className={[
               'map-link',
               link.isActive ? 'active' : '',
-              link.isGhost ? 'ghost-link' : '',
               link.isCustom ? 'custom-link' : '',
             ].join(' ')}
             d={link.d}
@@ -717,11 +656,6 @@ export function MindMapCanvas({
             autoEdit={node.id === pendingEditNodeId}
           />
         ))}
-        {ghostsExpanded
-          ? visibleGhostsForCanvas.map((ghost) => (
-              <GhostNode key={ghost.id} ghost={ghost} onAccept={onAcceptGhost} onDismiss={onDismissGhost} onAlternative={onAlternativeGhost} />
-            ))
-          : null}
         {selectedNodeIsVisible && !connectionSourceId && !dragState ? (
           <button
             className="add-child-handle"
@@ -757,17 +691,6 @@ export function MindMapCanvas({
           </button>
         ) : null}
       </div>
-      {visibleGhostsForCanvas.length > 0 ? (
-        <button
-          type="button"
-          className="ghost-toggle"
-          aria-expanded={ghostsExpanded}
-          onClick={() => setGhostsExpanded((current) => !current)}
-        >
-          <span className="node-icon">✦</span>
-          ゴースト候補 {visibleGhostsForCanvas.length}件{ghostsExpanded ? 'を最小化' : 'を表示'}
-        </button>
-      ) : null}
       <div className="canvas-zoom-controls" role="group" aria-label="表示倍率">
         <button type="button" aria-label="縮小" onClick={() => handleZoomButton(1 / ZOOM_BUTTON_STEP)}>
           −
@@ -806,14 +729,6 @@ export function MindMapCanvas({
         </button>
       </div>
       {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} /> : null}
-      <CommandBar
-        selectedNode={selectedNode}
-        acceptedCount={acceptedCount}
-        aiRequestStatus={aiRequestStatus}
-        selectedPromptActionId={selectedPromptActionId}
-        onSelectPromptAction={onSelectPromptAction}
-        onRequestGhosts={onRequestGhosts}
-      />
       {connectionSourceId ? (
         <div className="connection-hint" role="status">
           <span>

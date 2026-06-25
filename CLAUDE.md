@@ -35,11 +35,11 @@ There is no lint config or CI yet. Frontend and backend each have a vitest suite
 
 ## Architecture
 
-The frontend is one screen: `apps/web/index.html` → `src/main.tsx` → `src/App.tsx` (a thin shell) (+ `src/App.css`). `apps/web/src/` is split into `domain/` (types, `nodeFactory`, `hypothesis`), `data/` (seed, constants), `theme/` (`cssVars`), `state/` (`useIdeaMap`), `components/{canvas,panel,shell}/`, and `lib/` (`ai.ts`, `schema.ts`). The backend lives in `apps/server/src/` (Hono `/v1` routes, `schemas.ts` = `ai.v1`, `aiProvider.ts` = mock-default provider seam, `aiValidation.ts`, `errors.ts`, `middleware.ts`). The frontend reaches AI only through `lib/ai.ts`'s `AiClient` (`MockAiClient` by default; `HttpAiClient` hits `apps/server`'s `/v1` when `VITE_API_BASE_URL` is set).
+The frontend is one screen: `apps/web/index.html` → `src/main.tsx` → `src/App.tsx` (a thin shell) (+ `src/App.css`). `apps/web/src/` is split into `domain/` (types, `nodeFactory`, `hypothesis`), `data/` (seed, constants), `theme/` (`cssVars`), `state/` (`useIdeaMap`), `components/{canvas,panel,shell}/`, and `lib/` (persistence client). The backend lives in `apps/server/src/` (Hono `/v1` routes, `schemas.ts` = API/OpenAPI schemas, `aiProvider.ts` = map/hypothesis/validation provider seam, `aiValidation.ts`, `errors.ts`, `middleware.ts`).
 
 Key concepts to preserve when editing:
 
-- **Two distinct kinds of map data.** `IdeaNode` is confirmed map state; `GhostSuggestion` is an AI candidate. They are separate types, separate state arrays (`nodes` vs `ghosts`), and must stay separate in UI, future API contracts, and persistence. Accepting a ghost (`acceptGhost`) converts it into a node; dismissing it (`dismissGhost`) must never mutate confirmed nodes.
+- **Confirmed map data only.** `IdeaNode` is the editable map state. Ghost candidate creation/adoption has been removed; stale local `ghosts[]` draft fields are ignored and must not re-enter UI, API, or persistence paths.
 - **Design tokens drive styling.** `design_tokens.json` is imported and projected into CSS custom properties via the `cssVars` object. Add new visual constants as tokens, not hardcoded values.
 - **Experiment draft is derived, not stored.** `buildHypothesis()` recomputes the internal `HypothesisSnapshot` from the selected node and its typed children (customer/problem/solution/risk/mvp/competitor). The right-side **Thinking Panel** renders an experiment draft, open questions, and the next experiment action — it is a thinking surface, not a generic details inspector.
 - AI is **mocked/local** in the Alpha. There are no real model calls yet.

@@ -31,15 +31,6 @@ describe.skipIf(!runDbIntegration)("PrismaPersistenceService DB integration", ()
         createdBy: "user"
       }],
       connections: [],
-      ghosts: [{
-        id: "ghost-1",
-        label: "Interview path",
-        type: "customer",
-        reason: "Validate the riskiest customer assumption.",
-        initialMarkdown: "Ask three people about current workaround.",
-        position: { left: "66%", top: "32%" },
-        parentId: "root"
-      }],
       nodeComments: [],
       selectedNodeId: "root",
       selectedPromptActionId: "customer_profile"

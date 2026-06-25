@@ -150,10 +150,10 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanva
 
   function handleCanvasPointerDown(event: PointerEvent<HTMLElement>) {
     if (event.button !== 0) return;
-    // Only empty canvas starts a pan — let nodes, ghosts, and overlay controls keep their own
+    // Only empty canvas starts a pan — let nodes and overlay controls keep their own
     // pointer behaviour (the pointerdown bubbles here from them too).
     const target = event.target as HTMLElement;
-    if (target.closest('[data-node-id], [data-ghost-id], button, .command-bar, .node-context-menu, .connection-hint')) {
+    if (target.closest('[data-node-id], button, .node-context-menu, .connection-hint')) {
       return;
     }
 

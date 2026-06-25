@@ -17,7 +17,6 @@ function legacyDraft(theme: string) {
     mode: '深掘り',
     nodes: [{ id: 'root', label: theme, type: 'root' }, { id: 'a', label: 'A', type: 'idea' }],
     connections: [],
-    ghosts: [],
     nodeComments: [],
     selectedNodeId: 'root',
     selectedPromptActionId: 'customer_profile',

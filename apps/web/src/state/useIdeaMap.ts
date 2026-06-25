@@ -1,28 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { UNTITLED_CANVAS_TITLE } from '../data/canvasStore';
-import { MAX_VISIBLE_GHOSTS, modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
-import { initialGhosts, initialNodes, makeRootNode } from '../data/seed';
+import { modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
+import { initialNodes, makeRootNode } from '../data/seed';
 import { computeAutoLayout } from '../domain/autoLayout';
 import { buildHypothesis } from '../domain/hypothesis';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
-import { deriveNodeDisplayMarker, isRootNode, normalizeGhostInitialMarkdown, normalizeNodeMarkdownContent } from '../domain/nodeContent';
-import { confirmGhost, makeNode } from '../domain/nodeFactory';
+import { deriveNodeDisplayMarker, isRootNode, normalizeNodeMarkdownContent } from '../domain/nodeContent';
+import { makeNode } from '../domain/nodeFactory';
 import type {
-  GhostSuggestion,
   IdeaNode,
   MindMapConnection,
   Mode,
   NodeComment,
   NodePosition,
 } from '../domain/types';
-import { createAiClient, type AiClient } from '../lib/ai';
 import {
   createPersistenceClient,
   type PersistenceClient,
   type RemoteMapRef,
 } from '../lib/persistence';
 
-export type AiRequestStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable';
 export type RemoteSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
 
 const LOCAL_DRAFT_STORAGE_KEY = 'ideamap.local-draft.v1';
@@ -54,7 +51,6 @@ interface IdeaMapDraft {
   mode: Mode;
   nodes: IdeaNode[];
   connections: MindMapConnection[];
-  ghosts: GhostSuggestion[];
   nodeComments: NodeComment[];
   selectedNodeId: string;
   selectedPromptActionId: PromptActionId;
@@ -66,7 +62,6 @@ interface IdeaMapDraft {
 interface DocumentSnapshot {
   nodes: IdeaNode[];
   connections: MindMapConnection[];
-  ghosts: GhostSuggestion[];
   nodeComments: NodeComment[];
   theme: string;
   mode: Mode;
@@ -84,15 +79,10 @@ function documentChanged(a: DocumentSnapshot, b: DocumentSnapshot) {
   return (
     a.nodes !== b.nodes ||
     a.connections !== b.connections ||
-    a.ghosts !== b.ghosts ||
     a.nodeComments !== b.nodeComments ||
     a.theme !== b.theme ||
     a.mode !== b.mode
   );
-}
-
-function toAcceptedNodeId(ghostId: string) {
-  return ghostId.replace(/^ghost-/, 'accepted-');
 }
 
 function maxSequence(items: string[], prefix: string) {
@@ -145,7 +135,7 @@ function readLocalDraft(storageKey: string): IdeaMapDraft | null {
 
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed) || parsed.version !== 1) return null;
-    if (typeof parsed.theme !== 'string' || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.ghosts)) return null;
+    if (typeof parsed.theme !== 'string' || !Array.isArray(parsed.nodes)) return null;
     if (!Array.isArray(parsed.nodeComments) || typeof parsed.selectedNodeId !== 'string') return null;
     if (!isPromptActionId(parsed.selectedPromptActionId)) return null;
     if (!parsed.nodes.some((node) => isRecord(node) && node.id === parsed.selectedNodeId)) return null;
@@ -158,7 +148,6 @@ function readLocalDraft(storageKey: string): IdeaMapDraft | null {
       mode: normalizeMode(parsed.mode),
       nodes: (parsed.nodes as IdeaNode[]).map((node) => ({ ...node, markdownContent: normalizeNodeMarkdownContent(node) })),
       connections: Array.isArray(parsed.connections) ? (parsed.connections as MindMapConnection[]) : [],
-      ghosts: (parsed.ghosts as GhostSuggestion[]).map((ghost) => ({ ...ghost, initialMarkdown: normalizeGhostInitialMarkdown(ghost) })),
       nodeComments: parsed.nodeComments as NodeComment[],
       selectedNodeId: parsed.selectedNodeId,
       selectedPromptActionId: parsed.selectedPromptActionId,
@@ -166,41 +155,6 @@ function readLocalDraft(storageKey: string): IdeaMapDraft | null {
   } catch (_error: unknown) {
     return null;
   }
-}
-
-function suggestionKey(item: GhostSuggestion | IdeaNode) {
-  return item.label.trim().toLocaleLowerCase();
-}
-
-function uniqueFreshGhosts(input: {
-  suggestions: GhostSuggestion[];
-  parentId: string;
-  nodes: IdeaNode[];
-  ghosts: GhostSuggestion[];
-}) {
-  const existingGhosts = input.ghosts.filter((ghost) => ghost.parentId === input.parentId);
-  const confirmedChildren = input.nodes.filter((node) => node.parentId === input.parentId);
-  const usedIds = new Set([
-    ...existingGhosts.map((ghost) => ghost.id),
-    ...confirmedChildren.map((node) => node.id),
-    ...confirmedChildren.map((node) => node.id.replace(/^accepted-/, 'ghost-')),
-  ]);
-  const usedKeys = new Set([...existingGhosts.map(suggestionKey), ...confirmedChildren.map(suggestionKey)]);
-  const freshGhosts: GhostSuggestion[] = [];
-
-  for (const suggestion of input.suggestions) {
-    const scopedGhost = { ...suggestion, parentId: input.parentId };
-    const key = suggestionKey(scopedGhost);
-
-    if (usedIds.has(scopedGhost.id) || usedIds.has(toAcceptedNodeId(scopedGhost.id)) || usedKeys.has(key)) continue;
-
-    usedIds.add(scopedGhost.id);
-    usedIds.add(toAcceptedNodeId(scopedGhost.id));
-    usedKeys.add(key);
-    freshGhosts.push(scopedGhost);
-  }
-
-  return freshGhosts.slice(0, MAX_VISIBLE_GHOSTS);
 }
 
 function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
@@ -249,7 +203,7 @@ function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedN
   ].join('\n');
 }
 
-export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseIdeaMapOptions = {}) {
+export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions = {}) {
   const storageKey = options.storageKey ?? LOCAL_DRAFT_STORAGE_KEY;
   const persistenceClient = useMemo(
     () => options.persistenceClient ?? createPersistenceClient(),
@@ -270,7 +224,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const [nodes, setNodes] = useState<IdeaNode[]>(restoredDraft?.nodes ?? initialNodes);
   const [connections, setConnections] = useState<MindMapConnection[]>(restoredDraft?.connections ?? []);
   const connectionsRef = useRef(restoredDraft?.connections ?? []);
-  const [ghosts, setGhosts] = useState<GhostSuggestion[]>(restoredDraft?.ghosts ?? initialGhosts);
   const [nodeComments, setNodeComments] = useState<NodeComment[]>(restoredDraft?.nodeComments ?? []);
   const [remoteSaveStatus, setRemoteSaveStatus] = useState<RemoteSaveStatus>(options.remoteMapId && !persistenceClient ? 'unconfigured' : 'idle');
   const [selectedNodeId, setSelectedNodeId] = useState(restoredDraft?.selectedNodeId ?? 'faq');
@@ -279,11 +232,8 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>(
     restoredDraft?.selectedPromptActionId ?? 'customer_profile',
   );
-  const [aiRequestStatus, setAiRequestStatus] = useState<AiRequestStatus>('idle');
-  const latestAiRequestId = useRef(0);
   const manualNodeSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).map((node) => node.id), 'user-node-'));
   const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
-  const inFlightAiRequest = useRef<{ nodeId: string; actionId: PromptActionId } | null>(null);
   const remoteSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const remoteSaveSequence = useRef(0);
   const remoteRevisionRef = useRef(options.remoteRevision);
@@ -327,7 +277,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0];
   const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
-  const visibleGhosts = ghosts.filter((ghost) => ghost.parentId === selectedNode.id).slice(0, MAX_VISIBLE_GHOSTS);
   const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
   const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
   const selectedNodeMarkdownContent = useMemo(() => normalizeMarkdownContent(selectedNode.markdownContent), [selectedNode.markdownContent]);
@@ -337,7 +286,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   const currentSnapshot: DocumentSnapshot = {
     nodes,
     connections,
-    ghosts,
     nodeComments,
     theme,
     mode,
@@ -369,7 +317,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
       mode,
       nodes,
       connections,
-      ghosts,
       nodeComments,
       selectedNodeId: selectedNode.id,
       selectedPromptActionId,
@@ -415,7 +362,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     };
   }, [
     connections,
-    ghosts,
     hasStarted,
     mode,
     nodeComments,
@@ -452,21 +398,14 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     history.current.future = [];
     setHistoryVersion((version) => version + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selection fields are intentionally excluded
-  }, [nodes, connections, ghosts, nodeComments, theme, mode]);
+  }, [nodes, connections, nodeComments, theme, mode]);
 
   function applySnapshot(snapshot: DocumentSnapshot) {
     // Flag first so the batched re-render's recording effect treats this as a restore, not an edit.
     isRestoring.current = true;
-    // A restore invalidates any in-flight candidate request so a late response can't graft ghosts onto the
-    // restored document.
-    latestAiRequestId.current += 1;
-    inFlightAiRequest.current = null;
-    setAiRequestStatus('idle');
-
     setNodes(snapshot.nodes);
     connectionsRef.current = snapshot.connections;
     setConnections(snapshot.connections);
-    setGhosts(snapshot.ghosts);
     setNodeComments(snapshot.nodeComments);
     setTheme(snapshot.theme);
     setModeState(snapshot.mode);
@@ -502,9 +441,7 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   }
 
   function invalidatePendingAiRequest() {
-    latestAiRequestId.current += 1;
-    inFlightAiRequest.current = null;
-    setAiRequestStatus('idle');
+    return;
   }
 
   function selectNode(nodeId: string) {
@@ -586,14 +523,12 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     if (!nextTheme) return false;
 
     invalidatePendingAiRequest();
-    // A fresh theme starts a new, blank document — just the central theme node. The user grows the
-    // map from scratch via manual nodes and suggestions; no demo branches or ghosts are seeded.
+    // A fresh theme starts a new, blank document — just the central theme node.
     resetHistory();
     setTheme(nextTheme);
     setNodes([makeRootNode(nextTheme)]);
     connectionsRef.current = [];
     setConnections([]);
-    setGhosts([]);
     setNodeComments([]);
     setSelectedNodeId('root');
     setHasStarted(true);
@@ -741,7 +676,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
 
     invalidatePendingAiRequest();
     setNodes((current) => current.filter((node) => !removedIds.has(node.id)));
-    setGhosts((current) => current.filter((ghost) => !removedIds.has(ghost.parentId)));
     setConnections((current) => {
       const next = current.filter((connection) => !removedIds.has(connection.sourceNodeId) && !removedIds.has(connection.targetNodeId));
       connectionsRef.current = next;
@@ -864,99 +798,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     return true;
   }
 
-  function acceptGhost(ghost: GhostSuggestion, edited = false, editedLabel?: string) {
-    const currentGhost = visibleGhosts.find((item) => item.id === ghost.id);
-
-    if (!currentGhost) return;
-
-    const acceptedNode = confirmGhost(currentGhost, edited, editedLabel);
-
-    setNodes((current) => (current.some((node) => node.id === acceptedNode.id) ? current : [...current, acceptedNode]));
-    setGhosts((current) => current.filter((item) => item.id !== ghost.id));
-    invalidatePendingAiRequest();
-    setSelectedNodeId(acceptedNode.id);
-  }
-
-  function dismissGhost(ghostId: string) {
-    const currentGhost = visibleGhosts.find((item) => item.id === ghostId);
-
-    if (!currentGhost) return;
-
-    invalidatePendingAiRequest();
-    setGhosts((current) => current.filter((item) => item.id !== ghostId));
-  }
-
-  function requestAlternative(ghost: GhostSuggestion) {
-    const currentGhost = visibleGhosts.find((item) => item.id === ghost.id);
-
-    if (!currentGhost) return;
-
-    invalidatePendingAiRequest();
-    setGhosts((current) =>
-      current.map((item) =>
-        item.id === currentGhost.id
-          ? {
-              ...item,
-              label: `${item.label}の別案`,
-              reason: `${item.reason} 角度を変えて、最初に確認すべき前提へ絞ります。`,
-            }
-          : item,
-      ),
-    );
-  }
-
-  async function requestGhosts() {
-    const requestScope = { nodeId: selectedNode.id, actionId: selectedPromptActionId };
-    if (
-      inFlightAiRequest.current?.nodeId === requestScope.nodeId &&
-      inFlightAiRequest.current.actionId === requestScope.actionId
-    ) {
-      return;
-    }
-
-    const requestId = latestAiRequestId.current + 1;
-    latestAiRequestId.current = requestId;
-    inFlightAiRequest.current = requestScope;
-    setAiRequestStatus('loading');
-
-    try {
-      const suggestionResult = await aiClient.getGhostSuggestions({
-        nodeId: requestScope.nodeId,
-        action: requestScope.actionId,
-        context: { selectedNode, selectedPromptAction },
-      });
-      if (requestId !== latestAiRequestId.current) return;
-
-      if (suggestionResult.status === 'unavailable') {
-        setAiRequestStatus('unavailable');
-        return;
-      }
-
-      const scopedGhosts = uniqueFreshGhosts({
-        suggestions: suggestionResult.ghosts,
-        parentId: selectedNode.id,
-        nodes,
-        ghosts,
-      });
-
-      if (scopedGhosts.length === 0) {
-        setAiRequestStatus('empty');
-        return;
-      }
-
-      setGhosts((current) => [...current.filter((ghost) => ghost.parentId !== selectedNode.id), ...scopedGhosts]);
-      setAiRequestStatus('ready');
-    } catch (_error: unknown) {
-      if (requestId !== latestAiRequestId.current) return;
-
-      setAiRequestStatus('unavailable');
-    } finally {
-      if (requestId === latestAiRequestId.current) {
-        inFlightAiRequest.current = null;
-      }
-    }
-  }
-
   async function copyMarkdownToClipboard() {
     if (!navigator.clipboard?.writeText) return false;
 
@@ -971,7 +812,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
   return {
     nodes,
     connections,
-    ghosts,
     theme,
     mode,
     hasStarted,
@@ -979,12 +819,10 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     selectedNodeId,
     selectedNodeComments,
     selectedNodeMarkdownContent,
-    visibleGhosts,
     acceptedCount: acceptedNodes.length,
     hypothesis,
     remoteSaveStatus,
     markdownDraft,
-    aiRequestStatus,
     selectedPromptAction,
     selectedPromptActionId,
     pendingEditNodeId,
@@ -1014,10 +852,6 @@ export function useIdeaMap(aiClient: AiClient = createAiClient(), options: UseId
     removeConnection,
     addNodeComment,
     copyMarkdownToClipboard,
-    acceptGhost,
-    dismissGhost,
-    requestAlternative,
-    requestGhosts,
     canUndo,
     canRedo,
     undo,

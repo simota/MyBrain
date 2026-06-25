@@ -23,18 +23,6 @@ const confirmedNodeStateValues = [
   "focused"
 ] as const;
 
-const suggestionNodeTypeValues = [
-  "idea",
-  "customer",
-  "problem",
-  "solution",
-  "revenue",
-  "competitor",
-  "risk",
-  "mvp",
-  "learning"
-] as const;
-
 const modeValues = ["発散", "深掘り", "評価", "実験", "検証"] as const;
 const confidenceValues = ["unknown", "low", "medium", "high"] as const;
 const evidenceLevelValues = ["none", "assumption", "interview", "landing_page", "paid_commitment"] as const;
@@ -91,19 +79,6 @@ export const LocalConnectionSchema = z
   })
   .strict();
 
-export const LocalGhostSuggestionSchema = z
-  .object({
-    id: z.string().trim().min(1).max(120),
-    label: z.string().trim().min(1).max(120),
-    type: z.enum(suggestionNodeTypeValues).optional(),
-    reason: z.string().trim().min(1).max(500),
-    initialMarkdown: safeMarkdownSchema,
-    position: LocalNodePositionSchema,
-    parentId: z.string().trim().min(1).max(120),
-    tone: z.string().trim().max(40).optional()
-  })
-  .strict();
-
 export const LocalNodeCommentSchema = z
   .object({
     id: z.string().trim().min(1).max(120),
@@ -123,7 +98,6 @@ export const LocalIdeaMapDraftSchema = z
     mode: z.enum(modeValues),
     nodes: z.array(LocalNodeSchema).min(1).max(200),
     connections: z.array(LocalConnectionSchema).max(400),
-    ghosts: z.array(LocalGhostSuggestionSchema).max(200),
     nodeComments: z.array(LocalNodeCommentSchema).max(400),
     selectedNodeId: z.string().trim().min(1).max(120),
     selectedPromptActionId: z.string().trim().min(1).max(120)
@@ -151,12 +125,6 @@ export const LocalIdeaMapDraftSchema = z
     for (const connection of draft.connections) {
       if (!nodeIds.has(connection.sourceNodeId) || !nodeIds.has(connection.targetNodeId)) {
         ctx.addIssue({ code: "custom", path: ["connections"], message: `Connection references a missing node: ${connection.id}` });
-      }
-    }
-
-    for (const ghost of draft.ghosts) {
-      if (!nodeIds.has(ghost.parentId)) {
-        ctx.addIssue({ code: "custom", path: ["ghosts"], message: `Ghost parent does not exist: ${ghost.id}` });
       }
     }
 

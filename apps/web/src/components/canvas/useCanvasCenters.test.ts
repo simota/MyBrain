@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GhostSuggestion, IdeaNode } from '../../domain/types';
+import type { IdeaNode } from '../../domain/types';
 import type { Viewport } from './MindMapCanvas.geometry';
 import { useCanvasCenters } from './useCanvasCenters';
 
@@ -41,12 +41,9 @@ describe('useCanvasCenters', () => {
     const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect');
 
     const nodes = [ideaNode('root'), ideaNode('a'), ideaNode('b')];
-    const visibleGhosts: GhostSuggestion[] = [];
     const baseProps = {
       canvasRef: { current: canvas },
       nodes,
-      visibleGhosts,
-      ghostsExpanded: false,
       selectedNodeId: 'root',
       dragState: null,
       viewport: IDENTITY,
@@ -81,8 +78,6 @@ describe('useCanvasCenters', () => {
     const props = {
       canvasRef: { current: canvas },
       nodes: [ideaNode('n')],
-      visibleGhosts: [] as GhostSuggestion[],
-      ghostsExpanded: false,
       selectedNodeId: 'n',
       dragState: null,
       viewport: { panX: 100, panY: 80, zoom: 2 } as Viewport,
