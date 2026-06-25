@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm --prefix ../web run dev -- --host 127.0.0.1",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeBuildCommand": "npm --prefix ../server run build && npm --prefix ../web run build",
+    "beforeBuildCommand": "npm --prefix ../server run build && npm --prefix ../web run build && node scripts/stage-server-runtime.mjs",
     "frontendDist": "../../web/dist"
   },
   "app": {
@@ -37,7 +37,8 @@
     "resources": {
       "../../server/prisma": "server/prisma",
       "../../server/dist": "server/dist",
-      "../../server/package.json": "server/package.json"
+      "../../server/package.json": "server/package.json",
+      "server-runtime/node_modules": "server/node_modules"
     }
   }
 }
