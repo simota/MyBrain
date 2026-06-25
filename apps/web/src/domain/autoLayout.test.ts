@@ -35,6 +35,10 @@ function bandsOverlap(upper: { top: number; node: IdeaNode }, lower: { top: numb
   return lower.top < upper.top + heightPctOf(upper.node);
 }
 
+function bandsIntersect(a: { top: number; node: IdeaNode }, b: { top: number; node: IdeaNode }): boolean {
+  return a.top < b.top + heightPctOf(b.node) && b.top < a.top + heightPctOf(a.node);
+}
+
 describe('computeAutoLayout (radial / bilateral)', () => {
   test('AC-001 returns one left/top position per node id', () => {
     const nodes = [node('root', undefined, 'root'), node('a', 'root'), node('b', 'root')];
@@ -147,6 +151,41 @@ describe('computeAutoLayout (radial / bilateral)', () => {
     // On each side a child grows farther from the centre than its parent.
     expect(Math.abs(x('g1') - 50)).toBeGreaterThan(Math.abs(x('b1') - 50));
     expect(Math.abs(x('g2') - 50)).toBeGreaterThan(Math.abs(x('b2') - 50));
+  });
+
+  test('wide first-level maps keep branch cards out of the centre card band', () => {
+    const nodes = [
+      node('root', undefined, 'root'),
+      node('c1', 'root', 'customer'),
+      node('c2', 'root', 'customer'),
+      node('c3', 'root', 'customer'),
+      node('p1', 'root', 'problem'),
+      node('p2', 'root', 'problem'),
+      node('p3', 'root', 'problem'),
+      node('p4', 'root', 'problem'),
+      node('i1', 'root', 'solution'),
+      node('i2', 'root', 'solution'),
+      node('i3', 'root', 'solution'),
+      node('i4', 'root', 'solution'),
+      node('s1', 'i1', 'solution'),
+      node('s2', 'i1', 'solution'),
+      node('s3', 'i2', 'solution'),
+      node('r1', 'root', 'revenue'),
+      node('comp1', 'root', 'competitor'),
+      node('risk1', 'root', 'risk'),
+      node('risk2', 'root', 'risk'),
+      node('risk3', 'root', 'risk'),
+      node('mvp1', 'i1', 'mvp'),
+      node('l1', 'root', 'learning'),
+    ];
+    const layout = computeAutoLayout(nodes);
+    const rootBand = { top: pct(layout.get('root')?.top), node: nodes[0] };
+    const firstLevel = nodes.filter((item) => item.parentId === 'root');
+
+    for (const item of firstLevel) {
+      expect(bandsIntersect({ top: pct(layout.get(item.id)?.top), node: item }, rootBand)).toBe(false);
+      expect(Math.abs(pct(layout.get(item.id)?.left) - pct(layout.get('root')?.left))).toBeGreaterThanOrEqual(30);
+    }
   });
 
   test('AC-010 an orphan (parent id not present) is laid out, not dropped', () => {

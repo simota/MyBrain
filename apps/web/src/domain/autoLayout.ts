@@ -34,14 +34,17 @@ import type { IdeaNode, NodePosition } from './types';
  */
 
 // Spacing in logical canvas % (100% ≈ one screenful at zoom 1). COL_STEP is the horizontal gap
-// between depth columns — clears the widest non-focus card (~164px ≈ 16% on a ~1024px canvas) with
-// margin, including the centred root card that straddles the middle column.
-const COL_STEP = 24;
+// between depth columns. It needs to clear wide text cards and the focused centre card, whose visual
+// width is larger than the nominal token width once Japanese text wraps.
+const COL_STEP = 32;
 // Vertical gap left between two stacked cards, on top of each card's own height. Also absorbs the
 // extra line a wrapping description can add (height is modelled from subitems only).
 const GAP_PCT = 5;
 // Extra vertical gap between sibling branch subtrees on the same side.
 const BRANCH_GAP_PCT = 10;
+// Extra breathing room inserted through the middle of each side's top-level branch stack. Without
+// this, balanced wide maps place a first-level branch in the same vertical band as the centre card.
+const CENTER_BRANCH_GAP_PCT = 22;
 
 // Rendered card height model, in px, matching the CSS (App.css `.map-node`): a base card with no
 // subitems is the ~56px min-height (title + description/placeholder + padding); every subitem adds a
@@ -145,6 +148,7 @@ export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition
   const packSide = (group: IdeaNode[], sign: number) => {
     const cursor = { value: 0 };
     const members: string[] = [];
+    const centerGapIndex = group.length > 1 ? Math.floor(group.length / 2) : -1;
     const assign = (node: IdeaNode, depth: number): number => {
       columns.set(node.id, sign * depth);
       members.push(node.id);
@@ -163,6 +167,7 @@ export function computeAutoLayoutTs(nodes: IdeaNode[]): Map<string, NodePosition
     };
     group.forEach((branch, index) => {
       if (index > 0) cursor.value += BRANCH_GAP_PCT;
+      if (index === centerGapIndex) cursor.value += CENTER_BRANCH_GAP_PCT;
       assign(branch, 1);
     });
     if (members.length === 0) return;

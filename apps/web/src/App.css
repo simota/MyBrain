@@ -2148,6 +2148,12 @@ button {
   border-radius: var(--radius-lg);
 }
 
+.canvas-home-status {
+  margin: calc(var(--space-4) * -1) 0 var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 /* Distinct from the workspace's .canvas-grid (the absolute-positioned infinite-canvas background):
    a plain CSS grid of canvas cards. The names must not collide or the absolute positioning leaks in. */
 .canvas-home-grid {

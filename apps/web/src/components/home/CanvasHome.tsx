@@ -12,6 +12,7 @@ interface CanvasHomeProps {
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
   syncStatusById: Record<string, CanvasSyncStatus>;
+  canCreate: boolean;
 }
 
 function formatUpdatedAt(updatedAt: number) {
@@ -31,7 +32,13 @@ export function CanvasHome({
   onRename,
   onDelete,
   syncStatusById,
+  canCreate,
 }: CanvasHomeProps) {
+  const libraryStatus = syncStatusById.__library;
+  const isCreating = libraryStatus === 'syncing';
+  const createDisabled = !canCreate || isCreating;
+  const libraryMessage = libraryStatusMessage(libraryStatus, canCreate);
+
   return (
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
       <header className="top-bar">
@@ -53,11 +60,12 @@ export function CanvasHome({
         <div className="canvas-home-head">
           <h1 className="canvas-home-title">思考キャンバス</h1>
           <div className="canvas-home-actions">
-            <button type="button" className="primary-action" onClick={onCreate}>
-              ＋ 思考実験を始める
+            <button type="button" className="primary-action" onClick={onCreate} disabled={createDisabled} aria-busy={isCreating}>
+              {isCreating ? '作成中...' : '＋ 思考実験を始める'}
             </button>
           </div>
         </div>
+        {libraryMessage ? <p className="canvas-home-status" role="status">{libraryMessage}</p> : null}
 
         {canvases.length === 0 ? (
           <p className="canvas-home-empty">
@@ -81,6 +89,13 @@ export function CanvasHome({
       </main>
     </div>
   );
+}
+
+function libraryStatusMessage(status: CanvasSyncStatus | undefined, canCreate: boolean): string {
+  if (!canCreate || status === 'unconfigured') return 'ローカルDBに接続できません。デスクトップアプリを再起動してください。';
+  if (status === 'failed') return 'キャンバスを作成できませんでした。ローカルDBの起動状態を確認して、もう一度試してください。';
+  if (status === 'syncing') return 'キャンバスを作成しています。';
+  return '';
 }
 
 function CanvasCard({

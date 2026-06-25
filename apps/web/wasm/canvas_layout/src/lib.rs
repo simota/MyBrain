@@ -7,9 +7,10 @@ const CANVAS_MAX_X: i32 = 500;
 const CANVAS_MIN_Y: i32 = -300;
 const CANVAS_MAX_Y: i32 = 400;
 
-const COL_STEP: f64 = 24.0;
+const COL_STEP: f64 = 32.0;
 const GAP_PCT: f64 = 5.0;
 const BRANCH_GAP_PCT: f64 = 10.0;
+const CENTER_BRANCH_GAP_PCT: f64 = 22.0;
 const NODE_BASE_PX: f64 = 56.0;
 const NODE_SUBITEM_PX: f64 = 32.0;
 const REF_CANVAS_PX: f64 = 700.0;
@@ -283,9 +284,17 @@ fn pack_side(
 ) {
     let mut cursor = 0.0;
     let mut members = Vec::<usize>::new();
+    let center_gap_index = if group.len() > 1 {
+        Some(group.len() / 2)
+    } else {
+        None
+    };
     for (position, branch) in group.iter().enumerate() {
         if position > 0 {
             cursor += BRANCH_GAP_PCT;
+        }
+        if Some(position) == center_gap_index {
+            cursor += CENTER_BRANCH_GAP_PCT;
         }
         assign(
             *branch,

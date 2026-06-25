@@ -12,7 +12,8 @@ import type {
 import type { PromptActionId } from '../data/constants';
 import { getDesktopRuntimeConfig } from './desktopRuntime';
 
-const DEFAULT_LOCAL_API_BASE_URL = 'http://localhost:8787';
+const DEFAULT_BROWSER_API_BASE_URL = 'http://localhost:8787';
+const DEFAULT_DESKTOP_API_BASE_URL = 'http://127.0.0.1:48787';
 const DEFAULT_LOCAL_SUBJECT = 'local|default';
 
 export interface RemoteMapRef {
@@ -84,8 +85,8 @@ export function configurePersistenceAuthTokenProvider(provider: AuthTokenProvide
 
 export function resolvePersistenceBaseUrl(): string {
   const desktopConfig = getDesktopRuntimeConfig();
-  if (desktopConfig?.desktopMode) return desktopConfig.apiBaseUrl?.trim() ?? '';
-  return import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_LOCAL_API_BASE_URL;
+  if (desktopConfig?.desktopMode) return desktopConfig.apiBaseUrl?.trim() || DEFAULT_DESKTOP_API_BASE_URL;
+  return import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_BROWSER_API_BASE_URL;
 }
 
 function importedMapRef(value: unknown): RemoteMapRef | null {

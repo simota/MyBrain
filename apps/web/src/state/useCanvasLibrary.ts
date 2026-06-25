@@ -94,7 +94,8 @@ export function useCanvasLibrary() {
 
   async function loadMapDraft(mapId: string) {
     if (!client) return null;
-    const result = await client.getMap({ mapId });
+    const result = await client.getMap({ mapId }).catch(() => null);
+    if (!result) return null;
     if (result.status !== 'ok') return null;
     draftsByMapId.current.set(mapId, result.draft);
     return result;
@@ -156,23 +157,31 @@ export function useCanvasLibrary() {
       return;
     }
 
-    const created = await client.createMap({ title: UNTITLED_CANVAS_TITLE, mode: '発散' });
-    if (created.status !== 'ok') {
+    setSyncStatusById((current) => ({ ...current, __library: 'syncing' }));
+    try {
+      const created = await client.createMap({ title: UNTITLED_CANVAS_TITLE, mode: '発散' });
+      if (created.status !== 'ok') {
+        setSyncStatusById((current) => ({ ...current, __library: 'failed' }));
+        return;
+      }
+
+      const loaded = await loadMapDraft(created.map.id);
+      if (!loaded) {
+        setSyncStatusById((current) => ({ ...current, __library: 'failed', [created.map.id]: 'failed' }));
+        return;
+      }
+
+      const entry = entryFromDraft(created.map.id, loaded.draft, loaded.remote.revision, updatedAtMs(loaded.updatedAt));
+      setCanvases((current) => [entry, ...current.filter((item) => item.id !== entry.id)]);
+      setActiveCanvasId(entry.id);
+      setActiveDraft(loaded.draft);
+      setSyncStatusById((current) => {
+        const { __library: _removed, ...rest } = current;
+        return { ...rest, [entry.id]: 'synced' };
+      });
+    } catch (_error: unknown) {
       setSyncStatusById((current) => ({ ...current, __library: 'failed' }));
-      return;
     }
-
-    const loaded = await loadMapDraft(created.map.id);
-    if (!loaded) {
-      setSyncStatusById((current) => ({ ...current, [created.map.id]: 'failed' }));
-      return;
-    }
-
-    const entry = entryFromDraft(created.map.id, loaded.draft, loaded.remote.revision, updatedAtMs(loaded.updatedAt));
-    setCanvases((current) => [entry, ...current.filter((item) => item.id !== entry.id)]);
-    setActiveCanvasId(entry.id);
-    setActiveDraft(loaded.draft);
-    setSyncStatusById((current) => ({ ...current, [entry.id]: 'synced' }));
   }
 
   function createCanvas(): string {
@@ -307,6 +316,7 @@ export function useCanvasLibrary() {
     activeCanvas,
     activeDraft,
     activeDraftVersion,
+    canCreateCanvas: Boolean(client),
     createCanvas,
     openCanvas,
     goHome,

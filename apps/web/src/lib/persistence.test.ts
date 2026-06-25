@@ -259,10 +259,10 @@ describe('HttpPersistenceClient', () => {
     );
   });
 
-  test('fails closed in desktop mode when the runtime API URL is unavailable', () => {
+  test('falls back to the fixed desktop API URL when the runtime API URL is unavailable', () => {
     window.__IDEAMAP_DESKTOP__ = { desktopMode: true };
 
-    expect(resolvePersistenceBaseUrl()).toBe('');
-    expect(createPersistenceClient()).toBeNull();
+    expect(resolvePersistenceBaseUrl()).toBe('http://127.0.0.1:48787');
+    expect(createPersistenceClient()).toBeInstanceOf(HttpPersistenceClient);
   });
 });

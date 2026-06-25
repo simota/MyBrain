@@ -39,6 +39,7 @@ function App() {
       onRename={library.renameCanvas}
       onDelete={library.deleteCanvas}
       syncStatusById={library.syncStatusById}
+      canCreate={library.canCreateCanvas}
     />
   );
 }
