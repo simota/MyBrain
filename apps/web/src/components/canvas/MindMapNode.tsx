@@ -32,6 +32,7 @@ interface MindMapNodeProps {
   // True for a node that was just created and should open straight into label editing. A primitive
   // (not a callback) so React.memo stays effective — only the freshly-created node sees it flip true.
   autoEdit: boolean;
+  highlightAsMcp?: boolean;
 }
 
 interface EditState {
@@ -64,6 +65,7 @@ export const MindMapNode = memo(function MindMapNode({
   isConnectionSource,
   isConnectionTarget,
   autoEdit,
+  highlightAsMcp = false,
 }: MindMapNodeProps) {
   // Canvas inline editing is intentionally limited to the node title. Richer node details stay
   // editable in the thinking panel so the canvas remains a lightweight structural surface.
@@ -98,6 +100,7 @@ export const MindMapNode = memo(function MindMapNode({
     isConnectionSource ? 'connection-source' : '',
     isConnectionTarget ? 'connection-target' : '',
     isEditing ? 'editing' : '',
+    highlightAsMcp ? 'mcp-highlight' : '',
   ].join(' ');
 
   function beginEditLabel() {
@@ -205,6 +208,7 @@ export const MindMapNode = memo(function MindMapNode({
         )}
       </span>
       {!isEditing && displayMarker.label ? <span className="node-display-marker">{displayMarker.label}</span> : null}
+      {!isEditing && highlightAsMcp ? <span className="node-origin-badge" aria-label="MCP由来のAIノード">MCP</span> : null}
       {showDetails && markdownBody ? (
         <div className="node-description">
           <MarkdownPreview body={markdownBody} className="node-markdown-preview" compact />

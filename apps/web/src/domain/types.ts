@@ -71,4 +71,5 @@ export interface NodeComment {
   commenterLabel: string;
   createdAtLabel: string;
   scope: string;
+  createdBy?: CreatedBy;
 }

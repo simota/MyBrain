@@ -14,7 +14,7 @@ describe('useCanvasLibrary', () => {
     vi.unstubAllEnvs();
   });
 
-  test('returns create status to failed when the created map cannot be loaded', async () => {
+  test('creates a local canvas and marks remote sync failed when the DB import fails', async () => {
     const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const requestUrl = String(url);
       const method = init?.method ?? 'GET';
@@ -53,13 +53,71 @@ describe('useCanvasLibrary', () => {
       expect.objectContaining({ method: 'GET' }),
     ));
 
+    let createdId = '';
     act(() => {
-      result.current.createCanvas();
+      createdId = result.current.createCanvas();
     });
 
-    await waitFor(() => expect(result.current.syncStatusById.__library).toBe('failed'));
+    await waitFor(() => expect(result.current.activeCanvasId).toBe(createdId));
+    expect(result.current.activeDraft?.hasStarted).toBe(false);
+    await waitFor(() => expect(result.current.syncStatusById[createdId]).toBe('failed'));
     expect(result.current.canCreateCanvas).toBe(true);
 
     unmount();
+  });
+
+  test('keeps the latest MCP map change payload from the event stream', async () => {
+    const listeners = new Map<string, EventListenerOrEventListenerObject[]>();
+    class MockEventSource {
+      static instances: MockEventSource[] = [];
+      close = vi.fn();
+
+      constructor(readonly url: string) {
+        MockEventSource.instances.push(this);
+      }
+
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      }
+    }
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ maps: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
+
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    await waitFor(() => expect(MockEventSource.instances[0]?.url).toBe('http://example.test/v1/maps/events'));
+
+    act(() => {
+      const listener = listeners.get('maps_changed')?.[0];
+      if (typeof listener === 'function') {
+        listener(new MessageEvent('maps_changed', {
+          data: JSON.stringify({
+            type: 'maps_changed',
+            id: 9,
+            reason: 'mcp:add_node_comment',
+            map_id: 'map-db-1',
+            revision: 5,
+          }),
+        }));
+      }
+    });
+
+    await waitFor(() =>
+      expect(result.current.lastMcpMapChange).toEqual({
+        type: 'maps_changed',
+        id: 9,
+        reason: 'mcp:add_node_comment',
+        map_id: 'map-db-1',
+        revision: 5,
+      }),
+    );
+
+    unmount();
+    expect(MockEventSource.instances[0]?.close).toHaveBeenCalledTimes(1);
   });
 });

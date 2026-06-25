@@ -7,7 +7,7 @@ import { TopBar } from './TopBar';
 import { ExportDrawer, type ImportExportResult } from './ExportDrawer';
 import type { DisplayFilterId } from '../../data/constants';
 import { type PersistedCanvasMeta, useIdeaMap } from '../../state/useIdeaMap';
-import type { LocalIdeaMapDraft, RemoteMapRef } from '../../lib/persistence';
+import type { LocalIdeaMapDraft, MapChangeEvent, RemoteMapRef } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
@@ -34,6 +34,7 @@ interface WorkspaceProps {
   initialDraft: LocalIdeaMapDraft;
   remoteMapId?: string;
   remoteRevision?: number;
+  mcpMapChange?: MapChangeEvent | null;
   onPersist: (meta: PersistedCanvasMeta) => void;
   onDraftPersist: (draft: LocalIdeaMapDraft) => void;
   onRemotePersist: (remote: RemoteMapRef) => void;
@@ -43,7 +44,7 @@ interface WorkspaceProps {
   onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
 }
 
-export function Workspace({ initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
   const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -58,10 +59,24 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, onPersist
   const [displayFilter, setDisplayFilter] = useState<DisplayFilterId>('all');
   const [showNodeDetails, setShowNodeDetails] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
+  const [mcpChangeVisible, setMcpChangeVisible] = useState(false);
+  const mcpChangeMatches = Boolean(mcpMapChange?.reason.startsWith('mcp:') && (!mcpMapChange.map_id || mcpMapChange.map_id === remoteMapId));
+  const mcpChangeActive = mcpChangeMatches && mcpChangeVisible;
 
   useEffect(() => {
     preloadAutoLayoutWasm();
   }, []);
+
+  useEffect(() => {
+    if (!mcpChangeMatches) {
+      setMcpChangeVisible(false);
+      return;
+    }
+
+    setMcpChangeVisible(true);
+    const timer = window.setTimeout(() => setMcpChangeVisible(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [mcpChangeMatches, mcpMapChange?.id, mcpMapChange?.map_id, mcpMapChange?.reason]);
 
   function handleNavSelect(id: NavSelection) {
     switch (id) {
@@ -310,6 +325,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, onPersist
           onEditNode={ideaMap.editNode}
           pendingEditNodeId={ideaMap.pendingEditNodeId}
           onConsumePendingEdit={ideaMap.consumePendingEdit}
+          highlightMcpAiNodes={mcpChangeActive}
         />
 
           {isFullscreen ? (
@@ -333,6 +349,8 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, onPersist
               childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
               panelState={panelState}
               markdownContent={ideaMap.selectedNodeMarkdownContent}
+              selectedNodeComments={ideaMap.selectedNodeComments}
+              mcpChangeActive={mcpChangeActive}
               onEditNode={ideaMap.editSelectedNode}
               onEditNodeDisplayLabel={ideaMap.editNodeDisplayLabel}
               onEditNodeDescription={ideaMap.editNodeDescription}

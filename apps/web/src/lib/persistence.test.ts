@@ -208,11 +208,27 @@ describe('HttpPersistenceClient', () => {
 
     const unsubscribe = client.subscribeMapChanges(onChange);
     const listener = listeners.get('maps_changed')?.[0];
-    if (typeof listener === 'function') listener(new Event('maps_changed'));
+    if (typeof listener === 'function') {
+      listener(new MessageEvent('maps_changed', {
+        data: JSON.stringify({
+          type: 'maps_changed',
+          id: 7,
+          reason: 'mcp:add_node_comment',
+          map_id: '22222222-2222-4222-8222-222222222222',
+          revision: 4,
+        }),
+      }));
+    }
     unsubscribe();
 
     expect(MockEventSource.instances[0]?.url).toBe('http://localhost:8787/v1/maps/events');
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({
+      type: 'maps_changed',
+      id: 7,
+      reason: 'mcp:add_node_comment',
+      map_id: '22222222-2222-4222-8222-222222222222',
+      revision: 4,
+    });
     expect(MockEventSource.instances[0]?.close).toHaveBeenCalledTimes(1);
   });
 

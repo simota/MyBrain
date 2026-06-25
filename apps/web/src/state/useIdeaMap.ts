@@ -59,6 +59,30 @@ interface DocumentSnapshot {
 // Cap on retained history depth — deep enough to cover a real editing session, bounded so a long
 // session can't grow memory without limit.
 const MAX_HISTORY_DEPTH = 60;
+const LEGACY_LOCAL_DRAFT_KEY = 'ideamap.local-draft.v1';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function readLegacyLocalDraft(): LocalIdeaMapDraft | undefined {
+  if (typeof localStorage === 'undefined') return undefined;
+
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(LEGACY_LOCAL_DRAFT_KEY) ?? '');
+    if (!isRecord(parsed) || parsed.version !== 1 || typeof parsed.theme !== 'string' || !Array.isArray(parsed.nodes)) {
+      return undefined;
+    }
+    return parsed as unknown as LocalIdeaMapDraft;
+  } catch (_error: unknown) {
+    return undefined;
+  }
+}
+
+function writeLegacyLocalDraft(draft: LocalIdeaMapDraft) {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(LEGACY_LOCAL_DRAFT_KEY, JSON.stringify(draft));
+}
 
 function documentChanged(a: DocumentSnapshot, b: DocumentSnapshot) {
   // All document arrays/values are replaced by reference on every mutation (setNodes(map(...)) etc),
@@ -128,7 +152,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   const onRemotePersistRef = useRef(options.onRemotePersist);
   onRemotePersistRef.current = options.onRemotePersist;
 
-  const restoredDraft = options.initialDraft;
+  const restoredDraft = options.initialDraft ?? (!options.remoteMapId ? readLegacyLocalDraft() : undefined);
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
   const [theme, setTheme] = useState(restoredDraft?.theme ?? 'BtoB SaaS');
   // Default to '深掘り' — it preserves the previously hardcoded active TopBar tab and keeps the
@@ -229,6 +253,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
 
     const draft = currentDraft;
     onDraftPersistRef.current?.(draft);
+    if (!options.initialDraft && !options.remoteMapId) writeLegacyLocalDraft(draft);
 
     if (!options.remoteMapId || !persistenceClient) return;
 

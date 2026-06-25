@@ -210,6 +210,35 @@ describe('MindMapNode inline editing', () => {
 
     expect(screen.getByLabelText('ノードのラベルを編集')).toBeInTheDocument();
   });
+
+  test('shows an MCP origin badge when highlighted as MCP-created content', () => {
+    const handlers = {
+      onSelect: vi.fn(),
+      onPointerDown: vi.fn(),
+      onPointerMove: vi.fn(),
+      onPointerEnd: vi.fn(),
+      onNudge: vi.fn(),
+      onContextMenu: vi.fn(),
+      onCommitEdit: vi.fn(),
+    };
+
+    render(
+      <MindMapNode
+        node={makeTestNode({ createdBy: 'ai' })}
+        depth={1}
+        showDetails
+        isRelated
+        isSelected
+        isConnectionSource={false}
+        isConnectionTarget={false}
+        autoEdit={false}
+        highlightAsMcp
+        {...handlers}
+      />,
+    );
+
+    expect(screen.getByLabelText('MCP由来のAIノード')).toHaveTextContent('MCP');
+  });
 });
 
 describe('MindMapNode canvas detail display', () => {

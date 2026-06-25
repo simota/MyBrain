@@ -859,6 +859,26 @@ button {
   opacity: 0.72;
 }
 
+.map-node.mcp-highlight {
+  border-color: rgba(14, 165, 233, 0.55);
+  box-shadow:
+    var(--shadow-e1),
+    0 0 0 3px rgba(14, 165, 233, 0.12);
+}
+
+.node-origin-badge {
+  justify-self: center;
+  width: fit-content;
+  padding: 2px 7px;
+  color: #075985;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+  background: rgba(186, 230, 253, 0.82);
+  border: 1px solid rgba(14, 165, 233, 0.28);
+  border-radius: 999px;
+}
+
 .map-node:focus-visible,
 .connect-handle:focus-visible,
 .add-child-handle:focus-visible,
@@ -1837,6 +1857,35 @@ button {
   color: var(--color-text-secondary);
   line-height: var(--leading-relaxed);
   overflow-wrap: anywhere;
+}
+
+.mcp-insight {
+  padding: var(--space-4);
+  background: rgba(240, 249, 255, 0.72);
+  border: 1px solid rgba(14, 165, 233, 0.22);
+  border-radius: var(--radius-md);
+}
+
+.mcp-insight h2 {
+  color: #075985;
+}
+
+.mcp-insight-list {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mcp-insight-list li {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.mcp-insight-list span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
 }
 
 .node-detail {

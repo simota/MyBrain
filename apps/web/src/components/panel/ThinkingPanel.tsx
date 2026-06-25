@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import { deriveNodeDisplayMarker } from '../../domain/nodeContent';
-import type { IdeaNode, NodeMarkdownContent } from '../../domain/types';
+import type { IdeaNode, NodeComment, NodeMarkdownContent } from '../../domain/types';
 
 interface MarkdownNodeEditorProps {
   nodeId: string;
@@ -35,6 +35,8 @@ interface ThinkingPanelProps {
   childNodes: IdeaNode[];
   panelState: 'mini' | 'detail';
   markdownContent: NodeMarkdownContent;
+  selectedNodeComments?: NodeComment[];
+  mcpChangeActive?: boolean;
   onEditNode: (label: string) => boolean;
   onEditNodeDisplayLabel: (nodeId: string, displayLabel: string) => boolean;
   onEditNodeDescription: (nodeId: string, description: string) => boolean;
@@ -50,6 +52,8 @@ export function ThinkingPanel({
   childNodes,
   panelState,
   markdownContent,
+  selectedNodeComments = [],
+  mcpChangeActive = false,
   onEditNode,
   onEditNodeDisplayLabel,
   onEditNodeDescription,
@@ -60,6 +64,7 @@ export function ThinkingPanel({
   const [editNodeLabel, setEditNodeLabel] = useState(selectedNode.label);
   const [editDisplayLabel, setEditDisplayLabel] = useState(selectedNode.displayLabel ?? '');
   const [editDescription, setEditDescription] = useState(selectedNode.description ?? '');
+  const mcpComments = selectedNodeComments.filter((comment) => comment.scope === 'mcp');
 
   useEffect(() => {
     setEditNodeLabel(selectedNode.label);
@@ -171,6 +176,24 @@ export function ThinkingPanel({
           </ul>
         ) : null}
       </section>
+
+      {mcpChangeActive || mcpComments.length > 0 ? (
+        <section className="panel-section mcp-insight" aria-label="MCPから届いた問い" aria-live={mcpChangeActive ? 'polite' : undefined}>
+          <h2>MCPから届いた問い</h2>
+          {mcpComments.length === 0 ? (
+            <p className="panel-note">MCPからの更新を反映しました。</p>
+          ) : (
+            <ul className="mcp-insight-list">
+              {mcpComments.map((comment) => (
+                <li key={comment.id}>
+                  <p>{comment.body}</p>
+                  <span>{comment.commenterLabel} · {comment.createdAtLabel}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       <MarkdownNodeEditor
         nodeId={selectedNode.id}

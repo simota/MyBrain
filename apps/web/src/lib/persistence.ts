@@ -34,6 +34,14 @@ export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { s
 export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailable' };
 export type PersistenceCreateResult = { status: 'ok'; map: RemoteMapSummary } | { status: 'unavailable' };
 
+export interface MapChangeEvent {
+  type: 'maps_changed';
+  id: number;
+  reason: string;
+  map_id?: string;
+  revision?: number;
+}
+
 export interface LocalIdeaMapDraft {
   version: 1;
   hasStarted: boolean;
@@ -53,7 +61,7 @@ export interface PersistenceClient {
   importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult>;
   saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
-  subscribeMapChanges(onChange: () => void): () => void;
+  subscribeMapChanges(onChange: (event: MapChangeEvent) => void): () => void;
 }
 
 export type AuthTokenProvider = () => string | null | Promise<string | null>;
@@ -238,6 +246,7 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
           commenterLabel: stringValue(comment.commenter_label, 'MCP'),
           createdAtLabel: stringValue(comment.created_at, new Date().toISOString()),
           scope: stringValue(comment.scope, 'mcp'),
+          createdBy: enumValue(comment.created_by, createdByValues, 'user'),
         }]
         : [];
     }),
@@ -325,11 +334,11 @@ export class HttpPersistenceClient implements PersistenceClient {
     return response?.ok ? { status: 'ok' } : { status: 'unavailable' };
   }
 
-  subscribeMapChanges(onChange: () => void): () => void {
+  subscribeMapChanges(onChange: (event: MapChangeEvent) => void): () => void {
     if (typeof EventSource === 'undefined') return () => {};
 
     const source = new EventSource(`${this.baseUrl.replace(/\/$/, '')}/v1/maps/events`);
-    source.addEventListener('maps_changed', () => onChange());
+    source.addEventListener('maps_changed', (event) => onChange(mapChangeEventFromMessage(event)));
     return () => source.close();
   }
 
@@ -351,6 +360,27 @@ export class HttpPersistenceClient implements PersistenceClient {
       return null;
     }
   }
+}
+
+function mapChangeEventFromMessage(event: Event): MapChangeEvent {
+  if (event instanceof MessageEvent && typeof event.data === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(event.data);
+      if (isRecord(parsed) && parsed.type === 'maps_changed' && typeof parsed.reason === 'string') {
+        return {
+          type: 'maps_changed',
+          id: typeof parsed.id === 'number' ? parsed.id : 0,
+          reason: parsed.reason,
+          ...(typeof parsed.map_id === 'string' ? { map_id: parsed.map_id } : {}),
+          ...(typeof parsed.revision === 'number' ? { revision: parsed.revision } : {}),
+        };
+      }
+    } catch (_error: unknown) {
+      // Fall through to a non-sensitive generic event.
+    }
+  }
+
+  return { type: 'maps_changed', id: 0, reason: 'unknown' };
 }
 
 export function createPersistenceClient(

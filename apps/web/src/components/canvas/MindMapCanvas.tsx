@@ -67,6 +67,7 @@ interface MindMapCanvasProps {
   // clear that intent once it has been handed to the node.
   pendingEditNodeId: string | null;
   onConsumePendingEdit: () => void;
+  highlightMcpAiNodes?: boolean;
 }
 
 interface DragState {
@@ -105,6 +106,7 @@ export function MindMapCanvas({
   onEditNode,
   pendingEditNodeId,
   onConsumePendingEdit,
+  highlightMcpAiNodes = false,
 }: MindMapCanvasProps) {
   const canvasRef = useRef<HTMLElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -689,6 +691,7 @@ export function MindMapCanvas({
             isConnectionSource={connectionSourceId === node.id}
             isConnectionTarget={Boolean(connectionSourceId && connectionSourceId !== node.id)}
             autoEdit={node.id === pendingEditNodeId}
+            highlightAsMcp={highlightMcpAiNodes && node.createdBy === 'ai'}
           />
         ))}
         {selectedNodeIsVisible && !connectionSourceId && !dragState ? (
