@@ -21,8 +21,8 @@ interface McpRuntime {
 
 const MCP_SUBJECT = "mcp|local";
 const DEFAULT_SCOPES = ["maps:read", "maps:write", "nodes:write", "comments:write", "export:read", "schema:read"];
-const DEFAULT_PROTOCOL_VERSION = "2025-11-25";
-const SUPPORTED_PROTOCOL_VERSIONS = [DEFAULT_PROTOCOL_VERSION, "2025-06-18", "2025-03-26"];
+const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
+const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", DEFAULT_PROTOCOL_VERSION, "2024-11-05"];
 const REQUEST_LIMIT = 100_000;
 const MAX_NODES_PER_WRITE = 30;
 const MAX_EDGES_PER_WRITE = 60;

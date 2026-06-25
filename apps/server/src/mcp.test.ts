@@ -182,6 +182,29 @@ describe("local MCP server", () => {
     });
   });
 
+  it("negotiates older MCP protocol versions conservatively", async () => {
+    const persistence = new McpPersistence();
+    const legacyRes = await enabledApp(persistence).request("/mcp", mcpRequest("initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "legacy-client", version: "0.0.0" }
+    }));
+    const unknownRes = await enabledApp(persistence).request("/mcp", mcpRequest("initialize", {
+      protocolVersion: "1900-01-01",
+      capabilities: {},
+      clientInfo: { name: "unknown-client", version: "0.0.0" }
+    }));
+
+    expect(legacyRes.status).toBe(200);
+    await expect(legacyRes.json()).resolves.toMatchObject({
+      result: { protocolVersion: "2024-11-05" }
+    });
+    expect(unknownRes.status).toBe(200);
+    await expect(unknownRes.json()).resolves.toMatchObject({
+      result: { protocolVersion: "2025-03-26" }
+    });
+  });
+
   it("accepts MCP initialized notifications without a response body", async () => {
     const persistence = new McpPersistence();
     const res = await enabledApp(persistence).request("/mcp", {
