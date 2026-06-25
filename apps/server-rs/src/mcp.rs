@@ -1,0 +1,1125 @@
+use crate::{
+    db::{Db, SaveResult},
+    events::EventBus,
+    models::{
+        local_mode, validate_len, validate_local_id, validate_markdown, ImportLocalDraftRequest,
+        LocalConnection, LocalIdeaMapDraft, LocalNode, LocalNodeComment, LocalNodePosition,
+        NodeMarkdownContent, PersistedMapDocument, DEFAULT_PROMPT_ACTION,
+    },
+};
+use axum::{
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use uuid::Uuid;
+
+const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
+    "2025-11-25",
+    "2025-06-18",
+    DEFAULT_PROTOCOL_VERSION,
+    "2024-11-05",
+];
+const REQUEST_LIMIT: usize = 100_000;
+const DEFAULT_SCOPES: &[&str] = &[
+    "maps:read",
+    "maps:write",
+    "nodes:write",
+    "comments:write",
+    "export:read",
+    "schema:read",
+];
+
+#[derive(Debug, Clone)]
+pub struct McpRuntime {
+    pub token: String,
+    pub scopes: HashSet<String>,
+    pub subject: String,
+}
+
+#[derive(Clone)]
+pub struct McpState {
+    pub db: Db,
+    pub events: EventBus,
+    pub runtime: Option<McpRuntime>,
+}
+
+#[derive(Debug, Deserialize)]
+struct JsonRpcRequest {
+    id: Option<Value>,
+    method: String,
+    params: Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ToolCall {
+    name: String,
+    #[serde(default)]
+    arguments: Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NodeInput {
+    id: Option<String>,
+    parent_id: Option<String>,
+    label: String,
+    r#type: Option<String>,
+    description: Option<String>,
+    markdown_body: Option<String>,
+    confidence: Option<String>,
+    evidence_level: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EdgeInput {
+    id: Option<String>,
+    source_node_id: String,
+    target_node_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommentInput {
+    id: Option<String>,
+    node_id: String,
+    body: String,
+    commenter_label: Option<String>,
+    scope: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateMapArgs {
+    title: String,
+    mode: Option<String>,
+    root: Option<RootInput>,
+    nodes: Option<Vec<NodeInput>>,
+    edges: Option<Vec<EdgeInput>>,
+    comments: Option<Vec<CommentInput>>,
+    selected_node_id: Option<String>,
+    selected_prompt_action_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RootInput {
+    label: String,
+    markdown_body: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MapIdArgs {
+    map_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AddNodesArgs {
+    map_id: String,
+    expected_revision: i64,
+    nodes: Vec<NodeInput>,
+    edges: Option<Vec<EdgeInput>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpsertMarkdownArgs {
+    map_id: String,
+    node_id: String,
+    expected_revision: i64,
+    markdown_body: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AddCommentArgs {
+    map_id: String,
+    node_id: String,
+    expected_revision: i64,
+    body: String,
+    commenter_label: Option<String>,
+    scope: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ToolDef {
+    name: &'static str,
+    description: &'static str,
+    #[serde(skip_serializing)]
+    scope: &'static str,
+    #[serde(rename = "inputSchema")]
+    input_schema: Value,
+}
+
+pub fn resolve_mcp_runtime() -> Option<McpRuntime> {
+    let enabled = std::env::var("MYBRAIN_MCP_ENABLED")
+        .or_else(|_| std::env::var("IDEAMAP_MCP_ENABLED"))
+        .ok()
+        .as_deref()
+        == Some("true");
+    if !enabled {
+        return None;
+    }
+    let token = std::env::var("MYBRAIN_MCP_TOKEN")
+        .or_else(|_| std::env::var("IDEAMAP_MCP_TOKEN"))
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>()));
+    let subject = std::env::var("MYBRAIN_MCP_SUBJECT")
+        .or_else(|_| std::env::var("IDEAMAP_MCP_SUBJECT"))
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "mcp|local".to_string());
+    Some(McpRuntime {
+        token,
+        scopes: DEFAULT_SCOPES
+            .iter()
+            .map(|scope| scope.to_string())
+            .collect(),
+        subject,
+    })
+}
+
+pub async fn get_mcp(State(state): State<McpState>) -> Response {
+    if state.runtime.is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    (StatusCode::METHOD_NOT_ALLOWED, [("allow", "POST")]).into_response()
+}
+
+pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: Bytes) -> Response {
+    let Some(runtime) = state.runtime else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !authorized(&headers, &runtime.token) {
+        return json_error_response(StatusCode::UNAUTHORIZED, None, -32001, "MCP_AUTH_REQUIRED");
+    }
+    if body.len() > REQUEST_LIMIT {
+        return json_error_response(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            None,
+            -32002,
+            "MCP_PAYLOAD_TOO_LARGE",
+        );
+    }
+    let request: JsonRpcRequest = match serde_json::from_slice::<JsonRpcRequest>(&body) {
+        Ok(request) if !request.method.trim().is_empty() && request.method.len() <= 80 => request,
+        _ => {
+            return json_error_response(StatusCode::BAD_REQUEST, None, -32600, "MCP_SCHEMA_INVALID")
+        }
+    };
+    match dispatch(&state.db, &state.events, &runtime, &request) {
+        Ok(Some(result)) => Json(
+            json!({ "jsonrpc": "2.0", "id": request.id.unwrap_or(Value::Null), "result": result }),
+        )
+        .into_response(),
+        Ok(None) => StatusCode::ACCEPTED.into_response(),
+        Err(error) => json_error_response(error.status, request.id, error.code, &error.message),
+    }
+}
+
+fn dispatch(
+    db: &Db,
+    events: &EventBus,
+    runtime: &McpRuntime,
+    request: &JsonRpcRequest,
+) -> Result<Option<Value>, McpError> {
+    match request.method.as_str() {
+        "initialize" => Ok(Some(initialize_result(request.params.as_ref()))),
+        "notifications/initialized" => Ok(None),
+        "ping" => Ok(Some(json!({}))),
+        "tools/list" => Ok(Some(
+            json!({ "tools": tools().into_iter().map(|tool| json!({
+            "name": tool.name,
+            "description": tool.description,
+            "inputSchema": tool.input_schema
+        })).collect::<Vec<_>>() }),
+        )),
+        "tools/call" => {
+            let call: ToolCall =
+                serde_json::from_value(request.params.clone().unwrap_or(Value::Null))
+                    .map_err(|_| McpError::schema())?;
+            let args = tool_arguments(call.arguments);
+            let result = call_tool(db, events, runtime, &call.name, args)?;
+            Ok(Some(tool_call_result(result)))
+        }
+        _ => Err(McpError::new(
+            StatusCode::NOT_FOUND,
+            -32601,
+            "MCP_TOOL_NOT_FOUND",
+        )),
+    }
+}
+
+fn call_tool(
+    db: &Db,
+    events: &EventBus,
+    runtime: &McpRuntime,
+    name: &str,
+    args: Value,
+) -> Result<Value, McpError> {
+    let Some(definition) = tools().into_iter().find(|tool| tool.name == name) else {
+        return Err(McpError::new(
+            StatusCode::NOT_FOUND,
+            -32601,
+            "MCP_TOOL_NOT_FOUND",
+        ));
+    };
+    require_scope(runtime, definition.scope)?;
+    match name {
+        "list_maps" => {
+            empty_args(&args)?;
+            let maps = db.list_maps(&runtime.subject).map_err(McpError::internal)?;
+            Ok(json!({ "maps": maps.into_iter().map(|map| json!({
+                "id": map.id,
+                "title": map.title,
+                "mode": map.mode,
+                "revision": map.revision,
+                "updatedAt": map.updated_at
+            })).collect::<Vec<_>>() }))
+        }
+        "get_map" => {
+            let parsed: MapIdArgs = parse_args(args)?;
+            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            serde_json::to_value(document).map_err(McpError::internal)
+        }
+        "get_current_map_context" => {
+            empty_args(&args)?;
+            Ok(
+                json!({ "status": "unavailable", "reason": "Desktop current map context is not connected to the MCP layer yet." }),
+            )
+        }
+        "export_map_markdown" => {
+            let parsed: MapIdArgs = parse_args(args)?;
+            let markdown = db
+                .export_markdown(&runtime.subject, &parsed.map_id)
+                .map_err(McpError::internal)?
+                .ok_or_else(resource_not_found)?;
+            Ok(json!({ "mapId": parsed.map_id, "markdown": markdown }))
+        }
+        "get_usage_guide" => {
+            empty_args(&args)?;
+            Ok(usage_guide())
+        }
+        "get_schema_catalog" => {
+            empty_args(&args)?;
+            Ok(json!({
+                "version": "mybrain.mcp.v1",
+                "inputConventions": [
+                    "Tool arguments use camelCase field names.",
+                    "Do not send persisted DB/API read fields such as local_id, parent_id, source_node_id, or target_node_id as write arguments.",
+                    "For new nodes, set nodes[].id to a stable local id and nodes[].parentId to another new node id or root.",
+                    "For new edges, use edges[].sourceNodeId and edges[].targetNodeId."
+                ],
+                "tools": tools().into_iter().map(|tool| json!({
+                    "name": tool.name,
+                    "description": tool.description,
+                    "requiredScope": tool.scope,
+                    "inputSchema": tool.input_schema
+                })).collect::<Vec<_>>(),
+                "limits": {
+                    "mapsPerWriteCall": 1,
+                    "nodesPerWriteCall": 30,
+                    "edgesPerWriteCall": 60,
+                    "commentsPerWriteCall": 30,
+                    "markdownBytesPerNode": 20000,
+                    "commentBytes": 4000,
+                    "parsedRequestBodyBytes": REQUEST_LIMIT
+                }
+            }))
+        }
+        "create_map_from_ai_session" => {
+            let parsed: CreateMapArgs = parse_args(args)?;
+            let draft = create_draft(parsed)?;
+            let import = ImportLocalDraftRequest {
+                draft: draft.clone(),
+                import_id: Some(format!("mcp-{}", Uuid::new_v4())),
+            };
+            let (map_id, revision) = db
+                .import_local_draft(&runtime.subject, &import)
+                .map_err(McpError::invalid_or_internal)?;
+            events.publish(
+                "mcp:create_map_from_ai_session",
+                Some(map_id.clone()),
+                Some(revision),
+            );
+            Ok(
+                json!({ "map_id": map_id, "revision": revision, "node_count": draft.nodes.len(), "edge_count": draft.connections.len() }),
+            )
+        }
+        "add_nodes_from_ai_session" => {
+            let parsed: AddNodesArgs = parse_args(args)?;
+            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let mut draft = document_to_draft(&document);
+            let id_map =
+                append_nodes_and_edges(&mut draft, parsed.nodes, parsed.edges.unwrap_or_default())?;
+            let saved = db
+                .save_map(
+                    &runtime.subject,
+                    &parsed.map_id,
+                    &draft,
+                    Some(parsed.expected_revision),
+                )
+                .map_err(McpError::invalid_or_internal)?;
+            let result = save_result(
+                saved,
+                json!({ "node_ids": id_map.values().cloned().collect::<Vec<_>>() }),
+            )?;
+            publish_saved(events, &result, "mcp:add_nodes_from_ai_session");
+            Ok(result)
+        }
+        "upsert_node_markdown" => {
+            let parsed: UpsertMarkdownArgs = parse_args(args)?;
+            validate_markdown(&parsed.markdown_body).map_err(|_| McpError::schema())?;
+            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let mut draft = document_to_draft(&document);
+            let local_id = find_local_node_id(&document, &parsed.node_id)?;
+            let node_id = {
+                let node = draft
+                    .nodes
+                    .iter_mut()
+                    .find(|node| node.id == local_id)
+                    .ok_or_else(resource_not_found)?;
+                node.markdown_content = Some(NodeMarkdownContent {
+                    body: parsed.markdown_body,
+                    updated_at: chrono::Utc::now()
+                        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                });
+                node.id.clone()
+            };
+            let saved = db
+                .save_map(
+                    &runtime.subject,
+                    &parsed.map_id,
+                    &draft,
+                    Some(parsed.expected_revision),
+                )
+                .map_err(McpError::invalid_or_internal)?;
+            let result = save_result(saved, json!({ "node_id": node_id }))?;
+            publish_saved(events, &result, "mcp:upsert_node_markdown");
+            Ok(result)
+        }
+        "add_node_comment" => {
+            let parsed: AddCommentArgs = parse_args(args)?;
+            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let mut draft = document_to_draft(&document);
+            let local_id = find_local_node_id(&document, &parsed.node_id)?;
+            let comment_id = format!("mcp-comment-{}", Uuid::new_v4());
+            draft.node_comments.push(LocalNodeComment {
+                id: comment_id.clone(),
+                node_id: local_id,
+                body: parsed.body,
+                commenter_label: parsed
+                    .commenter_label
+                    .unwrap_or_else(|| "MCP AI".to_string()),
+                created_at_label: chrono::Utc::now()
+                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                scope: parsed.scope.unwrap_or_else(|| "mcp".to_string()),
+                created_by: Some("ai".to_string()),
+            });
+            let saved = db
+                .save_map(
+                    &runtime.subject,
+                    &parsed.map_id,
+                    &draft,
+                    Some(parsed.expected_revision),
+                )
+                .map_err(McpError::invalid_or_internal)?;
+            let result = save_result(saved, json!({ "comment_id": comment_id }))?;
+            publish_saved(events, &result, "mcp:add_node_comment");
+            Ok(result)
+        }
+        _ => Err(McpError::new(
+            StatusCode::NOT_FOUND,
+            -32601,
+            "MCP_TOOL_NOT_FOUND",
+        )),
+    }
+}
+
+fn tools() -> Vec<ToolDef> {
+    vec![
+        tool(
+            "list_maps",
+            "List persisted map summaries.",
+            "maps:read",
+            object_schema(vec![]),
+        ),
+        tool(
+            "get_map",
+            "Get one persisted map document.",
+            "maps:read",
+            map_id_schema(),
+        ),
+        tool(
+            "get_current_map_context",
+            "Get current desktop map context when available.",
+            "maps:read",
+            object_schema(vec![]),
+        ),
+        tool(
+            "export_map_markdown",
+            "Export one map as Markdown.",
+            "export:read",
+            map_id_schema(),
+        ),
+        tool(
+            "get_usage_guide",
+            "Get LLM-facing usage guidance for this MyBrain MCP server.",
+            "schema:read",
+            object_schema(vec![]),
+        ),
+        tool(
+            "get_schema_catalog",
+            "Get MCP tool schema metadata.",
+            "schema:read",
+            object_schema(vec![]),
+        ),
+        tool(
+            "create_map_from_ai_session",
+            "Create a map from structured AI wall-chat output.",
+            "maps:write",
+            object_schema(vec!["title"]),
+        ),
+        tool(
+            "add_nodes_from_ai_session",
+            "Add AI-created nodes and edges to an existing map.",
+            "nodes:write",
+            object_schema(vec!["mapId", "expectedRevision", "nodes"]),
+        ),
+        tool(
+            "upsert_node_markdown",
+            "Create or update one node Markdown body.",
+            "nodes:write",
+            object_schema(vec!["mapId", "nodeId", "expectedRevision", "markdownBody"]),
+        ),
+        tool(
+            "add_node_comment",
+            "Add one AI-created node comment.",
+            "comments:write",
+            object_schema(vec!["mapId", "nodeId", "expectedRevision", "body"]),
+        ),
+    ]
+}
+
+fn tool(
+    name: &'static str,
+    description: &'static str,
+    scope: &'static str,
+    input_schema: Value,
+) -> ToolDef {
+    ToolDef {
+        name,
+        description,
+        scope,
+        input_schema,
+    }
+}
+
+fn object_schema(required: Vec<&str>) -> Value {
+    json!({ "type": "object", "additionalProperties": false, "required": required })
+}
+
+fn map_id_schema() -> Value {
+    json!({ "type": "object", "additionalProperties": false, "required": ["mapId"], "properties": { "mapId": { "type": "string", "format": "uuid" } } })
+}
+
+fn authorized(headers: &HeaderMap, token: &str) -> bool {
+    let Some(header) = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let mut parts = header.trim().split_whitespace();
+    let scheme = parts.next();
+    let value = parts.next();
+    if parts.next().is_some()
+        || !matches!(scheme, Some(scheme) if scheme.eq_ignore_ascii_case("bearer"))
+    {
+        return false;
+    }
+    let Some(value) = value else {
+        return false;
+    };
+    constant_time_eq(value.as_bytes(), token.as_bytes())
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    left.iter()
+        .zip(right)
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
+}
+
+fn initialize_result(params: Option<&Value>) -> Value {
+    let requested = params
+        .and_then(|value| value.get("protocolVersion"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let protocol_version = requested
+        .filter(|value| SUPPORTED_PROTOCOL_VERSIONS.contains(value))
+        .unwrap_or(DEFAULT_PROTOCOL_VERSION);
+    json!({ "protocolVersion": protocol_version, "capabilities": { "tools": {} }, "serverInfo": { "name": "mybrain", "title": "MyBrain", "version": "0.1.0" } })
+}
+
+fn tool_arguments(value: Option<Value>) -> Value {
+    match value {
+        Some(Value::Object(mut object)) => {
+            object.remove("_meta");
+            Value::Object(object)
+        }
+        Some(Value::Null) | None => json!({}),
+        Some(value) => value,
+    }
+}
+
+fn tool_call_result(result: Value) -> Value {
+    json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&result).unwrap_or_else(|_| "{}".to_string()) }], "structuredContent": result })
+}
+
+fn parse_args<T: for<'de> serde::Deserialize<'de>>(args: Value) -> Result<T, McpError> {
+    serde_json::from_value(args).map_err(|_| McpError::schema())
+}
+
+fn empty_args(args: &Value) -> Result<(), McpError> {
+    if args.as_object().is_some_and(|object| object.is_empty()) {
+        Ok(())
+    } else {
+        Err(McpError::schema())
+    }
+}
+
+fn require_scope(runtime: &McpRuntime, scope: &str) -> Result<(), McpError> {
+    runtime
+        .scopes
+        .contains(scope)
+        .then_some(())
+        .ok_or_else(|| McpError::new(StatusCode::FORBIDDEN, -32003, "MCP_CAPABILITY_DENIED"))
+}
+
+fn load_map_or_throw(
+    db: &Db,
+    runtime: &McpRuntime,
+    map_id: &str,
+) -> Result<PersistedMapDocument, McpError> {
+    db.get_map(&runtime.subject, map_id)
+        .map_err(McpError::internal)?
+        .ok_or_else(resource_not_found)
+}
+
+fn resource_not_found() -> McpError {
+    McpError::new(StatusCode::NOT_FOUND, -32004, "MCP_RESOURCE_NOT_FOUND")
+}
+
+fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
+    validate_len(&input.title, 1, 200).map_err(|_| McpError::schema())?;
+    let root_id = "root".to_string();
+    let root_label = input
+        .root
+        .as_ref()
+        .map(|root| root.label.clone())
+        .unwrap_or_else(|| input.title.clone());
+    let mut draft = LocalIdeaMapDraft {
+        version: 1,
+        has_started: true,
+        theme: input.title,
+        mode: input.mode.unwrap_or_else(|| "発散".to_string()),
+        nodes: vec![LocalNode {
+            id: root_id.clone(),
+            label: root_label,
+            display_label: None,
+            r#type: Some("root".to_string()),
+            state: "confirmed".to_string(),
+            description: Some(String::new()),
+            position: LocalNodePosition {
+                left: Some(crate::models::CssCoordinate::String("50%".to_string())),
+                right: None,
+                top: Some(crate::models::CssCoordinate::String("10%".to_string())),
+                bottom: None,
+            },
+            parent_id: None,
+            created_by: "ai".to_string(),
+            confidence: None,
+            evidence_level: None,
+            tone: None,
+            icon: None,
+            subitems: None,
+            markdown_content: input.root.and_then(|root| root.markdown_body).map(|body| {
+                NodeMarkdownContent {
+                    body,
+                    updated_at: chrono::Utc::now()
+                        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                }
+            }),
+        }],
+        connections: vec![],
+        node_comments: vec![],
+        selected_node_id: input.selected_node_id.unwrap_or_else(|| root_id.clone()),
+        selected_prompt_action_id: input
+            .selected_prompt_action_id
+            .unwrap_or_else(|| DEFAULT_PROMPT_ACTION.to_string()),
+    };
+    append_nodes_and_edges(
+        &mut draft,
+        input.nodes.unwrap_or_default(),
+        input.edges.unwrap_or_default(),
+    )?;
+    append_comments(&mut draft, input.comments.unwrap_or_default())?;
+    if !draft
+        .nodes
+        .iter()
+        .any(|node| node.id == draft.selected_node_id)
+    {
+        draft.selected_node_id = root_id;
+    }
+    crate::models::validate_draft(&draft).map_err(|_| McpError::schema())?;
+    Ok(draft)
+}
+
+fn append_nodes_and_edges(
+    draft: &mut LocalIdeaMapDraft,
+    nodes: Vec<NodeInput>,
+    edges: Vec<EdgeInput>,
+) -> Result<HashMap<String, String>, McpError> {
+    if nodes.is_empty() || nodes.len() > 30 || edges.len() > 60 {
+        if nodes.is_empty() {
+            return Ok(HashMap::new());
+        }
+        return Err(McpError::schema());
+    }
+    let mut id_map = HashMap::new();
+    for (index, input) in nodes.into_iter().enumerate() {
+        validate_local_id(input.id.as_deref().unwrap_or("x")).map_err(|_| McpError::schema())?;
+        validate_len(&input.label, 1, 120).map_err(|_| McpError::schema())?;
+        if let Some(markdown) = input.markdown_body.as_deref() {
+            validate_markdown(markdown).map_err(|_| McpError::schema())?;
+        }
+        let requested = input
+            .id
+            .unwrap_or_else(|| format!("mcp-node-{}", Uuid::new_v4()));
+        let id = unique_node_id(draft, &requested);
+        id_map.insert(requested.clone(), id.clone());
+        let parent_id = match input.parent_id {
+            Some(parent) => resolve_node_id(draft, &id_map, &parent)?,
+            None => draft
+                .nodes
+                .first()
+                .map(|node| node.id.clone())
+                .unwrap_or_else(|| "root".to_string()),
+        };
+        draft.nodes.push(LocalNode {
+            id,
+            label: input.label,
+            display_label: None,
+            r#type: Some(input.r#type.unwrap_or_else(|| "idea".to_string())),
+            state: "confirmed".to_string(),
+            description: Some(input.description.unwrap_or_default()),
+            position: LocalNodePosition {
+                left: Some(crate::models::CssCoordinate::Number(
+                    20.0 + (index % 5) as f64 * 15.0,
+                )),
+                right: None,
+                top: Some(crate::models::CssCoordinate::Number(
+                    30.0 + (index / 5) as f64 * 15.0,
+                )),
+                bottom: None,
+            },
+            parent_id: Some(parent_id),
+            created_by: "ai".to_string(),
+            confidence: Some(input.confidence.unwrap_or_else(|| "unknown".to_string())),
+            evidence_level: Some(
+                input
+                    .evidence_level
+                    .unwrap_or_else(|| "assumption".to_string()),
+            ),
+            tone: None,
+            icon: None,
+            subitems: None,
+            markdown_content: input.markdown_body.map(|body| NodeMarkdownContent {
+                body,
+                updated_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            }),
+        });
+    }
+    for edge in edges {
+        let source_node_id = resolve_node_id(draft, &id_map, &edge.source_node_id)?;
+        let target_node_id = resolve_node_id(draft, &id_map, &edge.target_node_id)?;
+        draft.connections.push(LocalConnection {
+            id: unique_connection_id(draft, edge.id.as_deref().unwrap_or("")),
+            source_node_id,
+            target_node_id,
+            kind: "custom".to_string(),
+        });
+    }
+    Ok(id_map)
+}
+
+fn append_comments(
+    draft: &mut LocalIdeaMapDraft,
+    comments: Vec<CommentInput>,
+) -> Result<(), McpError> {
+    if comments.len() > 30 {
+        return Err(McpError::schema());
+    }
+    for input in comments {
+        let node_id = resolve_node_id(draft, &HashMap::new(), &input.node_id)?;
+        draft.node_comments.push(LocalNodeComment {
+            id: unique_comment_id(draft, input.id.as_deref().unwrap_or("")),
+            node_id,
+            body: input.body,
+            commenter_label: input
+                .commenter_label
+                .unwrap_or_else(|| "MCP AI".to_string()),
+            created_at_label: chrono::Utc::now()
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            scope: input.scope.unwrap_or_else(|| "mcp".to_string()),
+            created_by: Some("ai".to_string()),
+        });
+    }
+    Ok(())
+}
+
+fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
+    let ids_by_db_id = document
+        .nodes
+        .iter()
+        .map(|node| {
+            (
+                node.id.clone(),
+                node.local_id.clone().unwrap_or_else(|| node.id.clone()),
+            )
+        })
+        .collect::<HashMap<_, _>>();
+    let mut nodes = document
+        .nodes
+        .iter()
+        .map(|node| {
+            let rich = node.rich_content_json.as_ref();
+            LocalNode {
+                id: node.local_id.clone().unwrap_or_else(|| node.id.clone()),
+                label: node.label.clone(),
+                display_label: rich
+                    .and_then(|value| value.get("displayLabel"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                r#type: Some(node.r#type.to_ascii_lowercase()),
+                state: node.state.to_ascii_lowercase(),
+                description: Some(node.description.clone()),
+                position: LocalNodePosition {
+                    left: Some(crate::models::CssCoordinate::Number(node.position_x)),
+                    right: None,
+                    top: Some(crate::models::CssCoordinate::Number(node.position_y)),
+                    bottom: None,
+                },
+                parent_id: node
+                    .parent_id
+                    .as_ref()
+                    .and_then(|id| ids_by_db_id.get(id))
+                    .cloned(),
+                created_by: node.created_by.to_ascii_lowercase(),
+                confidence: Some(node.confidence.to_ascii_lowercase()),
+                evidence_level: Some(node.evidence_level.to_ascii_lowercase()),
+                tone: rich
+                    .and_then(|value| value.get("tone"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                icon: rich
+                    .and_then(|value| value.get("icon"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                subitems: rich
+                    .and_then(|value| value.get("subitems"))
+                    .and_then(Value::as_array)
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    }),
+                markdown_content: rich
+                    .and_then(|value| value.get("body"))
+                    .and_then(Value::as_str)
+                    .map(|body| NodeMarkdownContent {
+                        body: body.to_string(),
+                        updated_at: rich
+                            .and_then(|value| value.get("updatedAt"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string(),
+                    }),
+            }
+        })
+        .collect::<Vec<_>>();
+    if nodes.is_empty() {
+        nodes.push(LocalNode {
+            id: "root".to_string(),
+            label: document.map.summary.title.clone(),
+            display_label: None,
+            r#type: Some("root".to_string()),
+            state: "confirmed".to_string(),
+            description: Some(String::new()),
+            position: LocalNodePosition {
+                left: Some(crate::models::CssCoordinate::String("50%".to_string())),
+                right: None,
+                top: Some(crate::models::CssCoordinate::String("10%".to_string())),
+                bottom: None,
+            },
+            parent_id: None,
+            created_by: "user".to_string(),
+            confidence: None,
+            evidence_level: None,
+            tone: None,
+            icon: None,
+            subitems: None,
+            markdown_content: None,
+        });
+    }
+    let node_ids = nodes
+        .iter()
+        .map(|node| node.id.clone())
+        .collect::<HashSet<_>>();
+    let selected = document
+        .map
+        .summary
+        .selected_node_id
+        .as_ref()
+        .and_then(|id| ids_by_db_id.get(id))
+        .cloned()
+        .filter(|id| node_ids.contains(id))
+        .unwrap_or_else(|| nodes[0].id.clone());
+    LocalIdeaMapDraft {
+        version: 1,
+        has_started: true,
+        theme: document.map.summary.title.clone(),
+        mode: local_mode(&document.map.summary.mode).to_string(),
+        connections: document
+            .edges
+            .iter()
+            .filter_map(|edge| {
+                Some(LocalConnection {
+                    id: edge.local_id.clone().unwrap_or_else(|| edge.id.clone()),
+                    source_node_id: ids_by_db_id.get(&edge.source_node_id)?.clone(),
+                    target_node_id: ids_by_db_id.get(&edge.target_node_id)?.clone(),
+                    kind: "custom".to_string(),
+                })
+            })
+            .collect(),
+        node_comments: document
+            .node_comments
+            .iter()
+            .filter_map(|comment| {
+                Some(LocalNodeComment {
+                    id: comment
+                        .local_id
+                        .clone()
+                        .unwrap_or_else(|| comment.id.clone()),
+                    node_id: ids_by_db_id.get(&comment.node_id)?.clone(),
+                    body: comment.body.clone(),
+                    commenter_label: comment
+                        .commenter_label
+                        .clone()
+                        .unwrap_or_else(|| "MCP".to_string()),
+                    created_at_label: comment.created_at.clone(),
+                    scope: comment.scope.clone().unwrap_or_else(|| "mcp".to_string()),
+                    created_by: Some(comment.created_by.to_ascii_lowercase()),
+                })
+            })
+            .collect(),
+        selected_node_id: selected,
+        selected_prompt_action_id: document.map.summary.selected_prompt_action_id.clone(),
+        nodes,
+    }
+}
+
+fn find_local_node_id(document: &PersistedMapDocument, id: &str) -> Result<String, McpError> {
+    document
+        .nodes
+        .iter()
+        .find(|node| node.id == id || node.local_id.as_deref() == Some(id))
+        .map(|node| node.local_id.clone().unwrap_or_else(|| node.id.clone()))
+        .ok_or_else(resource_not_found)
+}
+
+fn save_result(saved: SaveResult, extra: Value) -> Result<Value, McpError> {
+    match saved {
+        SaveResult::Ok(document) => {
+            let mut result = json!({ "status": "ok", "map_id": document.map.summary.id, "revision": document.map.summary.revision });
+            merge_object(&mut result, extra);
+            Ok(result)
+        }
+        SaveResult::Conflict => {
+            let mut result = json!({ "status": "conflict" });
+            merge_object(&mut result, extra);
+            Ok(result)
+        }
+        SaveResult::NotFound => Err(resource_not_found()),
+    }
+}
+
+fn publish_saved(events: &EventBus, result: &Value, reason: &str) {
+    if result.get("status").and_then(Value::as_str) == Some("ok") {
+        events.publish(
+            reason,
+            result
+                .get("map_id")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            result.get("revision").and_then(Value::as_i64),
+        );
+    }
+}
+
+fn merge_object(target: &mut Value, extra: Value) {
+    if let (Some(target), Some(extra)) = (target.as_object_mut(), extra.as_object()) {
+        for (key, value) in extra {
+            target.insert(key.clone(), value.clone());
+        }
+    }
+}
+
+fn unique_node_id(draft: &LocalIdeaMapDraft, requested: &str) -> String {
+    if !requested.is_empty() && !draft.nodes.iter().any(|node| node.id == requested) {
+        requested.to_string()
+    } else {
+        format!("mcp-node-{}", Uuid::new_v4())
+    }
+}
+
+fn unique_connection_id(draft: &LocalIdeaMapDraft, requested: &str) -> String {
+    if !requested.is_empty()
+        && !draft
+            .connections
+            .iter()
+            .any(|connection| connection.id == requested)
+    {
+        requested.to_string()
+    } else {
+        format!("mcp-edge-{}", Uuid::new_v4())
+    }
+}
+
+fn unique_comment_id(draft: &LocalIdeaMapDraft, requested: &str) -> String {
+    if !requested.is_empty()
+        && !draft
+            .node_comments
+            .iter()
+            .any(|comment| comment.id == requested)
+    {
+        requested.to_string()
+    } else {
+        format!("mcp-comment-{}", Uuid::new_v4())
+    }
+}
+
+fn resolve_node_id(
+    draft: &LocalIdeaMapDraft,
+    id_map: &HashMap<String, String>,
+    value: &str,
+) -> Result<String, McpError> {
+    if let Some(mapped) = id_map.get(value) {
+        return Ok(mapped.clone());
+    }
+    if draft.nodes.iter().any(|node| node.id == value) {
+        return Ok(value.to_string());
+    }
+    Err(McpError::schema())
+}
+
+fn usage_guide() -> Value {
+    json!({
+        "version": "mybrain.mcp.usage.v1",
+        "serverName": "mybrain",
+        "transport": "HTTP Streamable-compatible JSON-RPC over POST /mcp",
+        "endpoint": {
+            "path": "/mcp",
+            "desktopDefaultUrl": "http://127.0.0.1:48787/mcp",
+            "auth": "Authorization: Bearer <MYBRAIN_MCP_TOKEN>"
+        },
+        "recommendedFirstCalls": [
+            { "method": "tools/list", "purpose": "Discover available tools." },
+            { "tool": "get_usage_guide", "purpose": "Read operating rules and workflows." },
+            { "tool": "get_schema_catalog", "purpose": "Read tool names, scopes, input schemas, field conventions, and limits." },
+            { "tool": "list_maps", "purpose": "Find persisted maps before reading or writing." }
+        ],
+        "safety": {
+            "localOnly": true,
+            "destructiveToolsExposed": false,
+            "logsIncludePayloads": false,
+            "currentMapContext": "get_current_map_context currently returns unavailable until the desktop bridge is wired."
+        }
+    })
+}
+
+#[derive(Debug)]
+struct McpError {
+    status: StatusCode,
+    code: i64,
+    message: String,
+}
+
+impl McpError {
+    fn new(status: StatusCode, code: i64, message: &str) -> Self {
+        Self {
+            status,
+            code,
+            message: message.to_string(),
+        }
+    }
+
+    fn schema() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, -32602, "MCP_SCHEMA_INVALID")
+    }
+
+    fn internal(error: impl std::fmt::Display) -> Self {
+        tracing_like_error(&error);
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            -32603,
+            "MCP_INTERNAL_ERROR",
+        )
+    }
+
+    fn invalid_or_internal(error: impl std::fmt::Display) -> Self {
+        let message = error.to_string();
+        if message.contains("invalid") || message.contains("unsafe") || message.contains("missing")
+        {
+            Self::schema()
+        } else {
+            Self::internal(message)
+        }
+    }
+}
+
+fn tracing_like_error(error: impl std::fmt::Display) {
+    eprintln!(
+        "{}",
+        json!({ "action": "mcp_error", "error": error.to_string() })
+    );
+}
+
+fn json_error_response(
+    status: StatusCode,
+    id: Option<Value>,
+    code: i64,
+    message: &str,
+) -> Response {
+    (status, Json(json!({ "jsonrpc": "2.0", "id": id.unwrap_or(Value::Null), "error": { "code": code, "message": message } }))).into_response()
+}

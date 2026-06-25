@@ -313,8 +313,8 @@ fn local_api_command(app: &tauri::AppHandle) -> Result<Command, String> {
     }
 
     if cfg!(debug_assertions) {
-        let mut command = Command::new("npm");
-        command.args(["--workspace", "apps/server", "run", "dev"]);
+        let mut command = Command::new("cargo");
+        command.args(["run", "--manifest-path", "apps/server-rs/Cargo.toml"]);
         command.current_dir(repo_root_from_manifest()?);
         return Ok(command);
     }
@@ -323,21 +323,26 @@ fn local_api_command(app: &tauri::AppHandle) -> Result<Command, String> {
         .path()
         .resource_dir()
         .map_err(|error| error.to_string())?
-        .join("server");
-    let server_entry = server_dir.join("dist").join("index.js");
+        .join("server-rs");
+    let server_entry = server_dir.join(server_binary_name());
     if !server_entry.is_file() {
         return Err(format!(
-            "Packaged local API entry was not found at {}.",
+            "Packaged Rust local API entry was not found at {}.",
             server_entry.display()
         ));
     }
 
-    let mut command = Command::new("node");
-    command
-        .arg(server_entry)
-        .current_dir(server_dir)
-        .env("NODE_ENV", "production");
+    let mut command = Command::new(server_entry);
+    command.current_dir(server_dir).env("NODE_ENV", "production");
     Ok(command)
+}
+
+fn server_binary_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "ideamap-server.exe"
+    } else {
+        "ideamap-server"
+    }
 }
 
 fn repo_root_from_manifest() -> Result<PathBuf, String> {

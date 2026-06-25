@@ -1,0 +1,815 @@
+mod auth;
+mod db;
+mod events;
+mod mcp;
+mod models;
+
+use auth::AuthConfig;
+use axum::{
+    body::Bytes,
+    extract::{Path, State},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+    response::{
+        sse::{Event, KeepAlive, Sse},
+        IntoResponse, Response,
+    },
+    routing::{get, post},
+    Json, Router,
+};
+use db::{Db, SaveResult};
+use events::EventBus;
+use futures_util::{stream, StreamExt};
+use models::{
+    CreateMapRequest, DeleteAccountDataRequest, ImportLocalDraftRequest, ProblemDetails,
+    SaveMapRequest,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::HashMap,
+    convert::Infallible,
+    env,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio_stream::wrappers::BroadcastStream;
+use tower_http::cors::CorsLayer;
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct AppState {
+    db: Db,
+    auth: AuthConfig,
+    events: EventBus,
+    mcp_runtime: Option<mcp::McpRuntime>,
+    rate_limiter: Arc<Mutex<HashMap<String, Bucket>>>,
+}
+
+#[derive(Clone)]
+struct Bucket {
+    count: u32,
+    reset_at: Instant,
+}
+
+impl axum::extract::FromRef<AppState> for mcp::McpState {
+    fn from_ref(input: &AppState) -> Self {
+        Self {
+            db: input.db.clone(),
+            events: input.events.clone(),
+            runtime: input.mcp_runtime.clone(),
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let default_port = if env::var("IDEAMAP_DESKTOP_MODE").ok().as_deref() == Some("true") {
+        0
+    } else {
+        8787
+    };
+    let port = env::var("PORT")
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(default_port);
+    let desktop_mode = env::var("IDEAMAP_DESKTOP_MODE").ok().as_deref() == Some("true");
+    let database_url = env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "file:apps/server/.data/ideamap.dev.db".to_string());
+    let db = Db::open(&database_url, desktop_mode).map_err(std::io::Error::other)?;
+    let state = AppState {
+        db,
+        auth: AuthConfig::from_env(),
+        events: EventBus::new(),
+        mcp_runtime: mcp::resolve_mcp_runtime(),
+        rate_limiter: Arc::new(Mutex::new(HashMap::new())),
+    };
+    let app = app(state);
+    let listener = tokio::net::TcpListener::bind(format!("{host}:{port}")).await?;
+    let addr = listener.local_addr()?;
+    println!(
+        "{}",
+        json!({ "action": "local_api_started", "host": addr.ip().to_string(), "port": addr.port() })
+    );
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    Ok(())
+}
+
+fn app(state: AppState) -> Router {
+    Router::new()
+        .route("/v1/healthz", get(healthz))
+        .route("/openapi.json", get(openapi))
+        .route("/v1/maps", get(list_maps).post(create_map))
+        .route("/v1/maps/events", get(map_events))
+        .route("/v1/maps:generate", post(generate_map))
+        .route("/v1/hypothesis:generate", post(generate_hypothesis))
+        .route("/v1/validation:generate", post(generate_validation))
+        .route("/v1/maps:import-local-draft", post(import_local_draft))
+        .route(
+            "/v1/maps/{map_id}",
+            get(get_map).put(save_map).delete(delete_map),
+        )
+        .route("/v1/maps/{map_id}/export", get(export_map))
+        .route("/v1/account:delete-data", post(delete_account_data))
+        .route("/mcp", get(mcp::get_mcp).post(mcp::post_mcp))
+        .fallback(not_found)
+        .layer(cors_layer())
+        .with_state(state)
+}
+
+fn cors_layer() -> CorsLayer {
+    let mut origins = vec![
+        HeaderValue::from_static("http://localhost:5173"),
+        HeaderValue::from_static("http://127.0.0.1:5173"),
+    ];
+    if let Ok(configured) = env::var("IDEAMAP_CORS_ORIGINS") {
+        origins.extend(
+            configured
+                .split(',')
+                .filter_map(|origin| HeaderValue::from_str(origin.trim()).ok()),
+        );
+    }
+    CorsLayer::new()
+        .allow_origin(origins)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::AUTHORIZATION,
+            header::HeaderName::from_static("x-ideamap-subject"),
+            header::HeaderName::from_static("x-request-id"),
+        ])
+        .max_age(Duration::from_secs(600))
+}
+
+async fn healthz() -> Json<Value> {
+    Json(json!({ "status": "ok", "schema_version": "ai.v1" }))
+}
+
+async fn openapi() -> Json<Value> {
+    Json(json!({
+        "openapi": "3.1.0",
+        "info": { "title": "MyBrain Backend API", "version": "0.1.0" },
+        "paths": {
+            "/v1/healthz": { "get": { "responses": { "200": { "description": "healthy" } } } },
+            "/v1/maps": { "get": { "responses": { "200": { "description": "map list" } } }, "post": { "responses": { "201": { "description": "created map" } } } },
+            "/v1/maps/events": { "get": { "responses": { "200": { "description": "map change event stream" } } } },
+            "/v1/maps:generate": { "post": { "responses": { "200": { "description": "generated map" } } } },
+            "/v1/maps:import-local-draft": { "post": { "responses": { "201": { "description": "imported persisted map" } } } },
+            "/v1/maps/{mapId}": { "get": { "responses": { "200": { "description": "complete map document" } } }, "put": { "responses": { "200": { "description": "saved map document" } } }, "delete": { "responses": { "204": { "description": "soft deleted map" } } } },
+            "/v1/hypothesis:generate": { "post": { "responses": { "200": { "description": "hypothesis" } } } },
+            "/v1/validation:generate": { "post": { "responses": { "200": { "description": "validation actions" } } } },
+            "/v1/maps/{mapId}/export": { "get": { "responses": { "200": { "description": "markdown export" } } } },
+            "/v1/account:delete-data": { "post": { "responses": { "200": { "description": "hard deleted account product data" } } } },
+            "/openapi.json": { "get": { "responses": { "200": { "description": "OpenAPI document" } } } }
+        }
+    }))
+}
+
+async fn list_maps(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let Some(subject) = state.auth.resolve(&headers) else {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            "/v1/maps",
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    };
+    match state.db.list_maps(&subject) {
+        Ok(maps) => Json(json!({ "maps": maps })).into_response(),
+        Err(error) => internal(&headers, "/v1/maps", error),
+    }
+}
+
+async fn create_map(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let Some(subject) = state.auth.resolve(&headers) else {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            "/v1/maps",
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    };
+    let Ok(input) = parse_json::<CreateMapRequest>(&body) else {
+        return invalid_input(&headers, "/v1/maps");
+    };
+    if input.title.trim().is_empty()
+        || input.title.len() > 200
+        || input
+            .mode
+            .as_deref()
+            .is_some_and(|mode| models::db_mode(mode).is_none())
+    {
+        return invalid_input(&headers, "/v1/maps");
+    }
+    match state
+        .db
+        .create_map(&subject, &input.title, input.mode.as_deref())
+    {
+        Ok(map) => {
+            state
+                .events
+                .publish("rest:create_map", Some(map.id.clone()), Some(map.revision));
+            (StatusCode::CREATED, Json(json!({ "map": map }))).into_response()
+        }
+        Err(error) => internal(&headers, "/v1/maps", error),
+    }
+}
+
+async fn import_local_draft(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let Some(subject) = state.auth.resolve(&headers) else {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            "/v1/maps:import-local-draft",
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    };
+    let Ok(input) = parse_json::<ImportLocalDraftRequest>(&body) else {
+        return invalid_input(&headers, "/v1/maps:import-local-draft");
+    };
+    match state.db.import_local_draft(&subject, &input) {
+        Ok((map_id, revision)) => {
+            state.events.publish(
+                "rest:import_local_draft",
+                Some(map_id.clone()),
+                Some(revision),
+            );
+            (
+                StatusCode::CREATED,
+                Json(json!({ "map_id": map_id, "revision": revision })),
+            )
+                .into_response()
+        }
+        Err(error) if is_invalid_error(&error) => {
+            invalid_input(&headers, "/v1/maps:import-local-draft")
+        }
+        Err(error) => internal(&headers, "/v1/maps:import-local-draft", error),
+    }
+}
+
+async fn get_map(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(map_id): Path<String>,
+) -> Response {
+    let Some(subject) = state.auth.resolve(&headers) else {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            &format!("/v1/maps/{map_id}"),
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    };
+    if !is_uuid(&map_id) {
+        return invalid_input(&headers, &format!("/v1/maps/{map_id}"));
+    }
+    match state.db.get_map(&subject, &map_id) {
+        Ok(Some(document)) => Json(document).into_response(),
+        Ok(None) => not_found_problem(&headers, &format!("/v1/maps/{map_id}")),
+        Err(error) => internal(&headers, &format!("/v1/maps/{map_id}"), error),
+    }
+}
+
+async fn save_map(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(map_id): Path<String>,
+    body: Bytes,
+) -> Response {
+    let Some(subject) = state.auth.resolve(&headers) else {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            &format!("/v1/maps/{map_id}"),
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    };
+    if !is_uuid(&map_id) {
+        return invalid_input(&headers, &format!("/v1/maps/{map_id}"));
+    }
+    let Ok(input) = parse_json::<SaveMapRequest>(&body) else {
+        return invalid_input(&headers, &format!("/v1/maps/{map_id}"));
+    };
+    match state
+        .db
+        .save_map(&subject, &map_id, &input.draft, input.expected_revision)
+    {
+        Ok(SaveResult::Ok(document)) => {
+            state.events.publish(
+                "rest:save_map",
+                Some(document.map.summary.id.clone()),
+                Some(document.map.summary.revision),
+            );
+            Json(document).into_response()
+        }
+        Ok(SaveResult::Conflict) => problem(
+            &headers,
+            StatusCode::CONFLICT,
+            &format!("/v1/maps/{map_id}"),
+            "REVISION_CONFLICT",
+            "Revision Conflict",
+            "The map was updated elsewhere. Reload before saving again.",
+        ),
+        Ok(SaveResult::NotFound) => not_found_problem(&headers, &format!("/v1/maps/{map_id}")),
+        Err(error) if is_invalid_error(&error) => {
+            invalid_input(&headers, &format!("/v1/maps/{map_id}"))
+        }
+        Err(error) => internal(&headers, &format!("/v1/maps/{map_id}"), error),
+    }
+}
+
+async fn delete_map(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(map_id): Path<String>,
+) -> Response {
+    let Some(subject) = state.auth.resolve(&headers) else {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            &format!("/v1/maps/{map_id}"),
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    };
+    if !is_uuid(&map_id) {
+        return invalid_input(&headers, &format!("/v1/maps/{map_id}"));
+    }
+    match state.db.delete_map(&subject, &map_id) {
+        Ok(true) => {
+            state.events.publish("rest:delete_map", Some(map_id), None);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => not_found_problem(&headers, &format!("/v1/maps/{map_id}")),
+        Err(error) => internal(&headers, &format!("/v1/maps/{map_id}"), error),
+    }
+}
+
+async fn export_map(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(map_id): Path<String>,
+) -> Response {
+    let path = format!("/v1/maps/{map_id}/export");
+    if map_id.trim().is_empty() || map_id.len() > 120 {
+        return invalid_input(&headers, &path);
+    }
+    if let Some(subject) = state.auth.resolve(&headers) {
+        if is_uuid(&map_id) {
+            match state.db.export_markdown(&subject, &map_id) {
+                Ok(Some(markdown)) => return markdown_response(markdown),
+                Ok(None) => return not_found_problem(&headers, &path),
+                Err(error) => return internal(&headers, &path, error),
+            }
+        }
+    }
+    markdown_response(
+        [
+            "# Business Hypothesis",
+            "",
+            &format!("Map: {map_id}"),
+            "",
+            "## Summary",
+            "Export generation is available as an API contract endpoint.",
+            "",
+            "## Next Actions",
+            "- Generate or accept map nodes before producing a full report.",
+        ]
+        .join("\n"),
+    )
+}
+
+async fn delete_account_data(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let Some(subject) = state.auth.resolve(&headers) else {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            "/v1/account:delete-data",
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    };
+    let Ok(input) = parse_json::<DeleteAccountDataRequest>(&body) else {
+        return invalid_input(&headers, "/v1/account:delete-data");
+    };
+    if input.confirm != "delete-my-account-data" {
+        return invalid_input(&headers, "/v1/account:delete-data");
+    }
+    match state.db.delete_account_data(&subject) {
+        Ok(()) => Json(json!({ "deleted": true })).into_response(),
+        Err(error) => internal(&headers, "/v1/account:delete-data", error),
+    }
+}
+
+async fn map_events(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if state.auth.resolve(&headers).is_none() {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            "/v1/maps/events",
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    }
+    let initial =
+        stream::once(async { Ok::<Event, Infallible>(Event::default().comment("connected")) });
+    let receiver = BroadcastStream::new(state.events.subscribe()).filter_map(|event| async move {
+        match event {
+            Ok(event) => serde_json::to_string(&event).ok().map(|data| {
+                Ok(Event::default()
+                    .id(event.id.to_string())
+                    .event("maps_changed")
+                    .data(data))
+            }),
+            Err(_) => None,
+        }
+    });
+    Sse::new(initial.chain(receiver))
+        .keep_alive(
+            KeepAlive::new()
+                .interval(Duration::from_secs(30))
+                .text("keepalive"),
+        )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct GenerateMapRequest {
+    theme: String,
+    target: Option<String>,
+    strengths: Option<Vec<String>>,
+}
+
+async fn generate_map(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    if let Some(response) = rate_limit(&state, &headers, "/v1/maps:generate") {
+        return response;
+    }
+    let Ok(input) = parse_json::<GenerateMapRequest>(&body) else {
+        return invalid_input(&headers, "/v1/maps:generate");
+    };
+    if input.theme.trim().is_empty()
+        || input.theme.len() > 500
+        || input.target.as_ref().is_some_and(|value| value.len() > 200)
+        || input.strengths.as_ref().is_some_and(|items| {
+            items.len() > 10
+                || items
+                    .iter()
+                    .any(|value| value.trim().is_empty() || value.len() > 120)
+        })
+    {
+        return invalid_input(&headers, "/v1/maps:generate");
+    }
+    if env::var("AI_PROVIDER").unwrap_or_else(|_| "mock".to_string()) != "mock" {
+        return problem(
+            &headers,
+            StatusCode::BAD_GATEWAY,
+            "/v1/maps:generate",
+            "AI_OUTPUT_INVALID",
+            "AI Output Invalid",
+            "The AI provider returned data that failed schema validation.",
+        );
+    }
+    Json(mock_map()).into_response()
+}
+
+async fn generate_hypothesis(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Some(response) = rate_limit(&state, &headers, "/v1/hypothesis:generate") {
+        return response;
+    }
+    let Ok(value) = serde_json::from_slice::<Value>(&body) else {
+        return invalid_input(&headers, "/v1/hypothesis:generate");
+    };
+    if !value.get("map").is_some_and(Value::is_object) {
+        return invalid_input(&headers, "/v1/hypothesis:generate");
+    }
+    Json(json!({
+        "schema_version": "ai.v1",
+        "hypothesis": {
+            "who": "A narrow early adopter segment",
+            "problem": "They repeat a costly workflow with scattered context.",
+            "solution": "A focused AI assistant reduces repeated setup and review time.",
+            "revenue": "Subscription pricing after repeated validation signals.",
+            "validation": "Run five interviews and ask for the current workaround.",
+            "confidence": "low",
+            "open_questions": ["Which segment has budget?", "Which workflow repeats weekly?"]
+        }
+    }))
+    .into_response()
+}
+
+async fn generate_validation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Some(response) = rate_limit(&state, &headers, "/v1/validation:generate") {
+        return response;
+    }
+    let Ok(value) = serde_json::from_slice::<Value>(&body) else {
+        return invalid_input(&headers, "/v1/validation:generate");
+    };
+    if !value.get("hypothesis").is_some_and(Value::is_object) {
+        return invalid_input(&headers, "/v1/validation:generate");
+    }
+    Json(json!({
+        "schema_version": "ai.v1",
+        "actions": [{
+            "method": "interview",
+            "target": "Five likely early adopters",
+            "question": "When did this workflow last cost meaningful time?",
+            "success_signal": "At least two people describe the same recent workaround."
+        }]
+    }))
+    .into_response()
+}
+
+async fn not_found(headers: HeaderMap, uri: axum::http::Uri) -> Response {
+    problem(
+        &headers,
+        StatusCode::NOT_FOUND,
+        uri.path(),
+        "NOT_FOUND",
+        "Not Found",
+        "The requested endpoint was not found.",
+    )
+}
+
+fn mock_map() -> Value {
+    let fixed_now = "2026-01-01T00:00:00.000Z";
+    let nodes = vec![
+        node("root", "Business Hypothesis", "root", 0, 0, fixed_now),
+        node(
+            "customer-1",
+            "Early adopter segment",
+            "customer",
+            -220,
+            140,
+            fixed_now,
+        ),
+        node(
+            "problem-1",
+            "Repeated workflow friction",
+            "problem",
+            0,
+            160,
+            fixed_now,
+        ),
+        node(
+            "solution-1",
+            "Focused AI assistant workflow",
+            "solution",
+            240,
+            140,
+            fixed_now,
+        ),
+        node(
+            "validation-1",
+            "Five interview validation",
+            "mvp",
+            0,
+            320,
+            fixed_now,
+        ),
+    ];
+    let edges = nodes
+        .iter()
+        .filter_map(|node| {
+            let id = node.get("id")?.as_str()?;
+            (id != "root").then(|| {
+                json!({
+                    "id": format!("edge-root-{id}"),
+                    "map_id": "mock-map",
+                    "source_node_id": "root",
+                    "target_node_id": id,
+                    "type": "hierarchy",
+                    "state": "confirmed",
+                    "created_by": "ai"
+                })
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({ "schema_version": "ai.v1", "root": nodes[0].clone(), "nodes": nodes, "edges": edges, "questions": ["Which customer segment has the strongest repeated pain?"] })
+}
+
+fn node(id: &str, label: &str, node_type: &str, x: i64, y: i64, fixed_now: &str) -> Value {
+    json!({
+        "id": id,
+        "map_id": "mock-map",
+        "parent_id": if id == "root" { Value::Null } else { Value::String("root".to_string()) },
+        "label": label,
+        "type": node_type,
+        "state": "confirmed",
+        "description": "",
+        "position_x": x,
+        "position_y": y,
+        "collapsed": false,
+        "confidence": "unknown",
+        "evidence_level": "assumption",
+        "created_by": "ai",
+        "created_at": fixed_now,
+        "updated_at": fixed_now
+    })
+}
+
+fn parse_json<T: for<'de> serde::Deserialize<'de>>(body: &[u8]) -> Result<T, serde_json::Error> {
+    serde_json::from_slice(body)
+}
+
+fn rate_limit(state: &AppState, headers: &HeaderMap, path: &str) -> Option<Response> {
+    let key = headers
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("local")
+        .to_string();
+    let now = Instant::now();
+    let mut buckets = state.rate_limiter.lock().ok()?;
+    let bucket = buckets.entry(key).or_insert(Bucket {
+        count: 0,
+        reset_at: now + Duration::from_secs(60),
+    });
+    if bucket.reset_at <= now {
+        bucket.count = 0;
+        bucket.reset_at = now + Duration::from_secs(60);
+    }
+    if bucket.count >= 30 {
+        let mut response = problem(
+            headers,
+            StatusCode::TOO_MANY_REQUESTS,
+            path,
+            "RATE_LIMITED",
+            "Too Many Requests",
+            "The AI route rate limit was exceeded.",
+        );
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+        return Some(response);
+    }
+    bucket.count += 1;
+    None
+}
+
+fn markdown_response(markdown: String) -> Response {
+    (
+        [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+        markdown,
+    )
+        .into_response()
+}
+
+fn invalid_input(headers: &HeaderMap, path: &str) -> Response {
+    problem(
+        headers,
+        StatusCode::BAD_REQUEST,
+        path,
+        "REQUEST_INVALID",
+        "Invalid Request",
+        "The request body did not match the API contract.",
+    )
+}
+
+fn not_found_problem(headers: &HeaderMap, path: &str) -> Response {
+    problem(
+        headers,
+        StatusCode::NOT_FOUND,
+        path,
+        "NOT_FOUND",
+        "Not Found",
+        "The requested resource was not found.",
+    )
+}
+
+fn internal(headers: &HeaderMap, path: &str, error: impl std::fmt::Display) -> Response {
+    eprintln!(
+        "{}",
+        json!({ "action": "local_api_error", "path": path, "error": error.to_string() })
+    );
+    problem(
+        headers,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        path,
+        "INTERNAL_ERROR",
+        "Internal Server Error",
+        "The request could not be completed.",
+    )
+}
+
+fn problem(
+    headers: &HeaderMap,
+    status: StatusCode,
+    path: &str,
+    error_code: &str,
+    title: &str,
+    detail: &str,
+) -> Response {
+    let request_id = headers
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string)
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    let body = ProblemDetails {
+        r#type: format!(
+            "https://ideamap.local/problems/{}",
+            error_code.to_ascii_lowercase()
+        ),
+        title: title.to_string(),
+        status: status.as_u16(),
+        detail: detail.to_string(),
+        instance: path.to_string(),
+        error_code: error_code.to_string(),
+        request_id: request_id.clone(),
+    };
+    let mut response = (status, Json(body)).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/problem+json"),
+    );
+    if let Ok(value) = HeaderValue::from_str(&request_id) {
+        response.headers_mut().insert("x-request-id", value);
+    }
+    response
+}
+
+fn is_invalid_error(error: &str) -> bool {
+    error.contains("invalid")
+        || error.contains("Duplicate")
+        || error.contains("missing")
+        || error.contains("unsafe")
+        || error.contains("Selected")
+        || error.contains("Connection")
+        || error.contains("Comment")
+}
+
+fn is_uuid(value: &str) -> bool {
+    Uuid::parse_str(value).is_ok()
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        let Ok(mut signal) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        else {
+            return;
+        };
+        signal.recv().await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mock_map_contains_ai_v1_schema() {
+        let value = mock_map();
+        assert_eq!(value["schema_version"], "ai.v1");
+        assert_eq!(value["root"]["id"], "root");
+        assert!(value["nodes"].as_array().unwrap().len() >= 5);
+    }
+}

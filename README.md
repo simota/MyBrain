@@ -28,21 +28,16 @@ IdeaMap/
 │  │     ├─ theme/
 │  │     ├─ wasm/
 │  │     └─ main.tsx
-│  ├─ server/
-│  │  ├─ package.json
-│  │  ├─ prisma/
-│  │  │  ├─ schema.prisma
-│  │  │  └─ postgresql_migrations_archive/
+│  ├─ server-rs/
+│  │  ├─ Cargo.toml
 │  │  └─ src/
-│  │     ├─ app.ts
-│  │     ├─ aiProvider.ts
-│  │     ├─ aiValidation.ts
-│  │     ├─ auth.ts
-│  │     ├─ mcp.ts
-│  │     ├─ persistence.ts
-│  │     ├─ schemas.ts
-│  │     ├─ server.ts
-│  │     └─ types.ts
+│  │     ├─ main.rs
+│  │     ├─ db.rs
+│  │     ├─ auth.rs
+│  │     ├─ mcp.rs
+│  │     └─ models.rs
+│  ├─ server/
+│  │  └─ legacy TypeScript API contract/reference
 │  └─ desktop/
 │     ├─ package.json
 │     └─ src-tauri/
@@ -99,10 +94,10 @@ npm run dev
 http://localhost:5173/
 ```
 
-バックエンドAPIを起動する場合:
+Rust バックエンドAPIを起動する場合:
 
 ```bash
-npm --workspace apps/server run dev
+npm run server:dev
 ```
 
 API確認URL:
@@ -116,26 +111,19 @@ web は既定で `http://localhost:8787` の API を使うため、ローカル 
 DB persistence API の認証は `Authorization: Bearer <signed-token>` を優先します。個人利用のローカル SQLite 運用では、サーバーに `IDEAMAP_AUTH_PERSONAL_MODE=true` を設定すると既定のローカル subject `local|default` で保存できます。サーバー側で署名検証する場合は、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。ローカル開発で従来のブラウザ内 subject fallback を使う場合だけ、サーバーに `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` を設定します。
 
 ```bash
-IDEAMAP_AUTH_PERSONAL_MODE=true npm --workspace apps/server run dev
-IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm --workspace apps/server run dev
+IDEAMAP_AUTH_PERSONAL_MODE=true npm run server:dev
+IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm run server:dev
 VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 ```
 
-本番の Auth provider 連携では、provider の JWKS / issuer / audience をサーバーに設定します。Clerk / Auth0 / Supabase Auth などが発行する RS256 JWT の `sub` を API principal の `externalSubjectId` として扱います。
-
-```bash
-IDEAMAP_AUTH_JWKS_URL=https://<provider>/.well-known/jwks.json
-IDEAMAP_AUTH_ISSUER=https://<provider>/
-IDEAMAP_AUTH_AUDIENCE=<api-audience>
-IDEAMAP_AUTH_SUBJECT_CLAIM=sub
-```
+本番の Auth provider 連携は後続実装対象です。現在の Rust API は local personal mode、trusted header fallback、内部 signed token をサポートします。旧 TypeScript API の OIDC/JWKS 契約は `apps/server` に参照実装として残しています。
 
 `VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では `configurePersistenceAuthTokenProvider(() => getSessionToken())` のように auth provider/session getter から token を渡す構成にしてください。
 
 ローカル MCP endpoint を手動確認する場合は、通常の `/v1` API 認証とは別に MCP 専用 token を設定します。MCP は server dev では既定で無効で、`MYBRAIN_MCP_ENABLED=true` のときだけ `POST /mcp` が登録されます。HTTP MCP client 向けに `initialize` / `notifications/initialized` / `ping` と tool calls に対応しています。
 
 ```bash
-MYBRAIN_MCP_ENABLED=true MYBRAIN_MCP_TOKEN=<local-mcp-token> npm --workspace apps/server run dev
+MYBRAIN_MCP_ENABLED=true MYBRAIN_MCP_TOKEN=<local-mcp-token> npm run server:dev
 ```
 
 ```bash
@@ -148,13 +136,13 @@ curl -s http://localhost:8787/mcp \
 MCP の有効化とクライアント設定は `docs/specs/mcp_server_setup.md`、LLM/MCP クライアント向けの呼び出し規約は `docs/specs/mcp_server_llm_guide.md` を参照してください。
 Claude Code に登録する MCP server name は `mybrain` を使ってください。
 
-SQLite + Prisma persistence をローカルで確認する場合:
+SQLite persistence の schema は Rust API 起動時に自動作成されます。データディレクトリだけを事前作成する場合:
 
 ```bash
 make db-migrate
 ```
 
-既定の開発用接続先は `file:./.data/ideamap.dev.db` です。DB ファイルは `apps/server/.data/` 配下に作成され、git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。PostgreSQL 向けの旧 migration は `apps/server/prisma/postgresql_migrations_archive/` に保管しています。
+既定の開発用接続先は `file:./.data/ideamap.dev.db` です。`Makefile` 経由では DB ファイルは `apps/server/.data/` 配下に作成され、git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。PostgreSQL 向けの旧 migration は `apps/server/prisma/postgresql_migrations_archive/` に保管しています。
 
 デスクトップアプリを起動する場合:
 

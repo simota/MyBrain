@@ -1,0 +1,747 @@
+use crate::models::{
+    to_persistence_document, validate_draft, ImportLocalDraftRequest, LocalIdeaMapDraft,
+    MapSummary, PersistedComment, PersistedEdge, PersistedMap, PersistedMapDocument, PersistedNode,
+    PersistenceMapDocumentDraft,
+};
+use chrono::Utc;
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+use uuid::Uuid;
+
+#[derive(Debug, Clone)]
+pub struct Db {
+    conn: Arc<Mutex<Connection>>,
+}
+
+#[derive(Debug)]
+pub enum SaveResult {
+    Ok(PersistedMapDocument),
+    Conflict,
+    NotFound,
+}
+
+impl Db {
+    pub fn open(database_url: &str, desktop_mode: bool) -> Result<Self, String> {
+        let path = sqlite_path(database_url, desktop_mode)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let conn = Connection::open(path).map_err(|error| error.to_string())?;
+        conn.pragma_update(None, "foreign_keys", "ON")
+            .map_err(|error| error.to_string())?;
+        conn.pragma_update(None, "busy_timeout", 5000)
+            .map_err(|error| error.to_string())?;
+        conn.pragma_update(None, "journal_mode", "WAL")
+            .map_err(|error| error.to_string())?;
+        ensure_schema(&conn).map_err(|error| error.to_string())?;
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
+    }
+
+    pub fn list_maps(&self, _subject: &str) -> Result<Vec<MapSummary>, String> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare(
+            r#"SELECT id, title, mode, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at
+               FROM maps WHERE deleted_at IS NULL ORDER BY updated_at DESC"#,
+        ).map_err(|error| error.to_string())?;
+        let rows = stmt
+            .query_map([], map_summary_row)
+            .map_err(|error| error.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn create_map(
+        &self,
+        _subject: &str,
+        title: &str,
+        mode: Option<&str>,
+    ) -> Result<MapSummary, String> {
+        let id = Uuid::new_v4().to_string();
+        let now = now();
+        let db_mode = mode
+            .and_then(crate::models::db_mode)
+            .unwrap_or("DIVERGENCE");
+        let conn = self.lock()?;
+        conn.execute(
+            r#"INSERT INTO maps (id, title, mode, revision, selected_prompt_action_id, created_at, updated_at)
+               VALUES (?1, ?2, ?3, 1, 'customer_profile', ?4, ?4)"#,
+            params![id, title.trim(), db_mode, now],
+        ).map_err(|error| error.to_string())?;
+        self.map_summary_locked(&conn, &id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "created map missing".to_string())
+    }
+
+    pub fn get_map(
+        &self,
+        _subject: &str,
+        map_id: &str,
+    ) -> Result<Option<PersistedMapDocument>, String> {
+        let conn = self.lock()?;
+        load_map_document(&conn, map_id).map_err(|error| error.to_string())
+    }
+
+    pub fn save_map(
+        &self,
+        subject: &str,
+        map_id: &str,
+        draft: &LocalIdeaMapDraft,
+        expected_revision: Option<i64>,
+    ) -> Result<SaveResult, String> {
+        validate_draft(draft)?;
+        let document = to_persistence_document(draft);
+        let mut conn = self.lock()?;
+        let existing = self
+            .map_summary_locked(&conn, map_id)
+            .map_err(|error| error.to_string())?;
+        let Some(existing) = existing else {
+            return Ok(SaveResult::NotFound);
+        };
+        if expected_revision.is_some_and(|revision| revision != existing.revision) {
+            let _ = load_map_document(&conn, map_id).map_err(|error| error.to_string())?;
+            return Ok(SaveResult::Conflict);
+        }
+
+        let tx = conn.transaction().map_err(|error| error.to_string())?;
+        let changed = save_map_tx(&tx, map_id, existing.revision, &document)
+            .map_err(|error| error.to_string())?;
+        tx.commit().map_err(|error| error.to_string())?;
+        if !changed {
+            let _ = self.get_map(subject, map_id)?;
+            return Ok(SaveResult::Conflict);
+        }
+        match self.get_map(subject, map_id)? {
+            Some(document) => Ok(SaveResult::Ok(document)),
+            None => Ok(SaveResult::NotFound),
+        }
+    }
+
+    pub fn delete_map(&self, _subject: &str, map_id: &str) -> Result<bool, String> {
+        let mut conn = self.lock()?;
+        let exists: Option<String> = conn
+            .query_row(
+                "SELECT id FROM maps WHERE id = ?1 AND deleted_at IS NULL",
+                [map_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if exists.is_none() {
+            return Ok(false);
+        }
+        let tx = conn.transaction().map_err(|error| error.to_string())?;
+        let deleted_at = now();
+        tx.execute("UPDATE node_comments SET deleted_at = ?1, updated_at = ?1 WHERE node_id IN (SELECT id FROM nodes WHERE map_id = ?2)", params![deleted_at, map_id]).map_err(|error| error.to_string())?;
+        tx.execute(
+            "UPDATE edges SET deleted_at = ?1, updated_at = ?1 WHERE map_id = ?2",
+            params![deleted_at, map_id],
+        )
+        .map_err(|error| error.to_string())?;
+        tx.execute(
+            "UPDATE nodes SET deleted_at = ?1, updated_at = ?1 WHERE map_id = ?2",
+            params![deleted_at, map_id],
+        )
+        .map_err(|error| error.to_string())?;
+        tx.execute(
+            "UPDATE maps SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2",
+            params![deleted_at, map_id],
+        )
+        .map_err(|error| error.to_string())?;
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok(true)
+    }
+
+    pub fn delete_account_data(&self, _subject: &str) -> Result<(), String> {
+        let conn = self.lock()?;
+        conn.execute("DELETE FROM maps", [])
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    pub fn import_local_draft(
+        &self,
+        _subject: &str,
+        input: &ImportLocalDraftRequest,
+    ) -> Result<(String, i64), String> {
+        validate_draft(&input.draft)?;
+        let document = to_persistence_document(&input.draft);
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(|error| error.to_string())?;
+        if let Some(import_id) = input.import_id.as_deref() {
+            let existing: Option<(String, i64)> = tx.query_row(
+                "SELECT id, revision FROM maps WHERE import_client_id = ?1 AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 1",
+                [import_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional().map_err(|error| error.to_string())?;
+            if let Some(existing) = existing {
+                tx.commit().map_err(|error| error.to_string())?;
+                return Ok(existing);
+            }
+        }
+
+        let map_id = Uuid::new_v4().to_string();
+        let revision = import_map_tx(&tx, &map_id, input.import_id.as_deref(), &document)
+            .map_err(|error| error.to_string())?;
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok((map_id, revision))
+    }
+
+    pub fn export_markdown(&self, subject: &str, map_id: &str) -> Result<Option<String>, String> {
+        Ok(self
+            .get_map(subject, map_id)?
+            .map(|document| build_map_markdown(&document)))
+    }
+
+    fn map_summary_locked(
+        &self,
+        conn: &Connection,
+        map_id: &str,
+    ) -> Result<Option<MapSummary>, rusqlite::Error> {
+        conn.query_row(
+            r#"SELECT id, title, mode, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at
+               FROM maps WHERE id = ?1 AND deleted_at IS NULL"#,
+            [map_id],
+            map_summary_row,
+        ).optional()
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>, String> {
+        self.conn
+            .lock()
+            .map_err(|_| "database lock poisoned".to_string())
+    }
+}
+
+fn sqlite_path(database_url: &str, desktop_mode: bool) -> Result<PathBuf, String> {
+    if !database_url.starts_with("file:") {
+        return Err(
+            "SQLite personal persistence requires DATABASE_URL to use a file: URL.".to_string(),
+        );
+    }
+    let raw = &database_url["file:".len()..];
+    if raw == ":memory:" {
+        return Ok(PathBuf::from(":memory:"));
+    }
+    let path = Path::new(raw);
+    if path.is_absolute() {
+        return Ok(path.to_path_buf());
+    }
+    if desktop_mode {
+        return Err(
+            "Desktop persistence requires DATABASE_URL to point at the OS user data directory."
+                .to_string(),
+        );
+    }
+    Ok(PathBuf::from(raw))
+}
+
+fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS "_mybrain_migrations" (
+            "name" TEXT NOT NULL PRIMARY KEY,
+            "applied_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS "maps" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "import_client_id" TEXT,
+            "title" TEXT NOT NULL,
+            "mode" TEXT NOT NULL DEFAULT 'DIVERGENCE',
+            "revision" INTEGER NOT NULL DEFAULT 1,
+            "viewport_json" TEXT,
+            "selected_node_id" TEXT,
+            "selected_prompt_action_id" TEXT NOT NULL DEFAULT 'customer_profile',
+            "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "deleted_at" DATETIME
+        );
+        CREATE TABLE IF NOT EXISTS "nodes" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "map_id" TEXT NOT NULL,
+            "local_id" TEXT,
+            "parent_id" TEXT,
+            "label" TEXT NOT NULL,
+            "type" TEXT NOT NULL,
+            "state" TEXT NOT NULL DEFAULT 'CONFIRMED',
+            "description" TEXT NOT NULL DEFAULT '',
+            "rich_content_json" TEXT,
+            "position_x" REAL NOT NULL DEFAULT 0,
+            "position_y" REAL NOT NULL DEFAULT 0,
+            "collapsed" BOOLEAN NOT NULL DEFAULT false,
+            "confidence" TEXT NOT NULL DEFAULT 'UNKNOWN',
+            "evidence_level" TEXT NOT NULL DEFAULT 'ASSUMPTION',
+            "created_by" TEXT NOT NULL DEFAULT 'USER',
+            "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "deleted_at" DATETIME,
+            FOREIGN KEY ("map_id") REFERENCES "maps" ("id") ON DELETE CASCADE,
+            FOREIGN KEY ("parent_id") REFERENCES "nodes" ("id") ON DELETE SET NULL
+        );
+        CREATE TABLE IF NOT EXISTS "edges" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "map_id" TEXT NOT NULL,
+            "local_id" TEXT,
+            "source_node_id" TEXT NOT NULL,
+            "target_node_id" TEXT NOT NULL,
+            "type" TEXT NOT NULL,
+            "state" TEXT NOT NULL DEFAULT 'CONFIRMED',
+            "created_by" TEXT NOT NULL DEFAULT 'USER',
+            "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "deleted_at" DATETIME,
+            FOREIGN KEY ("map_id") REFERENCES "maps" ("id") ON DELETE CASCADE,
+            FOREIGN KEY ("source_node_id") REFERENCES "nodes" ("id") ON DELETE CASCADE,
+            FOREIGN KEY ("target_node_id") REFERENCES "nodes" ("id") ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS "node_comments" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "node_id" TEXT NOT NULL,
+            "local_id" TEXT,
+            "body" TEXT NOT NULL,
+            "commenter_label" TEXT,
+            "scope" TEXT,
+            "created_by" TEXT NOT NULL DEFAULT 'USER',
+            "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "deleted_at" DATETIME,
+            FOREIGN KEY ("node_id") REFERENCES "nodes" ("id") ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS "maps_import_client_id_idx" ON "maps"("import_client_id");
+        CREATE INDEX IF NOT EXISTS "maps_updated_at_idx" ON "maps"("updated_at");
+        CREATE INDEX IF NOT EXISTS "maps_deleted_at_idx" ON "maps"("deleted_at");
+        CREATE INDEX IF NOT EXISTS "nodes_map_id_idx" ON "nodes"("map_id");
+        CREATE UNIQUE INDEX IF NOT EXISTS "nodes_map_id_local_id_key" ON "nodes"("map_id", "local_id");
+        CREATE INDEX IF NOT EXISTS "nodes_map_id_parent_id_idx" ON "nodes"("map_id", "parent_id");
+        CREATE INDEX IF NOT EXISTS "nodes_map_id_state_idx" ON "nodes"("map_id", "state");
+        CREATE INDEX IF NOT EXISTS "nodes_deleted_at_idx" ON "nodes"("deleted_at");
+        CREATE INDEX IF NOT EXISTS "edges_map_id_idx" ON "edges"("map_id");
+        CREATE UNIQUE INDEX IF NOT EXISTS "edges_map_id_local_id_key" ON "edges"("map_id", "local_id");
+        CREATE INDEX IF NOT EXISTS "edges_map_id_source_node_id_idx" ON "edges"("map_id", "source_node_id");
+        CREATE INDEX IF NOT EXISTS "edges_map_id_target_node_id_idx" ON "edges"("map_id", "target_node_id");
+        CREATE INDEX IF NOT EXISTS "edges_source_node_id_idx" ON "edges"("source_node_id");
+        CREATE INDEX IF NOT EXISTS "edges_target_node_id_idx" ON "edges"("target_node_id");
+        CREATE INDEX IF NOT EXISTS "edges_deleted_at_idx" ON "edges"("deleted_at");
+        CREATE INDEX IF NOT EXISTS "node_comments_node_id_idx" ON "node_comments"("node_id");
+        CREATE UNIQUE INDEX IF NOT EXISTS "node_comments_node_id_local_id_key" ON "node_comments"("node_id", "local_id");
+        CREATE INDEX IF NOT EXISTS "node_comments_deleted_at_idx" ON "node_comments"("deleted_at");
+        INSERT OR IGNORE INTO "_mybrain_migrations" ("name") VALUES ('rust_final_schema');
+        "#,
+    )
+}
+
+fn map_summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MapSummary> {
+    Ok(MapSummary {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        mode: row.get(2)?,
+        selected_node_id: row.get(3)?,
+        selected_prompt_action_id: row.get(4)?,
+        revision: row.get(5)?,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
+    })
+}
+
+fn load_map_document(
+    conn: &Connection,
+    map_id: &str,
+) -> rusqlite::Result<Option<PersistedMapDocument>> {
+    let map = conn.query_row(
+        r#"SELECT id, title, mode, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at, viewport_json
+           FROM maps WHERE id = ?1 AND deleted_at IS NULL"#,
+        [map_id],
+        |row| {
+            Ok(PersistedMap {
+                summary: MapSummary {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    mode: row.get(2)?,
+                    selected_node_id: row.get(3)?,
+                    selected_prompt_action_id: row.get(4)?,
+                    revision: row.get(5)?,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                },
+                viewport_json: json_column(row.get::<_, Option<String>>(8)?),
+            })
+        },
+    ).optional()?;
+    let Some(map) = map else {
+        return Ok(None);
+    };
+
+    let nodes = query_nodes(conn, map_id)?;
+    let edges = query_edges(conn, map_id)?;
+    let node_comments = query_comments(conn, map_id)?;
+    Ok(Some(PersistedMapDocument {
+        map,
+        nodes,
+        edges,
+        node_comments,
+    }))
+}
+
+fn query_nodes(conn: &Connection, map_id: &str) -> rusqlite::Result<Vec<PersistedNode>> {
+    let mut stmt = conn.prepare(
+        r#"SELECT id, local_id, parent_id, label, type, state, description, rich_content_json,
+                  position_x, position_y, collapsed, confidence, evidence_level, created_by, created_at, updated_at
+           FROM nodes WHERE map_id = ?1 AND deleted_at IS NULL ORDER BY created_at ASC"#,
+    )?;
+    let rows = stmt.query_map([map_id], |row| {
+        Ok(PersistedNode {
+            id: row.get(0)?,
+            local_id: row.get(1)?,
+            parent_id: row.get(2)?,
+            label: row.get(3)?,
+            r#type: row.get(4)?,
+            state: row.get(5)?,
+            description: row.get(6)?,
+            rich_content_json: json_column(row.get::<_, Option<String>>(7)?),
+            position_x: row.get(8)?,
+            position_y: row.get(9)?,
+            collapsed: row.get(10)?,
+            confidence: row.get(11)?,
+            evidence_level: row.get(12)?,
+            created_by: row.get(13)?,
+            created_at: row.get(14)?,
+            updated_at: row.get(15)?,
+        })
+    })?;
+    rows.collect()
+}
+
+fn query_edges(conn: &Connection, map_id: &str) -> rusqlite::Result<Vec<PersistedEdge>> {
+    let mut stmt = conn.prepare(
+        r#"SELECT id, local_id, source_node_id, target_node_id, type, state, created_by
+           FROM edges WHERE map_id = ?1 AND deleted_at IS NULL ORDER BY created_at ASC"#,
+    )?;
+    let rows = stmt.query_map([map_id], |row| {
+        Ok(PersistedEdge {
+            id: row.get(0)?,
+            local_id: row.get(1)?,
+            source_node_id: row.get(2)?,
+            target_node_id: row.get(3)?,
+            r#type: row.get(4)?,
+            state: row.get(5)?,
+            created_by: row.get(6)?,
+        })
+    })?;
+    rows.collect()
+}
+
+fn query_comments(conn: &Connection, map_id: &str) -> rusqlite::Result<Vec<PersistedComment>> {
+    let mut stmt = conn.prepare(
+        r#"SELECT node_comments.id, node_comments.local_id, node_comments.node_id, node_comments.body,
+                  node_comments.commenter_label, node_comments.scope, node_comments.created_by,
+                  node_comments.created_at, node_comments.updated_at
+           FROM node_comments
+           JOIN nodes ON nodes.id = node_comments.node_id
+           WHERE node_comments.deleted_at IS NULL AND nodes.map_id = ?1
+           ORDER BY node_comments.created_at ASC"#,
+    )?;
+    let rows = stmt.query_map([map_id], |row| {
+        Ok(PersistedComment {
+            id: row.get(0)?,
+            local_id: row.get(1)?,
+            node_id: row.get(2)?,
+            body: row.get(3)?,
+            commenter_label: row.get(4)?,
+            scope: row.get(5)?,
+            created_by: row.get(6)?,
+            created_at: row.get(7)?,
+            updated_at: row.get(8)?,
+        })
+    })?;
+    rows.collect()
+}
+
+fn save_map_tx(
+    tx: &Transaction<'_>,
+    map_id: &str,
+    expected_revision: i64,
+    document: &PersistenceMapDocumentDraft,
+) -> rusqlite::Result<bool> {
+    let now = now();
+    let changed = tx.execute(
+        r#"UPDATE maps SET title = ?1, mode = ?2, selected_node_id = NULL, selected_prompt_action_id = ?3,
+           viewport_json = NULL, revision = revision + 1, updated_at = ?4
+           WHERE id = ?5 AND deleted_at IS NULL AND revision = ?6"#,
+        params![document.title, document.mode, document.selected_prompt_action_id, now, map_id, expected_revision],
+    )?;
+    if changed == 0 {
+        return Ok(false);
+    }
+
+    let existing_ids = existing_node_ids(tx, map_id)?;
+    let mut node_ids = HashMap::new();
+    for node in &document.nodes {
+        node_ids.insert(
+            node.local_id.clone(),
+            existing_ids
+                .get(&node.local_id)
+                .cloned()
+                .unwrap_or_else(|| Uuid::new_v4().to_string()),
+        );
+    }
+
+    tx.execute(
+        "DELETE FROM node_comments WHERE node_id IN (SELECT id FROM nodes WHERE map_id = ?1)",
+        [map_id],
+    )?;
+    tx.execute("DELETE FROM edges WHERE map_id = ?1", [map_id])?;
+    upsert_nodes(tx, map_id, document, &node_ids)?;
+    set_parent_ids(tx, document, &node_ids)?;
+    delete_removed_nodes(tx, map_id, &node_ids)?;
+    if let Some(selected) = node_ids.get(&document.selected_node_local_id) {
+        tx.execute(
+            "UPDATE maps SET selected_node_id = ?1 WHERE id = ?2",
+            params![selected, map_id],
+        )?;
+    }
+    insert_edges(tx, map_id, document, &node_ids)?;
+    insert_comments(tx, document, &node_ids)?;
+    Ok(true)
+}
+
+fn import_map_tx(
+    tx: &Transaction<'_>,
+    map_id: &str,
+    import_id: Option<&str>,
+    document: &PersistenceMapDocumentDraft,
+) -> rusqlite::Result<i64> {
+    let now = now();
+    tx.execute(
+        r#"INSERT INTO maps (id, import_client_id, title, mode, selected_prompt_action_id, revision, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?6)"#,
+        params![map_id, import_id, document.title, document.mode, document.selected_prompt_action_id, now],
+    )?;
+    let node_ids = document
+        .nodes
+        .iter()
+        .map(|node| (node.local_id.clone(), Uuid::new_v4().to_string()))
+        .collect::<HashMap<_, _>>();
+    upsert_nodes(tx, map_id, document, &node_ids)?;
+    set_parent_ids(tx, document, &node_ids)?;
+    if let Some(selected) = node_ids.get(&document.selected_node_local_id) {
+        tx.execute(
+            "UPDATE maps SET selected_node_id = ?1 WHERE id = ?2",
+            params![selected, map_id],
+        )?;
+    }
+    insert_edges(tx, map_id, document, &node_ids)?;
+    insert_comments(tx, document, &node_ids)?;
+    Ok(1)
+}
+
+fn existing_node_ids(
+    tx: &Transaction<'_>,
+    map_id: &str,
+) -> rusqlite::Result<HashMap<String, String>> {
+    let mut stmt =
+        tx.prepare("SELECT local_id, id FROM nodes WHERE map_id = ?1 AND local_id IS NOT NULL")?;
+    let rows = stmt.query_map([map_id], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    rows.collect()
+}
+
+fn upsert_nodes(
+    tx: &Transaction<'_>,
+    map_id: &str,
+    document: &PersistenceMapDocumentDraft,
+    node_ids: &HashMap<String, String>,
+) -> rusqlite::Result<()> {
+    let now = now();
+    for node in &document.nodes {
+        let id = required_node_id(node_ids, &node.local_id)?;
+        tx.execute(
+            r#"INSERT INTO nodes (id, map_id, local_id, parent_id, label, type, state, description, rich_content_json,
+                                  position_x, position_y, collapsed, confidence, evidence_level, created_by, created_at, updated_at, deleted_at)
+               VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, NULL)
+               ON CONFLICT(id) DO UPDATE SET local_id = excluded.local_id, parent_id = NULL, label = excluded.label,
+                 type = excluded.type, state = excluded.state, description = excluded.description,
+                 rich_content_json = excluded.rich_content_json, position_x = excluded.position_x, position_y = excluded.position_y,
+                 collapsed = excluded.collapsed, confidence = excluded.confidence, evidence_level = excluded.evidence_level,
+                 created_by = excluded.created_by, updated_at = excluded.updated_at, deleted_at = NULL"#,
+            params![
+                id,
+                map_id,
+                node.local_id,
+                node.label,
+                node.node_type,
+                node.state,
+                node.description,
+                node.rich_content_json.as_ref().map(Value::to_string),
+                node.position_x,
+                node.position_y,
+                node.collapsed,
+                node.confidence,
+                node.evidence_level,
+                node.created_by,
+                now,
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+fn set_parent_ids(
+    tx: &Transaction<'_>,
+    document: &PersistenceMapDocumentDraft,
+    node_ids: &HashMap<String, String>,
+) -> rusqlite::Result<()> {
+    for node in &document.nodes {
+        let id = required_node_id(node_ids, &node.local_id)?;
+        let parent_id = node
+            .parent_local_id
+            .as_ref()
+            .and_then(|local_id| node_ids.get(local_id))
+            .cloned();
+        tx.execute(
+            "UPDATE nodes SET parent_id = ?1 WHERE id = ?2",
+            params![parent_id, id],
+        )?;
+    }
+    Ok(())
+}
+
+fn delete_removed_nodes(
+    tx: &Transaction<'_>,
+    map_id: &str,
+    node_ids: &HashMap<String, String>,
+) -> rusqlite::Result<()> {
+    let ids = node_ids.values().cloned().collect::<Vec<_>>();
+    if ids.is_empty() {
+        tx.execute("DELETE FROM nodes WHERE map_id = ?1", [map_id])?;
+        return Ok(());
+    }
+    let placeholders = std::iter::repeat("?")
+        .take(ids.len())
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut params = vec![rusqlite::types::Value::from(map_id.to_string())];
+    params.extend(ids.into_iter().map(rusqlite::types::Value::from));
+    tx.execute(
+        &format!("DELETE FROM nodes WHERE map_id = ? AND id NOT IN ({placeholders})"),
+        rusqlite::params_from_iter(params),
+    )?;
+    Ok(())
+}
+
+fn insert_edges(
+    tx: &Transaction<'_>,
+    map_id: &str,
+    document: &PersistenceMapDocumentDraft,
+    node_ids: &HashMap<String, String>,
+) -> rusqlite::Result<()> {
+    let now = now();
+    for edge in &document.edges {
+        tx.execute(
+            r#"INSERT INTO edges (id, map_id, local_id, source_node_id, target_node_id, type, state, created_by, created_at, updated_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, 'RELATION', 'CONFIRMED', 'USER', ?6, ?6)"#,
+            params![
+                Uuid::new_v4().to_string(),
+                map_id,
+                edge.local_id,
+                required_node_id(node_ids, &edge.source_node_local_id)?,
+                required_node_id(node_ids, &edge.target_node_local_id)?,
+                now,
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+fn insert_comments(
+    tx: &Transaction<'_>,
+    document: &PersistenceMapDocumentDraft,
+    node_ids: &HashMap<String, String>,
+) -> rusqlite::Result<()> {
+    let now = now();
+    for comment in &document.node_comments {
+        tx.execute(
+            r#"INSERT INTO node_comments (id, node_id, local_id, body, commenter_label, scope, created_by, created_at, updated_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)"#,
+            params![
+                Uuid::new_v4().to_string(),
+                required_node_id(node_ids, &comment.node_local_id)?,
+                comment.local_id,
+                comment.body,
+                comment.commenter_label,
+                comment.scope,
+                comment.created_by,
+                now,
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+fn required_node_id(
+    node_ids: &HashMap<String, String>,
+    local_id: &str,
+) -> rusqlite::Result<String> {
+    node_ids
+        .get(local_id)
+        .cloned()
+        .ok_or_else(|| rusqlite::Error::InvalidParameterName(local_id.to_string()))
+}
+
+fn json_column(raw: Option<String>) -> Option<Value> {
+    raw.and_then(|value| serde_json::from_str(&value).ok())
+}
+
+fn build_map_markdown(document: &PersistedMapDocument) -> String {
+    let mut lines = vec![
+        format!("# {}", document.map.summary.title),
+        String::new(),
+        "## Map".to_string(),
+        format!("Map: {}", document.map.summary.id),
+        String::new(),
+        "## Nodes".to_string(),
+    ];
+    for node in &document.nodes {
+        let mut line = format!("- {} ({})", node.label, node.r#type.to_ascii_lowercase());
+        if !node.description.is_empty() {
+            line.push_str(": ");
+            line.push_str(&node.description);
+        }
+        lines.push(line);
+    }
+    for node in &document.nodes {
+        if let Some(body) = node
+            .rich_content_json
+            .as_ref()
+            .and_then(|value| value.get("body"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            lines.push(String::new());
+            lines.push(format!("### {} body", node.label));
+            lines.push(body.to_string());
+        }
+    }
+    lines.extend([
+        String::new(),
+        "## Next Actions".to_string(),
+        if document.nodes.is_empty() {
+            "- Add map nodes before producing a full report.".to_string()
+        } else {
+            "- Continue refining the strongest confirmed branch.".to_string()
+        },
+    ]);
+    lines.join("\n")
+}
+
+fn now() -> String {
+    Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}

@@ -1,0 +1,135 @@
+use axum::http::HeaderMap;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use hmac::{Hmac, Mac};
+use serde::Deserialize;
+use sha2::Sha256;
+
+const MIN_AUTH_SECRET_LENGTH: usize = 32;
+const MAX_BEARER_TOKEN_LENGTH: usize = 8192;
+const DEFAULT_PERSONAL_SUBJECT: &str = "local|default";
+
+#[derive(Debug, Clone)]
+pub struct AuthConfig {
+    pub token_secret: Option<String>,
+    pub allow_trusted_header: bool,
+    pub personal_subject: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SignedPayload {
+    sub: String,
+    exp: i64,
+    iat: Option<i64>,
+}
+
+impl AuthConfig {
+    pub fn from_env() -> Self {
+        let node_env = std::env::var("NODE_ENV").unwrap_or_default();
+        let token_secret = std::env::var("IDEAMAP_AUTH_TOKEN_SECRET")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| value.len() >= MIN_AUTH_SECRET_LENGTH);
+        let allow_trusted_header = std::env::var("IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER")
+            .ok()
+            .as_deref()
+            == Some("true")
+            || node_env == "test";
+        let personal_subject =
+            if std::env::var("IDEAMAP_AUTH_PERSONAL_MODE").ok().as_deref() == Some("true") {
+                let subject = std::env::var("IDEAMAP_AUTH_PERSONAL_SUBJECT")
+                    .unwrap_or_else(|_| DEFAULT_PERSONAL_SUBJECT.to_string());
+                (subject.len() <= 200).then_some(subject)
+            } else {
+                None
+            };
+        Self {
+            token_secret,
+            allow_trusted_header,
+            personal_subject,
+        }
+    }
+
+    pub fn resolve(&self, headers: &HeaderMap) -> Option<String> {
+        if let Some(authorization) = headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            let token = bearer_token(authorization)?;
+            if let Some(secret) = &self.token_secret {
+                if let Some(subject) = verify_signed_token(token, secret) {
+                    return Some(subject);
+                }
+            }
+            // TODO(agent): Add OIDC/JWKS bearer verification parity before enabling external auth providers.
+            return None;
+        }
+
+        if self.allow_trusted_header {
+            if let Some(subject) = headers
+                .get("x-ideamap-subject")
+                .and_then(|value| value.to_str().ok())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                return Some(subject.to_string());
+            }
+        }
+        self.personal_subject.clone()
+    }
+}
+
+fn bearer_token(authorization: &str) -> Option<&str> {
+    let mut parts = authorization.split_whitespace();
+    let scheme = parts.next()?;
+    let token = parts.next()?;
+    if parts.next().is_some()
+        || !scheme.eq_ignore_ascii_case("bearer")
+        || token.len() > MAX_BEARER_TOKEN_LENGTH
+    {
+        return None;
+    }
+    Some(token)
+}
+
+fn verify_signed_token(token: &str, secret: &str) -> Option<String> {
+    let mut parts = token.split('.');
+    let prefix = parts.next()?;
+    let payload = parts.next()?;
+    let signature = parts.next()?;
+    if parts.next().is_some() || prefix != "v1" {
+        return None;
+    }
+    let expected = sign_payload(payload, secret);
+    if !constant_time_eq(signature.as_bytes(), expected.as_bytes()) {
+        return None;
+    }
+    let bytes = URL_SAFE_NO_PAD.decode(payload).ok()?;
+    let parsed: SignedPayload = serde_json::from_slice(&bytes).ok()?;
+    if parsed.sub.trim().is_empty() || parsed.sub.len() > 200 {
+        return None;
+    }
+    let now = chrono::Utc::now().timestamp();
+    if parsed.exp <= now || parsed.iat.is_some_and(|iat| iat > now + 60) {
+        return None;
+    }
+    Some(parsed.sub)
+}
+
+fn sign_payload(payload: &str, secret: &str) -> String {
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
+    mac.update(format!("v1.{payload}").as_bytes());
+    URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    left.iter()
+        .zip(right)
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
+}

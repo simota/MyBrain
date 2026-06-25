@@ -25,15 +25,15 @@ dev: dev-web ## Start the web app at http://localhost:5173/.
 dev-web: ## Start the Vite web dev server.
 	$(NPM) run dev
 
-dev-server: db-ensure ## Start the API dev server; health: http://localhost:8787/v1/healthz.
-	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' $(NPM) --workspace apps/server run dev
+dev-server: db-ensure ## Start the Rust API dev server; health: http://localhost:8787/v1/healthz.
+	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' cargo run --manifest-path apps/server-rs/Cargo.toml
 
 dev-desktop: ## Start the Tauri desktop app.
 	$(NPM) run desktop:dev
 
 dev-all: db-ensure ## Start web and API dev servers together.
 	@set -e; \
-	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' $(NPM) --workspace apps/server run dev & server_pid=$$!; \
+	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' cargo run --manifest-path apps/server-rs/Cargo.toml & server_pid=$$!; \
 	VITE_API_BASE_URL='$(VITE_API_BASE_URL)' $(NPM) --workspace apps/web run dev & web_pid=$$!; \
 	trap 'kill $$server_pid $$web_pid 2>/dev/null || true' INT TERM EXIT; \
 	wait $$server_pid $$web_pid
@@ -47,8 +47,8 @@ build: ## Build the web app.
 build-web: ## Build only the web workspace.
 	$(NPM) --workspace apps/web run build
 
-build-server: ## Build only the server workspace.
-	$(NPM) --workspace apps/server run build
+build-server: ## Build only the Rust server workspace.
+	cargo build --manifest-path apps/server-rs/Cargo.toml
 
 build-desktop: ## Build the Tauri desktop app.
 	$(NPM) run desktop:build
@@ -59,10 +59,10 @@ test: ## Run all workspace tests.
 test-web: ## Run web tests.
 	$(NPM) --workspace apps/web test
 
-test-server: ## Run server tests.
-	$(NPM) --workspace apps/server test
+test-server: ## Run Rust server tests.
+	cargo test --manifest-path apps/server-rs/Cargo.toml
 
-typecheck: ## Run server typecheck.
+typecheck: ## Run Rust server typecheck.
 	$(NPM) run typecheck
 
 db-up: ## SQLite persistence uses a local file; no database service is required.
@@ -71,24 +71,21 @@ db-up: ## SQLite persistence uses a local file; no database service is required.
 db-down: ## SQLite persistence uses a local file; no database service is required.
 	@echo "SQLite persistence uses $(DATABASE_URL); no database service to stop."
 
-db-ensure: ## Create the default SQLite database when it does not exist.
-	@if [ -f '$(SQLITE_DB_FILE)' ]; then \
-		echo "SQLite database exists at $(SQLITE_DB_FILE); skipping migration deploy."; \
-	else \
-		$(MAKE) db-deploy; \
-	fi
+db-ensure: ## Ensure the default SQLite data directory exists; Rust API applies schema on startup.
+	@mkdir -p $$(dirname '$(SQLITE_DB_FILE)')
 
-db-validate: ## Validate the Prisma schema.
-	$(NPM) --workspace apps/server run db:validate
+db-validate: ## Validate the Rust server by compiling it.
+	cargo check --manifest-path apps/server-rs/Cargo.toml
 
-db-generate: ## Generate Prisma Client.
-	$(NPM) --workspace apps/server run db:generate
+db-generate: ## Rust server has no generated Prisma client.
+	@echo "Rust server has no generated database client."
 
-db-migrate: ## Apply Prisma migrations to the configured DATABASE_URL.
-	DATABASE_URL='$(DATABASE_URL)' $(NPM) --workspace apps/server run db:migrate
+db-migrate: ## Rust API applies SQLite schema on startup.
+	@mkdir -p $$(dirname '$(SQLITE_DB_FILE)')
+	@echo "Rust API applies SQLite schema on startup for $(DATABASE_URL)."
 
-db-deploy: ## Deploy committed Prisma migrations to the configured DATABASE_URL.
-	DATABASE_URL='$(DATABASE_URL)' $(NPM) --workspace apps/server run db:deploy
+db-deploy: ## Rust API applies SQLite schema on startup.
+	@$(MAKE) db-migrate
 
 validate-json: ## Validate package and design token JSON files.
 	$(PYTHON) -m json.tool package_manifest.json >/dev/null
