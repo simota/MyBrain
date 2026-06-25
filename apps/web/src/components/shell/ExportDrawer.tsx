@@ -8,6 +8,7 @@ import {
   safeExportFileName,
   svgToPngBlob,
 } from '../../domain/exportContent';
+import { copyText } from '../../lib/clipboard';
 import type { LocalIdeaMapDraft } from '../../lib/persistence';
 
 type ExportFormat = 'json' | 'markdown' | 'png' | 'svg';
@@ -130,10 +131,9 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
                 type="button"
                 className="secondary-action"
                 onClick={() => {
-                  void navigator.clipboard?.writeText(markdown).then(
-                    () => setStatus('Markdown をコピーしました。'),
-                    () => setStatus('Markdown をコピーできませんでした。'),
-                  );
+                  void copyText(markdown).then((copied) => {
+                    setStatus(copied ? 'Markdown をコピーしました。' : 'Markdown をコピーできませんでした。プレビューから選択するか、Markdown 保存を使ってください。');
+                  });
                 }}
               >
                 コピー

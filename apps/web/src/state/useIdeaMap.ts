@@ -20,6 +20,7 @@ import {
   type PersistenceClient,
   type RemoteMapRef,
 } from '../lib/persistence';
+import { copyText } from '../lib/clipboard';
 
 export type RemoteSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
 
@@ -765,14 +766,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   }
 
   async function copyMarkdownToClipboard() {
-    if (!navigator.clipboard?.writeText) return false;
-
-    try {
-      await navigator.clipboard.writeText(markdownDraft);
-      return true;
-    } catch (_error: unknown) {
-      return false;
-    }
+    return copyText(markdownDraft);
   }
 
   return {

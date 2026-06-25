@@ -13,10 +13,13 @@ declare global {
 }
 
 export function createPrismaClient(env: NodeJS.ProcessEnv = process.env): PrismaClient {
-  const databaseUrl = env["DATABASE_URL"] ?? "file:./.data/ideamap.dev.db";
+  const databaseUrl = env["DATABASE_URL"];
+  if (!databaseUrl && env["IDEAMAP_DESKTOP_MODE"] === "true") {
+    throw new Error("Desktop persistence requires DATABASE_URL to point at the OS user data directory.");
+  }
   return new PrismaClient({
     adapter: new PrismaBetterSqlite3({
-      url: prepareSqliteUrl(databaseUrl),
+      url: prepareSqliteUrl(databaseUrl ?? "file:./.data/ideamap.dev.db"),
       timeout: SQLITE_BUSY_TIMEOUT_MS
     })
   });

@@ -31,9 +31,10 @@ type AppEnv = {
   Variables: AppVariables;
 };
 
-interface AppOptions {
+export interface AppOptions {
   authResolver?: AuthResolver;
   persistence?: PersistenceService;
+  allowedOrigins?: string[];
 }
 
 async function readJson(c: Context<AppEnv>): Promise<unknown | null> {
@@ -95,11 +96,22 @@ const openApiDocument = {
   }
 };
 
+const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"];
+
+export function resolveAllowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+  const configured = env["IDEAMAP_CORS_ORIGINS"]
+    ?.split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean) ?? [];
+  return [...new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured])];
+}
+
 export function createApp(provider: AIProvider = createAIProvider(), options: AppOptions = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const aiRouteLimit = rateLimit();
   const authResolver = options.authResolver ?? createAuthResolver();
   let persistence = options.persistence;
+  const allowedOrigins = options.allowedOrigins ?? resolveAllowedOrigins();
 
   function getPersistence(): PersistenceService {
     persistence ??= createPrismaPersistenceService();
@@ -111,7 +123,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   app.use(
     "*",
     cors({
-      origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
+      origin: allowedOrigins,
       allowHeaders: ["Content-Type", "Authorization", "x-ideamap-subject", "x-request-id"],
       allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
       maxAge: 600

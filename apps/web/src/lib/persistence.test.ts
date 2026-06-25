@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { HttpPersistenceClient, configurePersistenceAuthTokenProvider, getBrowserAuthToken, getLocalPersistenceSubject } from './persistence';
+import { HttpPersistenceClient, configurePersistenceAuthTokenProvider, createPersistenceClient, getBrowserAuthToken, getLocalPersistenceSubject, resolvePersistenceBaseUrl } from './persistence';
 
 describe('HttpPersistenceClient', () => {
   beforeEach(() => {
     localStorage.clear();
+    delete window.__IDEAMAP_DESKTOP__;
     configurePersistenceAuthTokenProvider(null);
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -121,5 +122,32 @@ describe('HttpPersistenceClient', () => {
     await expect(getBrowserAuthToken()).resolves.toBe('session-token');
 
     configurePersistenceAuthTokenProvider(null);
+  });
+
+  test('uses the desktop runtime API URL ahead of the browser default', async () => {
+    window.__IDEAMAP_DESKTOP__ = { desktopMode: true, apiBaseUrl: 'http://127.0.0.1:49152' };
+    expect(resolvePersistenceBaseUrl()).toBe('http://127.0.0.1:49152');
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ map_id: 'map-db-1' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createPersistenceClient()?.importLocalDraft({ draft: { version: 1 } });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:49152/v1/maps:import-local-draft',
+      expect.any(Object),
+    );
+  });
+
+  test('fails closed in desktop mode when the runtime API URL is unavailable', () => {
+    window.__IDEAMAP_DESKTOP__ = { desktopMode: true };
+
+    expect(resolvePersistenceBaseUrl()).toBe('');
+    expect(createPersistenceClient()).toBeNull();
   });
 });

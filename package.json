@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "npm --workspace apps/web run dev",
     "build": "npm --workspace apps/web run build",
+    "desktop:dev": "npm --workspace apps/desktop run dev",
+    "desktop:build": "npm --workspace apps/desktop run build",
     "preview": "npm --workspace apps/web run preview",
     "test": "npm --workspace apps/web test && npm --workspace apps/server test",
     "typecheck": "npm --workspace apps/server run typecheck"

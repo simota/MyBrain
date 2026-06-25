@@ -1,10 +1,23 @@
-import { serve } from "@hono/node-server";
-import { createApp } from "./app.js";
+import { startLocalApi } from "./server.js";
 
-const portValue = process.env["PORT"] ?? "8787";
-const port = Number.parseInt(portValue, 10);
+let localApi: Awaited<ReturnType<typeof startLocalApi>> | null = null;
 
-serve({
-  fetch: createApp().fetch,
-  port: Number.isFinite(port) ? port : 8787
+localApi = await startLocalApi();
+console.info(JSON.stringify({
+  action: "local_api_started",
+  host: localApi.host,
+  port: localApi.port
+}));
+
+async function shutdown() {
+  if (!localApi) return;
+  await localApi.close();
+  localApi = null;
+}
+
+process.once("SIGINT", () => {
+  void shutdown().finally(() => process.exit(0));
+});
+process.once("SIGTERM", () => {
+  void shutdown().finally(() => process.exit(0));
 });

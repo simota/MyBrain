@@ -531,6 +531,34 @@ describe("MyBrain backend contract", () => {
     expect(persistence.calls).toHaveLength(0);
   });
 
+  it("allows an injected desktop origin without opening CORS to other origins", async () => {
+    const persistence = new RecordingPersistence();
+    const app = createApp(new MockAIProvider(), {
+      persistence,
+      allowedOrigins: ["tauri://localhost"]
+    });
+    const allowed = await app.request("/v1/maps:import-local-draft", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "tauri://localhost",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,x-ideamap-subject"
+      }
+    });
+    const rejected = await app.request("/v1/maps:import-local-draft", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://example.invalid",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,x-ideamap-subject"
+      }
+    });
+
+    expect(allowed.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+    expect(rejected.headers.get("access-control-allow-origin")).toBeNull();
+    expect(persistence.calls).toHaveLength(0);
+  });
+
   it("imports through an injected auth resolver without depending on a provider-specific header", async () => {
     const persistence = new RecordingPersistence();
     const res = await createApp(new MockAIProvider(), { authResolver: fixedAuthResolver, persistence }).request("/v1/maps:import-local-draft", {

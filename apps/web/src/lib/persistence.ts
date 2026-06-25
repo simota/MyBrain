@@ -1,5 +1,6 @@
 import type { IdeaNode, MindMapConnection, Mode, NodeComment } from '../domain/types';
 import type { PromptActionId } from '../data/constants';
+import { getDesktopRuntimeConfig } from './desktopRuntime';
 
 const LOCAL_SUBJECT_KEY = 'ideamap.persistence-subject.v1';
 const AUTH_TOKEN_KEY = 'ideamap.auth-token.v1';
@@ -78,6 +79,12 @@ export function configurePersistenceAuthTokenProvider(provider: AuthTokenProvide
   configuredAuthTokenProvider = provider;
 }
 
+export function resolvePersistenceBaseUrl(): string {
+  const desktopConfig = getDesktopRuntimeConfig();
+  if (desktopConfig?.desktopMode) return desktopConfig.apiBaseUrl?.trim() ?? '';
+  return import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_LOCAL_API_BASE_URL;
+}
+
 function importedMapRef(value: unknown): RemoteMapRef | null {
   if (!isRecord(value) || typeof value.map_id !== 'string') return null;
   return { mapId: value.map_id, ...(typeof value.revision === 'number' ? { revision: value.revision } : {}) };
@@ -148,7 +155,7 @@ export class HttpPersistenceClient implements PersistenceClient {
 }
 
 export function createPersistenceClient(
-  baseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_LOCAL_API_BASE_URL,
+  baseUrl = resolvePersistenceBaseUrl(),
 ): PersistenceClient | null {
   return baseUrl ? new HttpPersistenceClient(baseUrl) : null;
 }
