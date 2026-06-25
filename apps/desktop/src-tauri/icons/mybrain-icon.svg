@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">MyBrain app icon</title>
+  <desc id="desc">A mind map shaped desktop app icon with connected thinking nodes.</desc>
+  <defs>
+    <linearGradient id="bg" x1="170" x2="854" y1="150" y2="874" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14213d"/>
+      <stop offset="0.58" stop-color="#22334f"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="line" x1="246" x2="778" y1="318" y2="714" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="0.52" stop-color="#a7f3d0"/>
+      <stop offset="1" stop-color="#fbbf24"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="26" stdDeviation="36" flood-color="#020617" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <path d="M232 764c126 56 259 62 398 18 107-34 196-94 266-180v166c0 71-57 128-128 128H256c-71 0-128-57-128-128V601c26 68 60 122 104 163Z" fill="#08111f" opacity="0.18"/>
+
+  <g filter="url(#shadow)">
+    <path d="M304 408 500 512 711 370M500 512 704 654M500 512 330 663M330 663 704 654" fill="none" stroke="url(#line)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <circle cx="304" cy="408" r="76" fill="#38bdf8"/>
+    <circle cx="304" cy="408" r="33" fill="#eff6ff"/>
+
+    <circle cx="711" cy="370" r="84" fill="#fbbf24"/>
+    <circle cx="711" cy="370" r="37" fill="#fffbeb"/>
+
+    <circle cx="704" cy="654" r="78" fill="#34d399"/>
+    <circle cx="704" cy="654" r="34" fill="#ecfdf5"/>
+
+    <circle cx="330" cy="663" r="70" fill="#fb7185"/>
+    <circle cx="330" cy="663" r="30" fill="#fff1f2"/>
+
+    <circle cx="500" cy="512" r="112" fill="#f8fafc"/>
+    <path d="M426 566V458h32l43 62 43-62h33v108h-36v-51l-30 42h-20l-29-42v51h-36Z" fill="#172033"/>
+  </g>
+</svg>

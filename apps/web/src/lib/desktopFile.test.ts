@@ -41,6 +41,26 @@ describe('desktop file helpers', () => {
     });
   });
 
+  test('saves text files through the Tauri file command when the local API is unavailable', async () => {
+    window.__IDEAMAP_DESKTOP__ = {
+      desktopMode: true,
+      startupError: 'デスクトップローカルAPIを起動できませんでした。',
+      capabilities: { fileDialog: true },
+    };
+    invokeMock.mockResolvedValue(true);
+
+    await expect(saveDesktopTextFile({ body: '{}', filename: 'map.json', extension: 'json' })).resolves.toEqual({
+      status: 'saved',
+    });
+    expect(invokeMock).toHaveBeenCalledWith('save_file', {
+      request: {
+        fileName: 'map.json',
+        extension: 'json',
+        contents: '{}',
+      },
+    });
+  });
+
   test('saves blobs as base64 through the Tauri file command', async () => {
     window.__IDEAMAP_DESKTOP__ = {
       desktopMode: true,

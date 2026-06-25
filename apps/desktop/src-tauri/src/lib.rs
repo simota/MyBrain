@@ -33,7 +33,8 @@ impl Drop for LocalApiProcess {
 #[serde(rename_all = "camelCase")]
 struct DesktopRuntimeConfig {
     desktop_mode: bool,
-    api_base_url: String,
+    api_base_url: Option<String>,
+    startup_error: Option<String>,
     capabilities: DesktopCapabilities,
 }
 
@@ -100,10 +101,14 @@ fn desktop_runtime_config(
     app: tauri::AppHandle,
     state: State<'_, ApiState>,
 ) -> Result<DesktopRuntimeConfig, String> {
-    let api_base_url = ensure_local_api(&app, &state)?;
+    let (api_base_url, startup_error) = match ensure_local_api(&app, &state) {
+        Ok(base_url) => (Some(base_url), None),
+        Err(error) => (None, Some(error)),
+    };
     Ok(DesktopRuntimeConfig {
         desktop_mode: true,
         api_base_url,
+        startup_error,
         capabilities: DesktopCapabilities {
             clipboard: true,
             file_dialog: true,
