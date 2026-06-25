@@ -746,7 +746,7 @@ describe('App behavior', () => {
     );
     expect(screen.getByLabelText('思考キャンバス領域').querySelector('[data-node-id="customer"]')).toBeInTheDocument();
 
-    await user.click(within(drawer).getByRole('button', { name: '内容を表示' }));
+    await user.click(within(drawer).getByRole('button', { name: '詳細を表示' }));
     expect(screen.getByRole('button', { name: '内容' })).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(within(drawer).getByRole('button', { name: 'ミニ' }));

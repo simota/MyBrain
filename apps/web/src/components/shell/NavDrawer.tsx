@@ -241,7 +241,7 @@ function SettingsDrawer({
             aria-pressed={showNodeDetails}
             onClick={onToggleNodeDetails}
           >
-            内容を表示
+            詳細を表示
           </button>
         </div>
       </section>
