@@ -6,6 +6,7 @@ import { createAuthResolver, type AuthResolver } from "./auth.js";
 import { validateAIOutput } from "./aiValidation.js";
 import { problem } from "./errors.js";
 import { requestContext, rateLimit, safeAccessLog } from "./middleware.js";
+import { createMcpHandler, createMcpRuntime, resolveMcpServerOptions, type McpServerOptions } from "./mcp.js";
 import { createPrismaPersistenceService, type PersistenceService } from "./persistence/prismaPersistence.js";
 import {
   CreateMapRequestSchema,
@@ -35,6 +36,7 @@ export interface AppOptions {
   authResolver?: AuthResolver;
   persistence?: PersistenceService;
   allowedOrigins?: string[];
+  mcp?: McpServerOptions;
 }
 
 async function readJson(c: Context<AppEnv>): Promise<unknown | null> {
@@ -112,6 +114,7 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   const authResolver = options.authResolver ?? createAuthResolver();
   let persistence = options.persistence;
   const allowedOrigins = options.allowedOrigins ?? resolveAllowedOrigins();
+  const mcpRuntime = createMcpRuntime(options.mcp ?? resolveMcpServerOptions());
 
   function getPersistence(): PersistenceService {
     persistence ??= createPrismaPersistenceService();
@@ -138,6 +141,10 @@ export function createApp(provider: AIProvider = createAIProvider(), options: Ap
   );
 
   app.get("/openapi.json", (c) => c.json(openApiDocument));
+
+  if (mcpRuntime) {
+    app.post("/mcp", (c) => createMcpHandler(getPersistence(), mcpRuntime)(c));
+  }
 
   app.post("/v1/account:delete-data", async (c) => {
     const principal = await authResolver(c);

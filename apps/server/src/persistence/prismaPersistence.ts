@@ -73,6 +73,7 @@ export interface PersistedMapDocument {
     body: string;
     commenter_label: string | null;
     scope: string | null;
+    created_by: string;
     created_at: string;
     updated_at: string;
   }>;
@@ -429,6 +430,7 @@ export class PrismaPersistenceService implements PersistenceService {
         body: comment.body,
         commenter_label: comment.commenterLabel,
         scope: comment.scope,
+        created_by: comment.createdBy,
         created_at: comment.createdAt.toISOString(),
         updated_at: comment.updatedAt.toISOString()
       }))
@@ -513,7 +515,7 @@ async function createComments(
       body: comment.body,
       commenterLabel: comment.commenterLabel,
       scope: comment.scope,
-      createdBy: "USER"
+      createdBy: comment.createdBy
     }))
   });
 }

@@ -83,10 +83,11 @@ export const LocalNodeCommentSchema = z
   .object({
     id: z.string().trim().min(1).max(120),
     nodeId: z.string().trim().min(1).max(120),
-    body: z.string().trim().min(1).max(2000),
+    body: z.string().trim().min(1).max(4000),
     commenterLabel: z.string().trim().min(1).max(120),
     createdAtLabel: z.string().trim().min(1).max(120),
-    scope: z.string().trim().min(1).max(80)
+    scope: z.string().trim().min(1).max(80),
+    createdBy: z.enum(createdByValues).optional()
   })
   .strict();
 
@@ -199,6 +200,7 @@ export interface PersistenceMapDocumentDraft {
     body: string;
     commenterLabel: string;
     scope: string;
+    createdBy: "USER" | "AI";
   }>;
 }
 
@@ -266,7 +268,8 @@ export function toPersistenceMapDocument(draft: LocalIdeaMapDraft): PersistenceM
       nodeLocalId: comment.nodeId,
       body: comment.body,
       commenterLabel: comment.commenterLabel,
-      scope: comment.scope
+      scope: comment.scope,
+      createdBy: (comment.createdBy ?? "user").toUpperCase() as "USER" | "AI"
     }))
   };
 }
