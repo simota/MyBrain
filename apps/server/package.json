@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "npm run db:generate",
     "dev": "tsx watch src/index.ts",
+    "prestart": "npm run db:generate",
     "start": "node dist/index.js",
     "db:generate": "prisma generate --config prisma.config.ts",
     "db:migrate": "prisma migrate dev --config prisma.config.ts",
