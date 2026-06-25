@@ -24,6 +24,7 @@ function App() {
         onBackToHome={library.goHome}
         theme={theme}
         onChangeTheme={setTheme}
+        onImportExport={library.importCanvasExport}
       />
     );
   }

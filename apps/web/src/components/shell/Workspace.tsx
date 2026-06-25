@@ -4,6 +4,7 @@ import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawe
 import { ThinkingPanel } from '../panel/ThinkingPanel';
 import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
+import { ExportDrawer, type ImportExportResult } from './ExportDrawer';
 import type { DisplayFilterId } from '../../data/constants';
 import { type PersistedCanvasMeta, useIdeaMap } from '../../state/useIdeaMap';
 import type { RemoteMapRef } from '../../lib/persistence';
@@ -39,9 +40,10 @@ interface WorkspaceProps {
   onBackToHome: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
+  onImportExport: (value: unknown) => ImportExportResult;
 }
 
-export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, onRemotePersist, onBackToHome, theme, onChangeTheme }: WorkspaceProps) {
+export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, onRemotePersist, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
   const ideaMap = useIdeaMap(undefined, { storageKey, remoteMapId, remoteRevision, onPersist, onRemotePersist });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -55,6 +57,7 @@ export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, 
   const [panelState, setPanelState] = useState<'mini' | 'detail'>('detail');
   const [displayFilter, setDisplayFilter] = useState<DisplayFilterId>('all');
   const [showNodeDetails, setShowNodeDetails] = useState(true);
+  const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
     preloadAutoLayoutWasm();
@@ -244,6 +247,7 @@ export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, 
           showNodeDetails={showNodeDetails}
           onSelectDisplayFilter={setDisplayFilter}
           onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
+          onOpenExport={ideaMap.hasStarted ? () => setExportOpen(true) : undefined}
         />
       )}
 
@@ -271,6 +275,15 @@ export function Workspace({ storageKey, remoteMapId, remoteRevision, onPersist, 
             onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
             onSelectPanelChoice={handleSettingsPanelChoice}
             onClose={() => setNavDrawer(null)}
+          />
+        )}
+
+        {isFullscreen || !exportOpen ? null : (
+          <ExportDrawer
+            draft={ideaMap.currentDraft}
+            onClose={() => setExportOpen(false)}
+            onImportExport={onImportExport}
+            getCanvasElement={() => document.querySelector<HTMLElement>('.workspace .canvas')}
           />
         )}
 

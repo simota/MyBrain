@@ -3,6 +3,7 @@ import { UNTITLED_CANVAS_TITLE } from '../data/canvasStore';
 import { modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
 import { computeAutoLayout } from '../domain/autoLayout';
+import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
 import { buildHypothesis } from '../domain/hypothesis';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
 import { deriveNodeDisplayMarker, isRootNode, normalizeNodeMarkdownContent } from '../domain/nodeContent';
@@ -174,35 +175,6 @@ function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
   return ids;
 }
 
-function buildMarkdownDraft(input: { theme: string; nodes: IdeaNode[]; selectedNode: IdeaNode; hypothesis: ReturnType<typeof buildHypothesis> }) {
-  const confirmedNodes = input.nodes.filter((node) => node.state !== 'rejected');
-  const childNodes = input.nodes.filter((node) => node.parentId === input.selectedNode.id);
-  const selectedMarkdown = normalizeMarkdownContent(input.selectedNode.markdownContent).body.trim();
-
-  return [
-    `# ${input.theme}`,
-    '',
-    '## 実験案',
-    `${input.hypothesis.who}では、${input.hypothesis.problem}。${input.hypothesis.solution}ことで価値を作れるのではないか。`,
-    '',
-    '## マップ概要',
-    ...confirmedNodes.map((node) => {
-      const marker = deriveNodeDisplayMarker(node);
-      return `- ${node.label}${marker.label ? ` [${marker.label}]` : ''}${node.description ? `: ${node.description}` : ''}`;
-    }),
-    '',
-    `## 選択中の枝: ${input.selectedNode.label}`,
-    ...(childNodes.length > 0 ? childNodes.map((node) => `- ${node.label}: ${node.description ?? '説明なし'}`) : ['- ノードはまだありません。']),
-    ...(selectedMarkdown ? ['', '## 選択ノード本文', selectedMarkdown] : []),
-    '',
-    '## 未実験の問い',
-    ...input.hypothesis.openQuestions.map((question) => `- ${question}`),
-    '',
-    '## 次の実験アクション',
-    `- ${input.hypothesis.validation}`,
-  ].join('\n');
-}
-
 export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions = {}) {
   const storageKey = options.storageKey ?? LOCAL_DRAFT_STORAGE_KEY;
   const persistenceClient = useMemo(
@@ -281,7 +253,11 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
   const selectedNodeMarkdownContent = useMemo(() => normalizeMarkdownContent(selectedNode.markdownContent), [selectedNode.markdownContent]);
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
-  const markdownDraft = useMemo(() => buildMarkdownDraft({ theme, nodes, selectedNode, hypothesis }), [hypothesis, nodes, selectedNode, theme]);
+  const currentDraft = useMemo(
+    () => buildCurrentDraft({ hasStarted, theme, mode, nodes, connections, nodeComments, selectedNodeId: selectedNode.id, selectedPromptActionId }),
+    [connections, hasStarted, mode, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme],
+  );
+  const markdownDraft = useMemo(() => buildExportMarkdown(currentDraft), [currentDraft]);
 
   const currentSnapshot: DocumentSnapshot = {
     nodes,
@@ -310,17 +286,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
       updatedAt: Date.now(),
     });
 
-    const draft: IdeaMapDraft = {
-      version: 1,
-      hasStarted,
-      theme,
-      mode,
-      nodes,
-      connections,
-      nodeComments,
-      selectedNodeId: selectedNode.id,
-      selectedPromptActionId,
-    };
+    const draft = currentDraft;
 
     const storage = getLocalStorage();
     try {
@@ -822,6 +788,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     acceptedCount: acceptedNodes.length,
     hypothesis,
     remoteSaveStatus,
+    currentDraft,
     markdownDraft,
     selectedPromptAction,
     selectedPromptActionId,

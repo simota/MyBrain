@@ -4,16 +4,17 @@ import { describe, expect, test, vi } from 'vitest';
 import { TopBar } from './TopBar';
 import type { DisplayFilterId } from '../../data/constants';
 
-function renderTopBar(displayFilter: DisplayFilterId, onSelectDisplayFilter = vi.fn(), showNodeDetails = false, onToggleNodeDetails = vi.fn()) {
+function renderTopBar(displayFilter: DisplayFilterId, onSelectDisplayFilter = vi.fn(), showNodeDetails = false, onToggleNodeDetails = vi.fn(), onOpenExport = vi.fn()) {
   render(
     <TopBar
       displayFilter={displayFilter}
       showNodeDetails={showNodeDetails}
       onSelectDisplayFilter={onSelectDisplayFilter}
       onToggleNodeDetails={onToggleNodeDetails}
+      onOpenExport={onOpenExport}
     />,
   );
-  return { onSelectDisplayFilter, onToggleNodeDetails };
+  return { onSelectDisplayFilter, onToggleNodeDetails, onOpenExport };
 }
 
 describe('TopBar display filters', () => {
@@ -84,5 +85,14 @@ describe('TopBar chrome', () => {
     render(<TopBar displayFilter="all" showNodeDetails onSelectDisplayFilter={vi.fn()} onToggleNodeDetails={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: '共有' })).not.toBeInTheDocument();
+  });
+
+  test('opens export when the output action is clicked', async () => {
+    const user = userEvent.setup();
+    const { onOpenExport } = renderTopBar('all');
+
+    await user.click(screen.getByRole('button', { name: '出力' }));
+
+    expect(onOpenExport).toHaveBeenCalledTimes(1);
   });
 });

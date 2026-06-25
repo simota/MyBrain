@@ -1,8 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from './App';
 import { initialNodes } from './data/seed';
+import { buildIdeaMapExport } from './domain/exportContent';
+import type { LocalIdeaMapDraft } from './lib/persistence';
 
 const CANVAS_ID = 'canvas-1';
 const CANVAS_DOC_KEY = `ideamap.canvas.${CANVAS_ID}.v1`;
@@ -65,6 +67,14 @@ describe('App behavior', () => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:export-url'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
     });
   });
 
@@ -142,6 +152,53 @@ describe('App behavior', () => {
     expect(selectedThemeNode).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /社内FAQ/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'BtoB SaaS' })).toBeInTheDocument();
+    expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
+  });
+
+  test('opens the export drawer and copies the Markdown export', async () => {
+    const user = await renderStartedApp('出力テスト');
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+
+    await user.click(screen.getByRole('button', { name: '出力' }));
+
+    const drawer = screen.getByLabelText('出力ドロワー');
+    expect(within(drawer).getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(drawer).getByRole('tab', { name: 'Markdown' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('tab', { name: 'PNG' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('tab', { name: 'SVG' })).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole('tab', { name: 'Markdown' }));
+    expect(within(drawer).getByRole('heading', { level: 2, name: '仮説' })).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole('button', { name: 'コピー' }));
+
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('## 次の実験アクション'));
+    expect(await within(drawer).findByText('Markdown をコピーしました。')).toBeInTheDocument();
+  });
+
+  test('imports an export JSON from the export drawer as a new canvas', async () => {
+    const user = await renderStartedApp('既存キャンバス');
+    const draft: LocalIdeaMapDraft = {
+      version: 1,
+      hasStarted: true,
+      theme: '読み込みテスト',
+      mode: '深掘り',
+      nodes: initialNodes.map((node) => (node.id === 'root' ? { ...node, label: '読み込みテスト' } : node)),
+      connections: [],
+      nodeComments: [],
+      selectedNodeId: 'root',
+      selectedPromptActionId: 'customer_profile',
+    };
+
+    await user.click(screen.getByRole('button', { name: '出力' }));
+    await user.upload(
+      screen.getByLabelText('JSON を読み込む'),
+      new File([JSON.stringify(buildIdeaMapExport(draft))], 'ideamap.json', { type: 'application/json' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: '読み込みテスト' })).toBeInTheDocument();
+    });
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
   });
 

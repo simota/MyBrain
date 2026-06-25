@@ -8,6 +8,7 @@ interface TopBarProps {
   showNodeDetails: boolean;
   onSelectDisplayFilter: (filter: DisplayFilterId) => void;
   onToggleNodeDetails: () => void;
+  onOpenExport?: () => void;
 }
 
 export function TopBar({
@@ -18,6 +19,7 @@ export function TopBar({
   showNodeDetails,
   onSelectDisplayFilter,
   onToggleNodeDetails,
+  onOpenExport,
 }: TopBarProps) {
   return (
     <header className="top-bar" aria-label="Top Bar">
@@ -62,7 +64,9 @@ export function TopBar({
           ⛶ 全画面
         </button>
       ) : null}
-      <button className="primary-action">出力</button>
+      <button className="primary-action" type="button" onClick={onOpenExport} disabled={!onOpenExport}>
+        出力
+      </button>
     </header>
   );
 }

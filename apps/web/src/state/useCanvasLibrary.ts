@@ -7,9 +7,11 @@ import {
   renameCanvasDoc,
   saveCanvasIndex,
   UNTITLED_CANVAS_TITLE,
+  writeCanvasDoc,
   type CanvasIndex,
   type CanvasIndexEntry,
 } from '../data/canvasStore';
+import { parseIdeaMapExport } from '../domain/exportContent';
 import { createPersistenceClient } from '../lib/persistence';
 import type { RemoteMapRef } from '../lib/persistence';
 
@@ -22,6 +24,7 @@ export interface ActiveCanvasMeta {
 }
 
 export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'conflict' | 'unconfigured';
+export type CanvasImportResult = { status: 'ok'; title: string } | { status: 'invalid'; reason: string } | { status: 'failed'; reason: string };
 
 // Owns the list of local canvases and which one is active. The active canvas's document itself is
 // owned by useIdeaMap (keyed by canvasDocKey); this hook only tracks the lightweight index.
@@ -110,6 +113,33 @@ export function useCanvasLibrary() {
         if (result.status !== 'ok') setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
       });
     }
+  }
+
+  function importCanvasExport(value: unknown): CanvasImportResult {
+    const parsed = parseIdeaMapExport(value);
+    if (parsed.status !== 'ok') return { status: 'invalid', reason: parsed.reason };
+
+    const id = makeCanvasId();
+    const now = Date.now();
+    const document = { ...parsed.exportData.canvas.document, hasStarted: true };
+    if (!writeCanvasDoc(id, document)) return { status: 'failed', reason: 'キャンバスを書き込めませんでした。' };
+
+    const title = parsed.exportData.canvas.title.trim() || document.theme.trim() || UNTITLED_CANVAS_TITLE;
+    commitFromCurrent((current) => ({
+      ...current,
+      activeId: id,
+      canvases: [
+        ...current.canvases,
+        {
+          id,
+          title,
+          nodeCount: document.nodes.length,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    }));
+    return { status: 'ok', title };
   }
 
   async function syncCanvasEntry(entry: CanvasIndexEntry) {
@@ -236,6 +266,7 @@ export function useCanvasLibrary() {
     goHome,
     renameCanvas,
     deleteCanvas,
+    importCanvasExport,
     syncStatusById,
     recordActiveMeta,
     recordActiveRemote,

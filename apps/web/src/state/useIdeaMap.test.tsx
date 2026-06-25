@@ -574,8 +574,9 @@ describe('useIdeaMap', () => {
     });
 
     expect(result.current.markdownDraft).toContain('# 教育現場の業務改善');
-    expect(result.current.markdownDraft).toContain('## 実験案');
-    expect(result.current.markdownDraft).toContain('## マップ概要');
+    expect(result.current.markdownDraft).toContain('## 概要');
+    expect(result.current.markdownDraft).toContain('## 仮説');
+    expect(result.current.markdownDraft).toContain('## マップ');
     expect(result.current.markdownDraft).toContain('教育現場の業務改善');
     expect(result.current.markdownDraft).toContain('## 次の実験アクション');
   });
