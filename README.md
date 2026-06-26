@@ -116,7 +116,7 @@ IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm run server:d
 VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 ```
 
-本番の Auth provider 連携は後続実装対象です。現在の Rust API は local personal mode、trusted header fallback、内部 signed token をサポートします。旧 TypeScript API の OIDC/JWKS 契約は `apps/server` に参照実装として残しています。
+本番の Auth provider 連携は後続実装対象です。現在の Rust API は local personal mode、trusted header fallback、内部 signed token をサポートします。OIDC/JWKS 連携は未実装です。
 
 `VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では `configurePersistenceAuthTokenProvider(() => getSessionToken())` のように auth provider/session getter から token を渡す構成にしてください。
 
@@ -142,7 +142,7 @@ SQLite persistence の schema は Rust API 起動時に自動作成されます�
 make db-migrate
 ```
 
-既定の開発用接続先は `file:./.data/ideamap.dev.db` です。`Makefile` 経由では DB ファイルは `apps/server/.data/` 配下に作成され、git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。PostgreSQL 向けの旧 migration は `apps/server/prisma/postgresql_migrations_archive/` に保管しています。
+既定の開発用接続先は `file:.data/ideamap.dev.db` です。`Makefile` 経由では DB ファイルはリポジトリ直下の `.data/` 配下に作成され、git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。
 
 デスクトップアプリを起動する場合:
 

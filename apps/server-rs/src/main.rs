@@ -74,8 +74,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(default_port);
     let desktop_mode = env::var("IDEAMAP_DESKTOP_MODE").ok().as_deref() == Some("true");
-    let database_url = env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "file:apps/server/.data/ideamap.dev.db".to_string());
+    let database_url =
+        env::var("DATABASE_URL").unwrap_or_else(|_| "file:.data/ideamap.dev.db".to_string());
     let db = Db::open(&database_url, desktop_mode).map_err(std::io::Error::other)?;
     let state = AppState {
         db,

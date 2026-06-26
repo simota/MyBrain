@@ -6,7 +6,7 @@ WEB_URL := http://localhost:5173/
 API_HEALTH_URL := http://localhost:8787/v1/healthz
 STATIC_URL := http://localhost:8000/prototype/static_mockup.html
 DATABASE_URL ?= file:./.data/ideamap.dev.db
-SQLITE_DB_FILE ?= apps/server/.data/ideamap.dev.db
+SQLITE_DB_FILE ?= .data/ideamap.dev.db
 IDEAMAP_AUTH_PERSONAL_MODE ?= true
 VITE_API_BASE_URL ?= http://localhost:8787
 
@@ -77,7 +77,7 @@ db-ensure: ## Ensure the default SQLite data directory exists; Rust API applies 
 db-validate: ## Validate the Rust server by compiling it.
 	cargo check --manifest-path apps/server-rs/Cargo.toml
 
-db-generate: ## Rust server has no generated Prisma client.
+db-generate: ## Rust server has no generated database client.
 	@echo "Rust server has no generated database client."
 
 db-migrate: ## Rust API applies SQLite schema on startup.

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.data/
 .DS_Store
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
