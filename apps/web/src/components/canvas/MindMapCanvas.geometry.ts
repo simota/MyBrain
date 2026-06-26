@@ -5,7 +5,7 @@
  * data types and design tokens so they can be unit-tested in isolation.
  */
 import tokens from '../../../design_tokens.json';
-import { nodeMarkdownDigestTextLines } from '../../domain/nodeMarkdownDigest';
+import { markdownPlainText } from '../../domain/markdownContent';
 import type { IdeaNode } from '../../domain/types';
 
 // ---------------------------------------------------------------------------
@@ -198,10 +198,10 @@ function maxNodeWidthPx(node: IdeaNode, isSelected: boolean) {
   return 380;
 }
 
-function nodeDetailLines(node: IdeaNode, isSelected: boolean) {
+function nodeDetailLines(node: IdeaNode, _isSelected: boolean) {
   const markdownBody = node.markdownContent?.body.trim();
   const primaryLines = markdownBody
-    ? nodeMarkdownDigestTextLines(markdownBody, isSelected ? 'focused' : 'compact')
+    ? markdownPlainText(markdownBody)
     : [node.description?.trim() ?? ''].filter(Boolean);
   return [...primaryLines, ...(node.subitems ?? [])].filter(Boolean);
 }

@@ -4,17 +4,16 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
 } from 'react';
+import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import { normalizeMarkdownContent } from '../../domain/markdownContent';
 import type { IdeaNode } from '../../domain/types';
 import { deriveNodeDisplayMarker, isRootNode } from '../../domain/nodeContent';
 import { depthNodeVars } from '../../theme/depthStyle';
 import { nodeSizingVars } from './MindMapCanvas.geometry';
-import { NodeMarkdownDigest } from './NodeMarkdownDigest';
 
 interface MindMapNodeProps {
   node: IdeaNode;
@@ -72,7 +71,6 @@ export const MindMapNode = memo(function MindMapNode({
   // Canvas inline editing is intentionally limited to the node title. Richer node details stay
   // editable in the thinking panel so the canvas remains a lightweight structural surface.
   const [editing, setEditing] = useState<EditState | null>(null);
-  const [hasNodeFocus, setHasNodeFocus] = useState(false);
   const isEditing = editing !== null;
   const labelInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -95,7 +93,6 @@ export const MindMapNode = memo(function MindMapNode({
   const variant = isRoot ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   const displayMarker = deriveNodeDisplayMarker(node);
   const markdownBody = normalizeMarkdownContent(node.markdownContent).body.trim();
-  const markdownDensity = rendersAsFocus || hasNodeFocus ? 'focused' : 'compact';
   const description = node.description?.trim();
   const sizingVars = nodeSizingVars(node, rendersAsFocus, { showDetails });
   // Colour is driven by tree depth (not the semantic `tone`): each level gets a distinct accent,
@@ -169,11 +166,6 @@ export const MindMapNode = memo(function MindMapNode({
     setEditing({ draft: event.target.value });
   }
 
-  function handleBlur(event: FocusEvent<HTMLElement>) {
-    const nextTarget = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-    if (!nextTarget || !event.currentTarget.contains(nextTarget)) setHasNodeFocus(false);
-  }
-
   // Keep pointer interactions on an edit field local — never start a drag/select/pan.
   const fieldPointerGuards = {
     onClick: (event: { stopPropagation: () => void }) => event.stopPropagation(),
@@ -193,8 +185,6 @@ export const MindMapNode = memo(function MindMapNode({
       onClick={() => (isEditing ? undefined : onSelect(node.id))}
       onDoubleClick={() => beginEditLabel()}
       onContextMenu={(event) => onContextMenu(node, event)}
-      onFocus={() => setHasNodeFocus(true)}
-      onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       onPointerCancel={(event) => (isEditing ? undefined : onPointerEnd(node, event))}
       onPointerDown={(event) => (isEditing ? undefined : onPointerDown(node, event))}
@@ -226,7 +216,7 @@ export const MindMapNode = memo(function MindMapNode({
       {!isEditing && highlightAsMcp ? <span className="node-origin-badge" aria-label="MCP由来のAIノード">MCP</span> : null}
       {showDetails && markdownBody ? (
         <div className="node-description">
-          <NodeMarkdownDigest body={markdownBody} density={markdownDensity} />
+          <MarkdownPreview body={markdownBody} className="node-markdown-preview" />
         </div>
       ) : showDetails && description ? (
         <small className="node-description">{description}</small>

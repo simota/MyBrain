@@ -308,7 +308,7 @@ describe('MindMapNode canvas detail display', () => {
     expect(Number.parseFloat(width)).toBeGreaterThan(148);
   });
 
-  test('renders markdown as a node-card digest instead of full markdown HTML', () => {
+  test('renders all markdown detail blocks on the node card', () => {
     renderNode({
       markdownContent: {
         body: '1行目\n\n2行目',
@@ -316,15 +316,14 @@ describe('MindMapNode canvas detail display', () => {
       },
     });
 
-    expect(document.querySelector('.node-markdown-preview')).not.toBeInTheDocument();
-    expect(document.querySelector('.node-markdown-digest')).toBeInTheDocument();
-    expect(document.querySelector('.node-markdown-digest > br')).not.toBeInTheDocument();
+    expect(document.querySelector('.node-markdown-preview')).toBeInTheDocument();
+    expect(document.querySelector('.node-markdown-digest')).not.toBeInTheDocument();
+    expect(document.querySelector('.node-markdown-preview > br')).toBeInTheDocument();
     expect(screen.getByText('1行目')).toBeInTheDocument();
-    expect(screen.getByLabelText('1 件の追加ブロック')).toBeInTheDocument();
-    expect(screen.queryByText('2行目')).not.toBeInTheDocument();
+    expect(screen.getByText('2行目')).toBeInTheDocument();
   });
 
-  test('prioritizes unfinished checklist items and shows progress without interactive checkboxes', () => {
+  test('renders markdown checklists as full node card content', () => {
     renderNode({
       markdownContent: {
         body: '- [x] 完了\n- [ ] 顧客\n- [ ] 課題',
@@ -332,13 +331,15 @@ describe('MindMapNode canvas detail display', () => {
       },
     });
 
+    const checked = screen.getByRole('checkbox', { name: '完了済みチェック項目' });
+    const unchecked = screen.getAllByRole('checkbox', { name: '未完了チェック項目' });
+    expect(checked).toBeChecked();
+    expect(unchecked).toHaveLength(2);
     expect(screen.getByText(/顧客/)).toBeInTheDocument();
     expect(screen.getByText(/課題/)).toBeInTheDocument();
-    expect(screen.getByText('完了 1/3')).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
-  test('prioritizes structural digest rows over saved block order', () => {
+  test('renders markdown blocks on the node card in saved order', () => {
     renderNode({
       markdownContent: {
         body: '### 見出しブロック\n\n本文ブロック\n\n- [ ] 実験ブロック',
@@ -349,11 +350,11 @@ describe('MindMapNode canvas detail display', () => {
     expect(screen.getByText('見出しブロック')).toBeInTheDocument();
     expect(screen.getByText('本文ブロック')).toBeInTheDocument();
     expect(screen.getByText('実験ブロック')).toBeInTheDocument();
-    expect(screen.getByText('完了 0/1')).toBeInTheDocument();
-    expect(screen.getByRole('button')).toHaveTextContent(/見出しブロック[\s\S]*実験ブロック[\s\S]*完了 0\/1[\s\S]*本文ブロック/);
+    expect(screen.getByRole('checkbox', { name: '未完了チェック項目' })).not.toBeChecked();
+    expect(screen.getByRole('button')).toHaveTextContent(/見出しブロック[\s\S]*本文ブロック[\s\S]*実験ブロック/);
   });
 
-  test('summarizes markdown tables as compact chips', () => {
+  test('renders markdown tables as real HTML tables', () => {
     renderNode({
       markdownContent: {
         body: '| 項目 | 値 |\n| --- | --- |\n| 削減時間 | 30% |',
@@ -361,12 +362,12 @@ describe('MindMapNode canvas detail display', () => {
       },
     });
 
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(screen.getByText('表 1x2')).toBeInTheDocument();
-    expect(screen.getByText('項目 / 値: 削減時間 / 30%')).toBeInTheDocument();
+    expect(screen.getByRole('table').tagName).toBe('TABLE');
+    expect(screen.getByText('項目').tagName).toBe('TH');
+    expect(screen.getByText('30%').tagName).toBe('TD');
   });
 
-  test('renders inline emphasis as text and treats unsafe HTML as text', () => {
+  test('renders markdown emphasis and treats unsafe HTML as text', () => {
     renderNode({
       markdownContent: {
         body: '**重要** <script>alert(1)</script>です',
@@ -374,12 +375,12 @@ describe('MindMapNode canvas detail display', () => {
       },
     });
 
-    expect(screen.queryByText('重要', { selector: 'strong' })).not.toBeInTheDocument();
+    expect(screen.getByText('重要').tagName).toBe('STRONG');
     expect(document.querySelector('script')).not.toBeInTheDocument();
-    expect(screen.getByRole('button')).toHaveTextContent('重要 <script>alert(1)</script>です');
+    expect(screen.getByRole('button')).toHaveTextContent('<script>alert(1)</script>です');
   });
 
-  test('uses compact density for an unselected node and exposes omitted blocks', () => {
+  test('renders all markdown blocks for an unselected detailed node', () => {
     const handlers = {
       onSelect: vi.fn(),
       onPointerDown: vi.fn(),
@@ -410,12 +411,12 @@ describe('MindMapNode canvas detail display', () => {
       />,
     );
 
-    expect(document.querySelector('.node-markdown-digest')).toHaveAttribute('data-density', 'compact');
+    expect(document.querySelector('.node-markdown-preview')).toBeInTheDocument();
     expect(screen.getByText('見出し')).toBeInTheDocument();
     expect(screen.getByText('最初の未完了')).toBeInTheDocument();
-    expect(screen.queryByText('二番目の未完了')).not.toBeInTheDocument();
-    expect(screen.queryByText('本文ブロック')).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/件の追加ブロック/)).toBeInTheDocument();
+    expect(screen.getByText('二番目の未完了')).toBeInTheDocument();
+    expect(screen.getByText('本文ブロック')).toBeInTheDocument();
+    expect(screen.getByText('引用ブロック')).toBeInTheDocument();
   });
 
   test('title editing does not expose a description editor', async () => {
