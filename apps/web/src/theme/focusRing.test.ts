@@ -18,16 +18,10 @@ describe('focusRingColor token', () => {
     expect(tokens.colors.focusRingColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
   });
 
-  it('is an opaque hex colour on the dark palette', () => {
-    expect(tokens.themes.dark.focusRingColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
-  });
-
-  it('is an opaque hex colour on the ocean palette', () => {
-    expect(tokens.themes.ocean.focusRingColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
-  });
-
-  it('is an opaque hex colour on the forest palette', () => {
-    expect(tokens.themes.forest.focusRingColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
+  it('is an opaque hex colour on every named palette', () => {
+    for (const theme of Object.values(tokens.themes)) {
+      expect(theme.focusRingColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    }
   });
 });
 

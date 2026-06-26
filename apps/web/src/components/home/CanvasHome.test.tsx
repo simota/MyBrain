@@ -29,6 +29,24 @@ describe('CanvasHome', () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
+  test('offers the added material themes from the home theme selector', () => {
+    render(
+      <CanvasHome
+        {...baseProps}
+        onCreate={vi.fn()}
+        syncStatusById={{}}
+        canCreate
+      />,
+    );
+
+    const selector = screen.getByLabelText('カラーテーマ');
+    expect(selector).toHaveTextContent('ペーパー');
+    expect(selector).toHaveTextContent('ホワイトボード');
+    expect(selector).toHaveTextContent('黒板');
+    expect(selector).toHaveTextContent('ASCII');
+    expect(selector).toHaveTextContent('E-ink');
+  });
+
   test('disables create and explains the DB connection failure', async () => {
     const onCreate = vi.fn();
     render(

@@ -736,8 +736,8 @@ describe('App behavior', () => {
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
     expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
 
-    await user.selectOptions(within(drawer).getByLabelText('設定 カラーテーマ'), 'ocean');
-    expect(document.querySelector('.studio-shell')).toHaveAttribute('data-theme', 'ocean');
+    await user.selectOptions(within(drawer).getByLabelText('設定 カラーテーマ'), 'blackboard');
+    expect(document.querySelector('.studio-shell')).toHaveAttribute('data-theme', 'blackboard');
 
     await user.click(within(drawer).getByRole('button', { name: '子まで' }));
     expect(within(screen.getByLabelText('表示フィルター')).getByRole('button', { name: '子まで' })).toHaveAttribute(
