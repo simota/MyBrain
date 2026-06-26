@@ -13,6 +13,7 @@ import { normalizeMarkdownContent } from '../../domain/markdownContent';
 import type { IdeaNode } from '../../domain/types';
 import { deriveNodeDisplayMarker, isRootNode } from '../../domain/nodeContent';
 import { depthNodeVars } from '../../theme/depthStyle';
+import { nodeSizingVars } from './MindMapCanvas.geometry';
 
 interface MindMapNodeProps {
   node: IdeaNode;
@@ -87,10 +88,13 @@ export const MindMapNode = memo(function MindMapNode({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once on the autoEdit rising edge; beginEditLabel reads fresh node/editing state each call.
   }, [autoEdit]);
 
-  const variant = isRootNode(node) ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
+  const isRoot = isRootNode(node);
+  const rendersAsFocus = isSelected && !isRoot;
+  const variant = isRoot ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   const displayMarker = deriveNodeDisplayMarker(node);
   const markdownBody = normalizeMarkdownContent(node.markdownContent).body.trim();
   const description = node.description?.trim();
+  const sizingVars = nodeSizingVars(node, rendersAsFocus, { showDetails });
   // Colour is driven by tree depth (not the semantic `tone`): each level gets a distinct accent,
   // applied via the inline --node-* custom properties below.
   const classes = [
@@ -173,7 +177,7 @@ export const MindMapNode = memo(function MindMapNode({
   return (
     <div
       className={classes}
-      style={{ ...node.position, ...depthNodeVars(depth) }}
+      style={{ ...node.position, ...depthNodeVars(depth), ...sizingVars }}
       role="button"
       tabIndex={0}
       data-node-id={node.id}

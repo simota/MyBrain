@@ -31,6 +31,8 @@ export interface CenterOffset {
   y: number;
 }
 
+export type NodeSizingVars = Record<'--node-card-width' | '--node-card-max-width', string>;
+
 // ---------------------------------------------------------------------------
 // Viewport types and constants
 // ---------------------------------------------------------------------------
@@ -152,16 +154,68 @@ export function baseCenterToViewBox(base: LinkPoint, viewport: Viewport, size: C
 // `focus` when selected, `child` when it has subitems, otherwise `standard`. Heights follow the
 // CSS: only `.focus` overrides the height, everything else keeps the standard height. Used by the
 // drag/nudge coordinate math only — link rendering uses measured DOM rects instead.
-export function nodeDimensionsPx(node: IdeaNode, isSelected: boolean) {
+export function nodeDimensionsPx(node: IdeaNode, isSelected: boolean, options: { showDetails?: boolean } = {}) {
+  const base = baseNodeDimensionsPx(node, isSelected);
+  return { width: nodeWidthPx(node, isSelected, options), height: base.height };
+}
+
+export function nodeSizingVars(node: IdeaNode, isSelected: boolean, options: { showDetails?: boolean } = {}): Partial<NodeSizingVars> {
+  const base = baseNodeDimensionsPx(node, isSelected);
+  const width = nodeWidthPx(node, isSelected, options);
+  if (width <= base.width) return {};
+  return {
+    '--node-card-width': `${width}px`,
+    '--node-card-max-width': `${width}px`,
+  };
+}
+
+function baseNodeDimensionsPx(node: IdeaNode, isSelected: boolean) {
   if (isSelected) return { width: tokens.node.focused.width, height: tokens.node.focused.height };
   if (node.subitems) return { width: tokens.node.child.width, height: tokens.node.normal.height };
   return { width: tokens.node.normal.width, height: tokens.node.normal.height };
 }
 
+function nodeWidthPx(node: IdeaNode, isSelected: boolean, options: { showDetails?: boolean }) {
+  const base = baseNodeDimensionsPx(node, isSelected).width;
+  if (options.showDetails !== true) return base;
+
+  const detailLines = nodeDetailLines(node);
+  if (detailLines.length === 0) return base;
+
+  const longestLine = Math.max(...detailLines.map(visualCharLength));
+  const totalLength = detailLines.reduce((sum, line) => sum + visualCharLength(line), 0);
+  const widthFromLongest = 88 + Math.min(longestLine, 46) * 6.2;
+  const widthFromVolume = base + Math.min(96, Math.max(0, totalLength - 40) * 0.45);
+  const target = Math.max(base, 184, widthFromLongest, widthFromVolume);
+
+  return Math.ceil(clamp(target, base, maxNodeWidthPx(node, isSelected)));
+}
+
+function maxNodeWidthPx(node: IdeaNode, isSelected: boolean) {
+  if (isSelected) return 440;
+  if (node.subitems) return 400;
+  return 380;
+}
+
+function nodeDetailLines(node: IdeaNode) {
+  const markdownLines =
+    node.markdownContent?.body
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean) ?? [];
+  return [node.description?.trim() ?? '', ...markdownLines, ...(node.subitems ?? [])].filter(Boolean);
+}
+
+function visualCharLength(value: string) {
+  return Array.from(value.replace(/[#*_`>|[\]()!-]/g, '')).reduce((sum, char) => {
+    return sum + (/^[\x00-\x7F]$/.test(char) ? 0.62 : 1);
+  }, 0);
+}
+
 // Half the node size as a fraction of the MEASURED canvas — the offset from a right/bottom anchor
 // back to the node's top-left corner that the drag math operates in.
-export function centerOffset(node: IdeaNode, isSelected: boolean, canvas: CanvasSize): CenterOffset {
-  const { width, height } = nodeDimensionsPx(node, isSelected);
+export function centerOffset(node: IdeaNode, isSelected: boolean, canvas: CanvasSize, options: { showDetails?: boolean } = {}): CenterOffset {
+  const { width, height } = nodeDimensionsPx(node, isSelected, options);
   return {
     x: (width / 2 / canvas.width) * 100,
     y: (height / 2 / canvas.height) * 100,
@@ -215,12 +269,12 @@ const HANDLE_GAP_PX = 6;
 // For the current design tokens this produces byte-identical output to the previous hardcoded strings:
 //   isRoot=true  → 'translate(-50%, 62px)'   (56 + 6)
 //   isRoot=false → 'translate(calc(104px - 50%), 74px)'  (208/2 + 6; 68 + 6)
-export function addChildHandleTransform(isRoot: boolean): string {
+export function addChildHandleTransform(isRoot: boolean, nodeWidthPx = tokens.node.focused.width): string {
   if (isRoot) {
     const yPx = tokens.node.normal.height + HANDLE_GAP_PX;
     return `translate(-50%, ${yPx}px)`;
   }
-  const xPx = tokens.node.focused.width / 2;
+  const xPx = nodeWidthPx / 2;
   const yPx = tokens.node.focused.height + HANDLE_GAP_PX;
   return `translate(calc(${xPx}px - 50%), ${yPx}px)`;
 }

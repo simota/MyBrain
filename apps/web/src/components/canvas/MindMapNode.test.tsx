@@ -296,6 +296,18 @@ describe('MindMapNode canvas detail display', () => {
     expect(screen.queryByText('古い概要')).not.toBeInTheDocument();
   });
 
+  test('applies a wider card width when visible details need more horizontal room', () => {
+    renderNode({
+      markdownContent: {
+        body: 'AIネイティブ前提で、仮説・根拠・次アクションを同じノード上で確認できる状態にする',
+        updatedAt: '2026-06-26T00:00:00.000Z',
+      },
+    });
+
+    const width = screen.getByRole('button').style.getPropertyValue('--node-card-width');
+    expect(Number.parseFloat(width)).toBeGreaterThan(148);
+  });
+
   test('renders markdown blank lines as HTML breaks', () => {
     renderNode({
       markdownContent: {

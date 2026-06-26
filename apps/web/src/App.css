@@ -802,9 +802,9 @@ button {
   --node-hover-y: 0px;
   --node-scale: 1;
   box-sizing: border-box;
-  width: fit-content;
+  width: var(--node-card-width, fit-content);
   min-width: var(--node-width);
-  max-width: calc(var(--node-width) + var(--node-width));
+  max-width: var(--node-card-max-width, calc(var(--node-width) + var(--node-width)));
   min-height: var(--node-height);
   display: grid;
   align-content: center;
@@ -982,7 +982,8 @@ button {
 
 .node-description {
   justify-self: center;
-  max-width: calc(var(--node-width) + 32px);
+  width: 100%;
+  max-width: 100%;
   cursor: text;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
@@ -1088,10 +1089,13 @@ button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-1);
+  max-width: 100%;
   min-width: 0;
   color: var(--color-text);
   line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
 }
 
 .node-icon {
@@ -1166,7 +1170,7 @@ button {
 
 .map-node.focus {
   min-width: var(--node-focused-width);
-  max-width: calc(var(--node-focused-width) + var(--node-focused-width));
+  max-width: var(--node-card-max-width, calc(var(--node-focused-width) + var(--node-focused-width)));
   min-height: var(--node-focused-height);
   --node-anchor-x: 0;
   --node-scale: 1.05;
@@ -1213,7 +1217,7 @@ button {
 
 .map-node.child {
   min-width: var(--node-child-width);
-  max-width: calc(var(--node-child-width) + var(--node-child-width));
+  max-width: var(--node-card-max-width, calc(var(--node-child-width) + var(--node-child-width)));
   align-content: start;
 }
 

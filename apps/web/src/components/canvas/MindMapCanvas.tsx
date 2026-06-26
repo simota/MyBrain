@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { DisplayFilterId } from '../../data/constants';
 import { computeNodeDepths } from '../../domain/depth';
+import { isRootNode } from '../../domain/nodeContent';
 import type { IdeaNode, MindMapConnection } from '../../domain/types';
 import { depthLinkStroke } from '../../theme/depthStyle';
 import {
@@ -10,6 +11,7 @@ import {
   centerOffset,
   IDENTITY_VIEWPORT,
   linkPath,
+  nodeDimensionsPx,
   pointToPosition,
   positionToCanvasPoint,
   ZOOM_BUTTON_STEP,
@@ -170,6 +172,7 @@ export function MindMapCanvas({
 
   const nodeLookup = useMemo(() => new Map(visibleNodes.map((node) => [node.id, node])), [visibleNodes]);
   const depthOf = (nodeId: string) => nodeDepths.get(nodeId) ?? 0;
+  const rendersAsFocusedNode = (node: IdeaNode) => node.id === selectedNode.id && !isRootNode(node);
 
   // Live on-screen link endpoints: re-apply the viewport transform to the viewport-independent base
   // centers. This is the only viewport-dependent work per pan/zoom frame — pure arithmetic over the
@@ -187,7 +190,7 @@ export function MindMapCanvas({
 
   // Drag/nudge math operates in the `position` (top-left %) model, not on rendered rects, so it
   // still needs the node-size offset to recover the corner from a right/bottom anchor.
-  const offsetFor = (node: IdeaNode) => centerOffset(node, node.id === selectedNode.id, canvasSize ?? { width: 1, height: 1 });
+  const offsetFor = (node: IdeaNode) => centerOffset(node, rendersAsFocusedNode(node), canvasSize ?? { width: 1, height: 1 }, { showDetails: showNodeDetails });
 
   // Build a link between two measured centers; skip if either endpoint isn't measured yet.
   const linkBetween = (
@@ -466,7 +469,7 @@ export function MindMapCanvas({
       nodeId: node.id,
       originNode: positionToCanvasPoint(
         node.position,
-        centerOffset(node, node.id === selectedNodeRef.current?.id, canvasSizeRef.current ?? { width: 1, height: 1 }),
+        centerOffset(node, node.id === selectedNodeRef.current?.id && !isRootNode(node), canvasSizeRef.current ?? { width: 1, height: 1 }, { showDetails: showNodeDetails }),
       ),
       originPointer: pointer,
     };
@@ -539,7 +542,7 @@ export function MindMapCanvas({
 
   const handleNodeNudge = useCallback((node: IdeaNode, delta: CanvasPoint) => {
     onSelectNode(node.id);
-    const offset = centerOffset(node, node.id === selectedNodeRef.current?.id, canvasSizeRef.current ?? { width: 1, height: 1 });
+    const offset = centerOffset(node, node.id === selectedNodeRef.current?.id && !isRootNode(node), canvasSizeRef.current ?? { width: 1, height: 1 }, { showDetails: showNodeDetails });
     const current = positionToCanvasPoint(node.position, offset);
     onMoveNode(node.id, pointToPosition({ x: current.x + delta.x, y: current.y + delta.y }));
   // selectedNodeRef/canvasSizeRef never change identity; onSelectNode/onMoveNode are stable props.
@@ -701,7 +704,10 @@ export function MindMapCanvas({
             // nodes render as `.focus` (208×68) anchored top-left, so the centering math differs.
             style={{
               ...selectedNode.position,
-              transform: addChildHandleTransform(selectedNode.id === 'root'),
+              transform: addChildHandleTransform(
+                isRootNode(selectedNode),
+                nodeDimensionsPx(selectedNode, !isRootNode(selectedNode), { showDetails: showNodeDetails }).width,
+              ),
             }}
             // Accessible name is kept label-free on purpose: the handle is visually anchored to the
             // selected node, and embedding the node's label would collide with label-based queries.

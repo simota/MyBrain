@@ -106,6 +106,29 @@ describe('nodeDimensionsPx', () => {
     expect(dim.width).toBe(208);
     expect(dim.height).toBe(68);
   });
+  it('widens a detailed markdown node when details are visible', () => {
+    const detailedNode: IdeaNode = {
+      ...baseNode,
+      markdownContent: {
+        body: 'AIネイティブの営業支援で、提案前の仮説整理と次アクションを同じノード内に残す',
+        updatedAt: '2026-06-26T00:00:00.000Z',
+      },
+    };
+
+    const dim = nodeDimensionsPx(detailedNode, false, { showDetails: true });
+
+    expect(dim.width).toBeGreaterThan(148);
+    expect(dim.width).toBeLessThanOrEqual(380);
+    expect(dim.height).toBe(56);
+  });
+  it('keeps detailed content at the base width when details are hidden', () => {
+    const detailedNode: IdeaNode = {
+      ...baseNode,
+      description: '長めの概要があっても詳細表示がオフならキャンバスカード幅は通常寸法のまま',
+    };
+
+    expect(nodeDimensionsPx(detailedNode, false, { showDetails: false }).width).toBe(148);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -123,6 +146,21 @@ describe('centerOffset', () => {
     const off = centerOffset(baseNode, true, CANVAS);
     expect(off.x).toBeCloseTo((208 / 2 / 1000) * 100);
     expect(off.y).toBeCloseTo((68 / 2 / 800) * 100);
+  });
+  it('uses detail-aware width for horizontal drag offsets', () => {
+    const detailedNode: IdeaNode = {
+      ...baseNode,
+      markdownContent: {
+        body: '詳細情報が増えたカードは横幅も広がるため、ドラッグ補正の中心位置も表示幅に合わせる',
+        updatedAt: '2026-06-26T00:00:00.000Z',
+      },
+    };
+    const width = nodeDimensionsPx(detailedNode, false, { showDetails: true }).width;
+
+    const off = centerOffset(detailedNode, false, CANVAS, { showDetails: true });
+
+    expect(off.x).toBeCloseTo((width / 2 / 1000) * 100);
+    expect(off.y).toBeCloseTo((56 / 2 / 800) * 100);
   });
 });
 
