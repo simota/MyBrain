@@ -1085,6 +1085,72 @@ button {
   object-fit: contain;
 }
 
+.node-markdown-preview :not(pre) > code,
+.markdown-preview :not(pre) > code {
+  padding: 0 0.25em;
+  color: var(--color-text-secondary);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.92em;
+  background: color-mix(in srgb, var(--color-control-strong-bg) 78%, var(--color-border) 22%);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-xs);
+}
+
+.node-markdown-preview .markdown-code-block,
+.markdown-preview .markdown-code-block {
+  position: relative;
+  justify-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  color: #e2e8f0;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  text-align: left;
+  white-space: pre;
+  overflow-wrap: normal;
+  background: #0f172a;
+  border: 1px solid color-mix(in srgb, #334155 72%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.node-markdown-preview .markdown-code-block {
+  max-height: 76px;
+  padding: 6px 8px;
+}
+
+.markdown-preview .markdown-code-block {
+  padding: var(--space-2) var(--space-3);
+}
+
+.node-markdown-preview .markdown-code-block[data-language],
+.markdown-preview .markdown-code-block[data-language] {
+  padding-block-start: var(--space-5);
+}
+
+.markdown-code-block code {
+  display: block;
+  min-width: max-content;
+  color: inherit;
+  font: inherit;
+  white-space: pre;
+}
+
+.markdown-code-language {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  color: #cbd5e1;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 10px;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  text-transform: lowercase;
+  pointer-events: none;
+}
+
 .node-title {
   display: inline-flex;
   justify-content: center;
@@ -2177,14 +2243,6 @@ button {
 .markdown-preview ul,
 .markdown-preview ol {
   padding-inline-start: 1.25rem;
-}
-
-.markdown-preview pre {
-  overflow-x: auto;
-  padding: var(--space-2);
-  color: #e2e8f0;
-  background: #0f172a;
-  border-radius: var(--radius-sm);
 }
 
 .markdown-preview blockquote {

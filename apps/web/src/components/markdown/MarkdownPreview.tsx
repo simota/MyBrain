@@ -10,7 +10,7 @@ type MarkdownBlock =
   | { kind: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { kind: 'paragraph'; text: string }
   | { kind: 'blockquote'; text: string }
-  | { kind: 'code'; text: string }
+  | { kind: 'code'; text: string; language?: string }
   | { kind: 'list'; ordered: boolean; items: Array<{ text: string; checked?: boolean }> }
   | { kind: 'table'; rows: string[][] }
   | { kind: 'break' };
@@ -53,15 +53,17 @@ function parseMarkdownBlocks(body: string): MarkdownBlock[] {
       continue;
     }
 
-    if (line.startsWith('```')) {
+    const codeFence = line.match(/^\s*```\s*([^\s`]*)?/);
+    if (codeFence) {
       const code: string[] = [];
+      const language = codeFence[1]?.trim();
       index += 1;
-      while (index < lines.length && !(lines[index] ?? '').startsWith('```')) {
+      while (index < lines.length && !(lines[index] ?? '').trimStart().startsWith('```')) {
         code.push(lines[index] ?? '');
         index += 1;
       }
-      blocks.push({ kind: 'code', text: code.join('\n') });
-      index += 1;
+      blocks.push({ kind: 'code', text: code.join('\n'), ...(language ? { language: normalizeCodeLanguage(language) } : {}) });
+      if (index < lines.length) index += 1;
       continue;
     }
 
@@ -140,7 +142,12 @@ function renderMarkdownBlock(block: MarkdownBlock, index: number) {
     case 'blockquote':
       return <blockquote key={index}>{renderInlineMarkdown(block.text)}</blockquote>;
     case 'code':
-      return <pre key={index}><code>{block.text}</code></pre>;
+      return (
+        <pre key={index} className="markdown-code-block" data-language={block.language}>
+          {block.language ? <span className="markdown-code-language">{block.language}</span> : null}
+          <code>{block.text}</code>
+        </pre>
+      );
     case 'list': {
       const Tag = block.ordered ? 'ol' : 'ul';
       return (
@@ -179,6 +186,11 @@ function renderMarkdownBlock(block: MarkdownBlock, index: number) {
         </table>
       );
   }
+}
+
+function normalizeCodeLanguage(language: string) {
+  const normalized = language.toLowerCase().replace(/[^a-z0-9_+.#-]/g, '');
+  return normalized || undefined;
 }
 
 function listMarker(ordered: boolean, index: number) {
