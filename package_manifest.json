@@ -162,6 +162,7 @@
     "docs/specs/node_type_simplification.md",
     "docs/specs/right_panel_rich_editor.md",
     "docs/specs/settings_screen.md",
+    "docs/specs/theme_adaptive_node_content_display.md",
     "docs/research/alpha_retest_facilitator_packet.md",
     "docs/research/alpha_retest_privacy_checklist.md",
     "docs/architecture/decisions/0002-monorepo-restructure-at-v0.2.md",

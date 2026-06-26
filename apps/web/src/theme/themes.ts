@@ -23,6 +23,47 @@ export const THEME_STORAGE_KEY = 'ideamap-theme';
 
 type Palette = typeof tokens.colors;
 
+export const SEMANTIC_DISPLAY_TOKEN_KEYS = [
+  '--node-surface',
+  '--node-surface-muted',
+  '--node-title-text',
+  '--node-supporting-text',
+  '--node-marker-text',
+  '--node-marker-bg',
+  '--node-border',
+  '--node-depth-rail',
+  '--node-selected-border',
+  '--node-selected-ring',
+  '--node-focus-ring',
+  '--node-dimmed-opacity',
+  '--node-dimmed-filter',
+  '--node-mcp-bg',
+  '--node-mcp-text',
+  '--node-mcp-border',
+  '--markdown-text',
+  '--markdown-muted-text',
+  '--markdown-heading-text',
+  '--markdown-link-text',
+  '--markdown-link-decoration',
+  '--markdown-inline-code-bg',
+  '--markdown-inline-code-text',
+  '--markdown-code-block-bg',
+  '--markdown-code-block-text',
+  '--markdown-code-border',
+  '--markdown-table-border',
+  '--markdown-quote-border',
+  '--markdown-quote-bg',
+  '--panel-surface',
+  '--panel-section-surface',
+  '--panel-text',
+  '--panel-muted-text',
+  '--panel-input-bg',
+  '--panel-input-text',
+  '--panel-input-border',
+  '--panel-preview-bg',
+  '--panel-preview-border',
+] as const;
+
 const PALETTES: Record<ThemeId, Palette> = {
   default: tokens.colors,
   dark: tokens.themes.dark,
@@ -50,6 +91,76 @@ const THEME_FONT_FAMILIES: Record<ThemeId, string> = {
   ascii: '"SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", monospace',
   eink: '"Avenir Next", "Helvetica Neue", "Noto Sans JP", system-ui, sans-serif',
 };
+
+function luminance(hex: string): number | null {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!match) return null;
+  const value = Number.parseInt(match[1], 16);
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+
+function contrastRatio(foreground: string, background: string): number | null {
+  const foregroundLuminance = luminance(foreground);
+  const backgroundLuminance = luminance(background);
+  if (foregroundLuminance === null || backgroundLuminance === null) return null;
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+  const darker = Math.min(foregroundLuminance, backgroundLuminance);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function readableAccentText(palette: Palette): string {
+  const primaryContrast = contrastRatio(palette.primary, palette.surface);
+  return primaryContrast !== null && primaryContrast >= 4.5 ? palette.primary : palette.textPrimary;
+}
+
+function semanticDisplayVars(palette: Palette): CssVars {
+  const linkText = readableAccentText(palette);
+
+  return {
+    '--node-surface': palette.surface,
+    '--node-surface-muted': `color-mix(in srgb, ${palette.surface} 82%, ${palette.background} 18%)`,
+    '--node-title-text': palette.textPrimary,
+    '--node-supporting-text': palette.textSecondary,
+    '--node-marker-text': palette.textPrimary,
+    '--node-marker-bg': `color-mix(in srgb, ${palette.surface} 70%, ${palette.primarySoft} 30%)`,
+    '--node-border': palette.borderSoft,
+    '--node-depth-rail': 'var(--node-accent-rail)',
+    '--node-selected-border': palette.primary,
+    '--node-selected-ring': `color-mix(in srgb, ${palette.primary} 24%, transparent)`,
+    '--node-focus-ring': palette.focusRingColor,
+    '--node-dimmed-opacity': '0.72',
+    '--node-dimmed-filter': 'saturate(0.9) contrast(1.02)',
+    '--node-mcp-bg': `color-mix(in srgb, ${palette.primarySoft} 78%, ${palette.surface} 22%)`,
+    '--node-mcp-text': palette.textPrimary,
+    '--node-mcp-border': palette.primaryBorder,
+    '--markdown-text': palette.textPrimary,
+    '--markdown-muted-text': palette.textSecondary,
+    '--markdown-heading-text': palette.textPrimary,
+    '--markdown-link-text': linkText,
+    '--markdown-link-decoration': palette.primary,
+    '--markdown-inline-code-bg': `color-mix(in srgb, ${palette.primarySoft} 52%, ${palette.surface} 48%)`,
+    '--markdown-inline-code-text': palette.textPrimary,
+    '--markdown-code-block-bg': '#0f172a',
+    '--markdown-code-block-text': '#e2e8f0',
+    '--markdown-code-border': '#334155',
+    '--markdown-table-border': palette.border,
+    '--markdown-quote-border': palette.primaryBorder,
+    '--markdown-quote-bg': `color-mix(in srgb, ${palette.primaryTint} 58%, ${palette.surface} 42%)`,
+    '--panel-surface': palette.surface,
+    '--panel-section-surface': `color-mix(in srgb, ${palette.surface} 82%, ${palette.background} 18%)`,
+    '--panel-text': palette.textPrimary,
+    '--panel-muted-text': palette.textSecondary,
+    '--panel-input-bg': `color-mix(in srgb, ${palette.surface} 88%, ${palette.background} 12%)`,
+    '--panel-input-text': palette.textPrimary,
+    '--panel-input-border': `color-mix(in srgb, ${palette.border} 82%, ${palette.primaryBorder} 18%)`,
+    '--panel-preview-bg': `color-mix(in srgb, ${palette.surface} 76%, ${palette.background} 24%)`,
+    '--panel-preview-border': palette.borderSoft,
+  };
+}
 
 export function isThemeId(value: string | null | undefined): value is ThemeId {
   return THEMES.some((theme) => theme.id === value);
@@ -93,5 +204,6 @@ export function colorVarsForTheme(id: ThemeId): CssVars {
     '--connector-depth-4': palette.connector.depthStrokes[4],
     '--connector-depth-5': palette.connector.depthStrokes[5],
     '--font-family': fontFamily,
+    ...semanticDisplayVars(palette),
   };
 }

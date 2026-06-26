@@ -24,10 +24,10 @@ button {
 }
 
 .studio-shell {
-  --color-control-bg: color-mix(in srgb, var(--color-surface) 88%, var(--color-bg) 12%);
-  --color-control-strong-bg: color-mix(in srgb, var(--color-surface) 78%, var(--color-bg) 22%);
-  --color-control-border: color-mix(in srgb, var(--color-border) 82%, var(--color-primary-border) 18%);
-  --color-panel-muted: color-mix(in srgb, var(--color-surface) 72%, var(--color-bg) 28%);
+  --color-control-bg: var(--panel-input-bg, color-mix(in srgb, var(--color-surface) 88%, var(--color-bg) 12%));
+  --color-control-strong-bg: color-mix(in srgb, var(--panel-input-bg, var(--color-surface)) 78%, var(--color-bg) 22%);
+  --color-control-border: var(--panel-input-border, color-mix(in srgb, var(--color-border) 82%, var(--color-primary-border) 18%));
+  --color-panel-muted: var(--panel-section-surface, color-mix(in srgb, var(--color-surface) 72%, var(--color-bg) 28%));
   --node-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.78));
   --node-card-texture: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 5%, transparent), transparent 44%);
   --node-root-sheen: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 8%, transparent), color-mix(in srgb, var(--color-surface) 90%, transparent) 54%);
@@ -36,9 +36,6 @@ button {
   --node-grip-dot: color-mix(in srgb, var(--color-text-muted) 70%, transparent);
   --node-material-shadow: var(--shadow-e1);
   --node-selected-shadow: var(--shadow-focus-node);
-  --node-mcp-text: var(--color-primary);
-  --node-mcp-bg: color-mix(in srgb, var(--color-primary-soft) 82%, var(--color-surface) 18%);
-  --node-mcp-border: color-mix(in srgb, var(--color-primary) 28%, transparent);
   --node-connection-source: var(--color-purple);
   --node-connection-source-ring: color-mix(in srgb, var(--color-purple) 14%, transparent);
   --node-success-border: color-mix(in srgb, var(--color-success) 40%, transparent);
@@ -55,15 +52,15 @@ button {
 .studio-shell input:not([type='checkbox']),
 .studio-shell textarea,
 .studio-shell select {
-  color: var(--color-text);
-  background: var(--color-control-bg);
-  border-color: var(--color-control-border);
+  color: var(--panel-input-text, var(--color-text));
+  background: var(--panel-input-bg, var(--color-control-bg));
+  border-color: var(--panel-input-border, var(--color-control-border));
   caret-color: var(--color-primary);
 }
 
 .studio-shell ::placeholder {
-  color: var(--color-text-muted);
-  opacity: 0.82;
+  color: var(--panel-muted-text, var(--color-text-secondary));
+  opacity: 0.9;
 }
 
 .top-bar {
@@ -784,6 +781,12 @@ button {
   stroke-width: var(--connector-active-stroke-width);
 }
 
+.map-link[style].active {
+  filter:
+    var(--connector-shadow)
+    drop-shadow(0 0 5px color-mix(in srgb, var(--connector-active-stroke) 28%, transparent));
+}
+
 .map-link.custom-link {
   stroke: var(--connector-custom-stroke);
   stroke-dasharray: var(--connector-custom-dasharray);
@@ -822,13 +825,13 @@ button {
     linear-gradient(180deg, var(--node-tint, transparent), var(--node-tint, transparent)),
     var(--node-card-texture),
     var(--node-card-sheen),
-    var(--color-surface);
-  border: 1px solid var(--node-accent-soft, var(--color-border-soft));
+    var(--node-surface, var(--color-surface));
+  border: 1px solid var(--node-accent-soft, var(--node-border, var(--color-border-soft)));
   border-radius: var(--radius-md);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--color-surface) 62%, transparent),
     var(--node-material-shadow);
-  color: var(--color-text);
+  color: var(--node-title-text, var(--color-text));
   cursor: grab;
   touch-action: none;
   transform: translate3d(var(--node-anchor-x), var(--node-hover-y), 0) scale(var(--node-scale));
@@ -917,7 +920,7 @@ button {
   border-color: var(--node-mcp-border);
   box-shadow:
     var(--shadow-e1),
-    0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+    0 0 0 3px color-mix(in srgb, var(--node-mcp-border) 24%, transparent);
 }
 
 .node-origin-badge {
@@ -969,12 +972,12 @@ button {
 .primary-action:focus-visible,
 .canvas-card-open:focus-visible,
 .canvas-card-rename-input:focus-visible {
-  outline: 3px solid var(--color-focus-ring);
+  outline: 3px solid var(--node-focus-ring, var(--color-focus-ring));
   outline-offset: 3px;
 }
 
 .map-node small {
-  color: var(--color-text-secondary);
+  color: var(--node-supporting-text, var(--color-text-secondary));
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
@@ -985,7 +988,7 @@ button {
   width: 100%;
   max-width: 100%;
   cursor: default;
-  color: var(--color-text-secondary);
+  color: var(--node-supporting-text, var(--color-text-secondary));
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
@@ -998,7 +1001,7 @@ button {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  color: var(--color-text-secondary);
+  color: var(--node-supporting-text, var(--color-text-secondary));
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
@@ -1010,7 +1013,7 @@ button {
 .node-markdown-preview h2,
 .node-markdown-preview h3,
 .node-markdown-preview h4 {
-  color: var(--color-text-secondary);
+  color: var(--markdown-heading-text, var(--node-title-text, var(--color-text)));
   font-size: var(--text-xs);
   font-weight: var(--weight-extrabold);
   line-height: var(--leading-tight);
@@ -1022,6 +1025,24 @@ button {
 .node-markdown-preview pre {
   max-width: 100%;
   margin: 0;
+}
+
+.node-markdown-preview blockquote {
+  padding: 4px var(--space-2);
+  color: var(--markdown-muted-text, var(--node-supporting-text, var(--color-text-secondary)));
+  background: var(--markdown-quote-bg);
+  border-inline-start: 3px solid var(--markdown-quote-border);
+  border-radius: var(--radius-xs);
+}
+
+.node-markdown-preview a,
+.markdown-preview a {
+  color: var(--markdown-link-text);
+  font-weight: var(--weight-semibold);
+  text-decoration-line: underline;
+  text-decoration-color: var(--markdown-link-decoration);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
 }
 
 .node-markdown-preview ul,
@@ -1073,7 +1094,7 @@ button {
 .markdown-preview th,
 .markdown-preview td {
   padding: 0 4px;
-  border: 1px solid var(--color-border-soft);
+  border: 1px solid var(--markdown-table-border, var(--color-border-soft));
   font-weight: var(--weight-medium);
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1089,11 +1110,11 @@ button {
 .node-markdown-preview :not(pre) > code,
 .markdown-preview :not(pre) > code {
   padding: 0 0.25em;
-  color: var(--color-text-secondary);
+  color: var(--markdown-inline-code-text, var(--color-text));
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 0.92em;
-  background: color-mix(in srgb, var(--color-control-strong-bg) 78%, var(--color-border) 22%);
-  border: 1px solid var(--color-border-soft);
+  background: var(--markdown-inline-code-bg, color-mix(in srgb, var(--color-control-strong-bg) 78%, var(--color-border) 22%));
+  border: 1px solid var(--markdown-code-border, var(--color-border-soft));
   border-radius: var(--radius-xs);
 }
 
@@ -1105,15 +1126,15 @@ button {
   max-width: 100%;
   margin: 0;
   overflow-x: auto;
-  color: #e2e8f0;
+  color: var(--markdown-code-block-text);
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
   text-align: left;
   white-space: pre;
   overflow-wrap: normal;
-  background: #0f172a;
-  border: 1px solid color-mix(in srgb, #334155 72%, transparent);
+  background: var(--markdown-code-block-bg);
+  border: 1px solid color-mix(in srgb, var(--markdown-code-border) 72%, transparent);
   border-radius: var(--radius-sm);
 }
 
@@ -1142,7 +1163,7 @@ button {
   position: absolute;
   top: 4px;
   right: 8px;
-  color: #cbd5e1;
+  color: color-mix(in srgb, var(--markdown-code-block-text) 82%, var(--markdown-code-border) 18%);
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 10px;
   font-weight: var(--weight-bold);
@@ -1159,7 +1180,7 @@ button {
   gap: var(--space-1);
   max-width: 100%;
   min-width: 0;
-  color: var(--color-text);
+  color: var(--node-title-text, var(--color-text));
   font-weight: var(--weight-extrabold);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
@@ -1187,9 +1208,9 @@ button {
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   line-height: 1.2;
-  color: var(--color-text-secondary);
-  background: color-mix(in srgb, var(--color-surface) 68%, var(--node-accent) 32%);
-  border: 1px solid color-mix(in srgb, var(--color-border-soft) 54%, var(--node-accent) 46%);
+  color: var(--node-marker-text, var(--color-text));
+  background: var(--node-marker-bg, color-mix(in srgb, var(--color-surface) 68%, var(--node-accent) 32%));
+  border: 1px solid color-mix(in srgb, var(--node-border, var(--color-border-soft)) 54%, var(--node-accent) 46%);
   border-radius: var(--radius-xs);
 }
 
@@ -1206,15 +1227,15 @@ button {
   font-size: inherit;
   font-weight: inherit;
   line-height: var(--leading-tight);
-  color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-soft);
+  color: var(--node-title-text, var(--color-text));
+  background: var(--node-surface, var(--color-surface));
+  border: 1px solid var(--node-border, var(--color-border-soft));
   border-radius: var(--radius-sm);
   cursor: text;
 }
 
 .node-label-input:focus-visible {
-  outline: 3px solid var(--color-focus-ring);
+  outline: 3px solid var(--node-focus-ring, var(--color-focus-ring));
   outline-offset: 2px;
 }
 
@@ -1229,7 +1250,7 @@ button {
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--color-primary) 68%, transparent) 0 5px, transparent 5px),
     var(--node-root-sheen),
-    var(--color-surface);
+    var(--node-surface, var(--color-surface));
 }
 
 .map-node.root .node-title {
@@ -1242,8 +1263,10 @@ button {
   min-height: var(--node-focused-height);
   --node-anchor-x: 0;
   --node-scale: 1.05;
-  border: 2px solid var(--color-primary);
-  box-shadow: var(--node-selected-shadow);
+  border: 2px solid var(--node-selected-border, var(--color-primary));
+  box-shadow:
+    0 0 0 4px var(--node-selected-ring),
+    var(--node-selected-shadow);
   font-size: var(--text-xl);
 }
 
@@ -1279,8 +1302,8 @@ button {
 }
 
 .map-node.dimmed {
-  opacity: 0.68;
-  filter: saturate(0.82);
+  opacity: var(--node-dimmed-opacity);
+  filter: var(--node-dimmed-filter);
 }
 
 .map-node.child {
@@ -1337,12 +1360,12 @@ button {
 .node-subitem {
   display: block;
   padding: var(--space-1) var(--space-2);
-  color: var(--color-text-secondary);
+  color: var(--node-supporting-text, var(--color-text-secondary));
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--node-accent) 9%, transparent), transparent 72%),
-    var(--color-panel-muted);
+    var(--node-surface-muted, var(--color-panel-muted));
   border: 1px solid color-mix(in srgb, var(--color-border-soft) 78%, var(--node-accent) 22%);
   border-radius: var(--radius-sm);
 }
@@ -1940,8 +1963,9 @@ button {
   padding: var(--space-6);
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--color-surface);
-  border-left: 1px solid var(--color-border);
+  color: var(--panel-text, var(--color-text));
+  background: var(--panel-surface, var(--color-surface));
+  border-left: 1px solid var(--panel-preview-border, var(--color-border));
 }
 
 /* Title row carries the panel heading and the collapse toggle on its right. */
@@ -1962,6 +1986,7 @@ button {
 .thinking-panel h1 {
   min-width: 0;
   margin: 0 0 var(--space-2);
+  color: var(--panel-text, var(--color-text));
   font-size: var(--text-3xl);
   overflow-wrap: anywhere;
 }
@@ -1980,10 +2005,10 @@ button {
   height: 32px;
   display: grid;
   place-items: center;
-  color: var(--color-text-secondary);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-lg);
   background: transparent;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--panel-preview-border, var(--color-border));
   border-radius: var(--radius-md);
 }
 
@@ -2003,10 +2028,10 @@ button {
   height: 56px;
   display: grid;
   place-items: center;
-  color: var(--color-text-secondary);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-lg);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--panel-surface, var(--color-surface));
+  border: 1px solid var(--panel-preview-border, var(--color-border));
   border-right: 0;
   border-radius: var(--radius-md) 0 0 var(--radius-md);
   box-shadow: var(--shadow-e2);
@@ -2024,25 +2049,26 @@ button {
 
 .panel-section h2 {
   margin: 0 0 var(--space-3);
+  color: var(--panel-text, var(--color-text));
   font-size: var(--text-lg);
 }
 
 .panel-section p {
   margin: 0;
-  color: var(--color-text-secondary);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   line-height: var(--leading-relaxed);
   overflow-wrap: anywhere;
 }
 
 .mcp-insight {
   padding: var(--space-4);
-  background: rgba(240, 249, 255, 0.72);
-  border: 1px solid rgba(14, 165, 233, 0.22);
+  background: var(--node-mcp-bg);
+  border: 1px solid var(--node-mcp-border);
   border-radius: var(--radius-md);
 }
 
 .mcp-insight h2 {
-  color: #075985;
+  color: var(--node-mcp-text);
 }
 
 .mcp-insight-list {
@@ -2059,7 +2085,7 @@ button {
 }
 
 .mcp-insight-list span {
-  color: var(--color-text-secondary);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-xs);
 }
 
@@ -2080,7 +2106,7 @@ button {
 }
 
 .node-detail-form label {
-  color: var(--color-text-secondary);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-sm);
   font-weight: var(--weight-extrabold);
 }
@@ -2091,10 +2117,10 @@ button {
   min-width: 0;
   min-height: 40px;
   padding: var(--space-2) var(--space-3);
-  color: var(--color-text);
+  color: var(--panel-input-text, var(--color-text));
   font: inherit;
-  background: var(--color-control-bg);
-  border: 1px solid var(--color-control-border);
+  background: var(--panel-input-bg, var(--color-control-bg));
+  border: 1px solid var(--panel-input-border, var(--color-control-border));
   border-radius: var(--radius-md);
 }
 
@@ -2104,13 +2130,13 @@ button {
 
 .node-detail-text {
   padding: var(--space-3);
-  background: var(--color-panel-muted);
-  border: 1px solid var(--color-border);
+  background: var(--panel-section-surface, var(--color-panel-muted));
+  border: 1px solid var(--panel-preview-border, var(--color-border));
   border-radius: var(--radius-md);
 }
 
 .node-detail-text.empty {
-  color: var(--color-text-muted);
+  color: var(--panel-muted-text, var(--color-text-secondary));
 }
 
 .node-detail-list {
@@ -2118,19 +2144,19 @@ button {
   gap: var(--space-2);
   padding-left: 18px;
   margin: 0;
-  color: var(--color-text-secondary);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   line-height: var(--leading-normal);
 }
 
 .node-detail-list li strong {
   display: block;
-  color: var(--color-text);
+  color: var(--panel-text, var(--color-text));
 }
 
 .node-detail-list li span,
 .list-meta {
   display: block;
-  color: var(--color-text-muted);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
 }
@@ -2142,7 +2168,7 @@ button {
 }
 
 .node-op-form label {
-  color: var(--color-text-secondary);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-sm);
   font-weight: var(--weight-extrabold);
 }
@@ -2153,10 +2179,10 @@ button {
   min-width: 0;
   min-height: 40px;
   padding: var(--space-2) var(--space-3);
-  color: var(--color-text);
+  color: var(--panel-input-text, var(--color-text));
   font: inherit;
-  background: var(--color-control-bg);
-  border: 1px solid var(--color-control-border);
+  background: var(--panel-input-bg, var(--color-control-bg));
+  border: 1px solid var(--panel-input-border, var(--color-control-border));
   border-radius: var(--radius-md);
 }
 
@@ -2195,13 +2221,18 @@ button {
   gap: var(--space-2);
   min-width: 0;
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--panel-preview-border, var(--color-border));
   border-radius: var(--radius-md);
-  background: var(--color-panel-muted);
+  background: var(--panel-section-surface, var(--color-panel-muted));
+}
+
+.markdown-preview-pane {
+  background: var(--panel-preview-bg, var(--panel-section-surface, var(--color-panel-muted)));
+  border-color: var(--panel-preview-border, var(--color-border));
 }
 
 .markdown-editor-grid label {
-  color: var(--color-text-secondary);
+  color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-sm);
   font-weight: var(--weight-extrabold);
 }
@@ -2211,11 +2242,11 @@ button {
   min-width: 0;
   min-height: 220px;
   padding: var(--space-2) var(--space-3);
-  color: var(--color-text);
+  color: var(--panel-input-text, var(--color-text));
   font: inherit;
-  border: 1px solid var(--color-control-border);
+  border: 1px solid var(--panel-input-border, var(--color-control-border));
   border-radius: var(--radius-md);
-  background: var(--color-control-strong-bg);
+  background: var(--panel-input-bg, var(--color-control-strong-bg));
   resize: vertical;
 }
 
@@ -2223,7 +2254,7 @@ button {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-  color: var(--color-text);
+  color: var(--markdown-text, var(--panel-text, var(--color-text)));
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
   overflow-wrap: anywhere;
@@ -2242,6 +2273,13 @@ button {
   margin: 0;
 }
 
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3,
+.markdown-preview h4 {
+  color: var(--markdown-heading-text, var(--panel-text, var(--color-text)));
+}
+
 .markdown-preview ul,
 .markdown-preview ol {
   padding-inline-start: 1.25rem;
@@ -2249,11 +2287,13 @@ button {
 
 .markdown-preview blockquote {
   padding-inline-start: var(--space-2);
-  color: var(--color-text-muted);
-  border-inline-start: 3px solid var(--color-border);
+  color: var(--markdown-muted-text, var(--panel-muted-text, var(--color-text-secondary)));
+  background: var(--markdown-quote-bg);
+  border-inline-start: 3px solid var(--markdown-quote-border);
 }
 
 .panel-note {
+  color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-sm);
 }
 

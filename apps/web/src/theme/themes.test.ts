@@ -2,9 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import tokens from '../../design_tokens.json';
-import { colorVarsForTheme, DEFAULT_THEME, isThemeId, THEMES } from './themes';
+import { colorVarsForTheme, DEFAULT_THEME, isThemeId, SEMANTIC_DISPLAY_TOKEN_KEYS, THEMES } from './themes';
 
 const appCss = readFileSync(resolve(process.cwd(), 'src/App.css'), 'utf8');
+
+function luminance(hex: string): number {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!match) throw new Error(`Expected 6-digit hex color, received ${hex}`);
+  const value = Number.parseInt(match[1], 16);
+  const [red, green, blue] = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const foregroundLuminance = luminance(foreground);
+  const backgroundLuminance = luminance(background);
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+  const darker = Math.min(foregroundLuminance, backgroundLuminance);
+  return (lighter + 0.05) / (darker + 0.05);
+}
 
 describe('isThemeId', () => {
   it('accepts known theme ids and rejects everything else', () => {
@@ -112,6 +131,38 @@ describe('colorVarsForTheme', () => {
       }
     }
   });
+
+  it('projects a full semantic display token set for every theme', () => {
+    for (const { id } of THEMES) {
+      const vars = colorVarsForTheme(id);
+      for (const key of SEMANTIC_DISPLAY_TOKEN_KEYS) {
+        expect(vars[key]).toEqual(expect.any(String));
+        expect(vars[key]).not.toBe('');
+      }
+    }
+  });
+
+  it('keeps high-priority text tokens tied to readable palette roles', () => {
+    for (const { id } of THEMES) {
+      const vars = colorVarsForTheme(id);
+      expect(vars['--node-title-text']).toBe(vars['--color-text']);
+      expect(vars['--markdown-text']).toBe(vars['--color-text']);
+      expect(vars['--panel-text']).toBe(vars['--color-text']);
+      expect(vars['--node-supporting-text']).toBe(vars['--color-text-secondary']);
+      expect(vars['--panel-muted-text']).toBe(vars['--color-text-secondary']);
+    }
+  });
+
+  it('keeps primary semantic text pairs above the WCAG AA readability floor', () => {
+    for (const { id } of THEMES) {
+      const vars = colorVarsForTheme(id);
+      expect(contrastRatio(vars['--node-title-text'], vars['--node-surface'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(vars['--node-supporting-text'], vars['--node-surface'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(vars['--markdown-text'], vars['--panel-surface'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(vars['--panel-text'], vars['--panel-surface'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(vars['--panel-muted-text'], vars['--panel-surface'])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });
 
 describe('theme-aware node surfaces', () => {
@@ -122,6 +173,28 @@ describe('theme-aware node surfaces', () => {
     expect(appCss).toMatch(/\.map-link\.custom-link\s*\{[^}]*stroke: var\(--connector-custom-stroke\);/);
     expect(appCss).toMatch(/\.map-link\.custom-link\s*\{[^}]*stroke-dasharray: var\(--connector-custom-dasharray\);/);
     expect(appCss).toMatch(/\.map-link\.custom-link\.active\s*\{[^}]*stroke: var\(--connector-custom-active-stroke\);/);
+  });
+
+  it('drives node readability and state rendering from semantic display variables', () => {
+    expect(appCss).toMatch(/\.map-node\s*\{[^}]*color: var\(--node-title-text/);
+    expect(appCss).toMatch(/\.node-title\s*\{[^}]*color: var\(--node-title-text/);
+    expect(appCss).toMatch(/\.node-description\s*\{[^}]*color: var\(--node-supporting-text/);
+    expect(appCss).toMatch(/\.node-display-marker\s*\{[^}]*color: var\(--node-marker-text/);
+    expect(appCss).toMatch(/\.node-display-marker\s*\{[^}]*background: var\(--node-marker-bg/);
+    expect(appCss).toMatch(/\.map-node\.focus\s*\{[^}]*border: 2px solid var\(--node-selected-border/);
+    expect(appCss).toMatch(/\.map-node\.dimmed\s*\{[^}]*opacity: var\(--node-dimmed-opacity\);/);
+    expect(appCss).toMatch(/\.map-node\.dimmed\s*\{[^}]*filter: var\(--node-dimmed-filter\);/);
+  });
+
+  it('drives markdown and panel readability from semantic display variables', () => {
+    expect(appCss).toMatch(/\.markdown-preview\s*\{[^}]*color: var\(--markdown-text/);
+    expect(appCss).toMatch(/\.markdown-preview h1,\n\.markdown-preview h2,\n\.markdown-preview h3,\n\.markdown-preview h4\s*\{[^}]*color: var\(--markdown-heading-text/);
+    expect(appCss).toMatch(/\.node-markdown-preview a,\n\.markdown-preview a\s*\{[^}]*color: var\(--markdown-link-text\);/);
+    expect(appCss).toMatch(/\.node-markdown-preview \.markdown-code-block,\n\.markdown-preview \.markdown-code-block\s*\{[^}]*background: var\(--markdown-code-block-bg\);/);
+    expect(appCss).toMatch(/\.thinking-panel\s*\{[^}]*color: var\(--panel-text/);
+    expect(appCss).toMatch(/\.thinking-panel\s*\{[^}]*background: var\(--panel-surface/);
+    expect(appCss).toMatch(/\.markdown-preview-pane\s*\{[^}]*background: var\(--panel-preview-bg/);
+    expect(appCss).toMatch(/\.node-detail-form input,\n\.node-detail-form textarea\s*\{[^}]*color: var\(--panel-input-text/);
   });
 
   it('defines node surface variables for the material themes', () => {
