@@ -78,8 +78,6 @@ struct NodeInput {
     r#type: Option<String>,
     description: Option<String>,
     markdown_body: Option<String>,
-    confidence: Option<String>,
-    evidence_level: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -154,8 +152,6 @@ struct UpdateNodeFieldsArgs {
     node_type: Option<String>,
     display_label: Option<String>,
     description: Option<String>,
-    confidence: Option<String>,
-    evidence_level: Option<String>,
     tone: Option<String>,
     icon: Option<String>,
     subitems: Option<Vec<String>>,
@@ -181,8 +177,6 @@ impl UpdateNodeFieldsArgs {
             || self.node_type.is_some()
             || self.display_label.is_some()
             || self.description.is_some()
-            || self.confidence.is_some()
-            || self.evidence_level.is_some()
             || self.tone.is_some()
             || self.icon.is_some()
             || self.subitems.is_some()
@@ -691,8 +685,6 @@ fn update_node_fields_schema() -> Value {
             "type": { "type": "string" },
             "displayLabel": { "type": "string", "maxLength": 120 },
             "description": { "type": "string", "maxLength": 1000 },
-            "confidence": { "type": "string", "enum": ["unknown", "low", "medium", "high"] },
-            "evidenceLevel": { "type": "string", "enum": ["none", "assumption", "interview", "landing_page", "paid_commitment"] },
             "tone": { "type": "string", "maxLength": 40 },
             "icon": { "type": "string", "maxLength": 40 },
             "subitems": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 120 } },
@@ -837,7 +829,6 @@ fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
             label: root_label,
             display_label: None,
             r#type: Some("root".to_string()),
-            state: "confirmed".to_string(),
             description: Some(String::new()),
             position: LocalNodePosition {
                 left: Some(crate::models::CssCoordinate::String("50%".to_string())),
@@ -847,8 +838,6 @@ fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
             },
             parent_id: None,
             created_by: "ai".to_string(),
-            confidence: None,
-            evidence_level: None,
             tone: None,
             icon: None,
             subitems: None,
@@ -920,7 +909,6 @@ fn append_nodes_and_edges(
             label: input.label,
             display_label: None,
             r#type: Some(input.r#type.unwrap_or_else(|| "idea".to_string())),
-            state: "confirmed".to_string(),
             description: Some(input.description.unwrap_or_default()),
             position: LocalNodePosition {
                 left: Some(crate::models::CssCoordinate::Number(
@@ -934,12 +922,6 @@ fn append_nodes_and_edges(
             },
             parent_id: Some(parent_id),
             created_by: "ai".to_string(),
-            confidence: Some(input.confidence.unwrap_or_else(|| "unknown".to_string())),
-            evidence_level: Some(
-                input
-                    .evidence_level
-                    .unwrap_or_else(|| "assumption".to_string()),
-            ),
             tone: None,
             icon: None,
             subitems: None,
@@ -1011,7 +993,6 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
                     .and_then(Value::as_str)
                     .map(str::to_string),
                 r#type: Some(node.r#type.to_ascii_lowercase()),
-                state: node.state.to_ascii_lowercase(),
                 description: Some(node.description.clone()),
                 position: LocalNodePosition {
                     left: Some(crate::models::CssCoordinate::Number(node.position_x)),
@@ -1025,8 +1006,6 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
                     .and_then(|id| ids_by_db_id.get(id))
                     .cloned(),
                 created_by: node.created_by.to_ascii_lowercase(),
-                confidence: Some(node.confidence.to_ascii_lowercase()),
-                evidence_level: Some(node.evidence_level.to_ascii_lowercase()),
                 tone: rich
                     .and_then(|value| value.get("tone"))
                     .and_then(Value::as_str)
@@ -1065,7 +1044,6 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
             label: document.map.summary.title.clone(),
             display_label: None,
             r#type: Some("root".to_string()),
-            state: "confirmed".to_string(),
             description: Some(String::new()),
             position: LocalNodePosition {
                 left: Some(crate::models::CssCoordinate::String("50%".to_string())),
@@ -1075,8 +1053,6 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
             },
             parent_id: None,
             created_by: "user".to_string(),
-            confidence: None,
-            evidence_level: None,
             tone: None,
             icon: None,
             subitems: None,
@@ -1176,23 +1152,6 @@ fn validate_node_field_args(input: &UpdateNodeFieldsArgs) -> Result<(), McpError
     if let Some(value) = input.description.as_deref() {
         validate_len(value, 0, 1000).map_err(|_| McpError::schema())?;
     }
-    if let Some(value) = input.confidence.as_deref() {
-        crate::models::enum_value(value, &["unknown", "low", "medium", "high"])
-            .map_err(|_| McpError::schema())?;
-    }
-    if let Some(value) = input.evidence_level.as_deref() {
-        crate::models::enum_value(
-            value,
-            &[
-                "none",
-                "assumption",
-                "interview",
-                "landing_page",
-                "paid_commitment",
-            ],
-        )
-        .map_err(|_| McpError::schema())?;
-    }
     if input
         .tone
         .as_deref()
@@ -1240,12 +1199,6 @@ fn apply_node_field_updates(node: &mut LocalNode, input: &UpdateNodeFieldsArgs) 
         node.description = None;
     } else if input.description.is_some() {
         node.description = optional_trimmed(&input.description);
-    }
-    if let Some(confidence) = optional_trimmed(&input.confidence) {
-        node.confidence = Some(confidence);
-    }
-    if let Some(evidence_level) = optional_trimmed(&input.evidence_level) {
-        node.evidence_level = Some(evidence_level);
     }
     if input.clear_tone.unwrap_or(false) {
         node.tone = None;
@@ -1504,7 +1457,6 @@ mod tests {
                 "expectedRevision": field_revision,
                 "label": "営業部長",
                 "description": "見積もり前の情報整理",
-                "confidence": "medium",
                 "subitems": ["見積もり準備"]
             }),
         )
@@ -1524,7 +1476,6 @@ mod tests {
         assert_eq!(node.description, "見積もり前の情報整理");
         assert_eq!(node.position_x, 64.0);
         assert_eq!(node.position_y, 42.0);
-        assert_eq!(node.confidence, "MEDIUM");
         assert_eq!(
             node.rich_content_json
                 .as_ref()

@@ -90,7 +90,7 @@ export function parseIdeaMapExport(value: unknown): ParseExportResult {
 export function buildExportMarkdown(draft: LocalIdeaMapDraft): string {
   const selectedNode = draft.nodes.find((node) => node.id === draft.selectedNodeId) ?? draft.nodes[0];
   const hypothesis = selectedNode ? buildHypothesis(selectedNode, draft.nodes) : null;
-  const visibleNodes = draft.nodes.filter((node) => node.state !== 'rejected');
+  const visibleNodes = draft.nodes;
   const selectedMarkdown = selectedNode ? normalizeMarkdownContent(selectedNode.markdownContent).body.trim() : '';
 
   return [

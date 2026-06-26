@@ -200,7 +200,6 @@ describe('useIdeaMap', () => {
       label: '導入前チェック',
       parentId: 'sales',
       createdBy: 'user',
-      state: 'edited',
     });
 
     act(() => {

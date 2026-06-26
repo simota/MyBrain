@@ -2,11 +2,11 @@ import { markdownPlainText } from './markdownContent';
 import type { HypothesisSnapshot, IdeaNode, NodeType } from './types';
 
 export function buildHypothesis(selectedNode: IdeaNode, nodes: IdeaNode[]): HypothesisSnapshot {
-  const activeNodes = nodes.filter((node) => node.state !== 'rejected');
+  const activeNodes = nodes;
   const markdownTexts = activeNodes.flatMap((node) => markdownPlainText(node.markdownContent?.body ?? ''));
   const labelsByLegacyType = (type: NodeType) =>
     nodes
-      .filter((node) => node.type === type && node.state !== 'rejected')
+      .filter((node) => node.type === type)
       .flatMap((node) => node.subitems ?? [node.label]);
 
   const hypothesisTexts = markdownTexts;

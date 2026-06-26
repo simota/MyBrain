@@ -7,7 +7,6 @@ const selectedNode: IdeaNode = {
   id: 'node-1',
   label: '社内FAQ AI',
   type: 'idea',
-  state: 'confirmed',
   createdBy: 'user',
   position: { left: '40%', top: '40%' },
 };

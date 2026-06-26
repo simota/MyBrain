@@ -28,7 +28,6 @@ const baseNode: IdeaNode = {
   id: 'n1',
   label: 'Test',
   type: 'idea',
-  state: 'confirmed',
   position: { left: '50%', top: '50%' },
   createdBy: 'user',
 };

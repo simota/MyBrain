@@ -33,7 +33,6 @@ export const initialNodes: IdeaNode[] = [
   makeNode('faq', '社内FAQ', 'idea', { left: '45%', top: '31%' }, {
     description: '実験案・未実験',
     icon: '💬',
-    state: 'hypothesis',
   }),
   makeNode('customer', '顧客', 'customer', { left: '18%', bottom: '22%' }, {
     icon: '👥',

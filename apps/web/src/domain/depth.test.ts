@@ -7,7 +7,6 @@ function node(id: string, parentId?: string): IdeaNode {
     id,
     label: id,
     type: 'idea',
-    state: 'edited',
     createdBy: 'user',
     position: { left: '0%', top: '0%' },
     ...(parentId ? { parentId } : {}),

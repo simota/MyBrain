@@ -12,10 +12,7 @@ export function makeNode(
     label,
     type,
     position,
-    state: 'confirmed',
     createdBy: 'ai',
-    confidence: 'unknown',
-    evidenceLevel: 'assumption',
     ...overrides,
   };
 }

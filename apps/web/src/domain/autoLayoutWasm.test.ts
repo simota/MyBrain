@@ -12,7 +12,6 @@ function node(id: string, parentId?: string, type: IdeaNode['type'] = 'idea'): I
     id,
     label: id,
     type,
-    state: 'edited',
     createdBy: 'user',
     position: { left: '0%', top: '0%' },
     ...(parentId ? { parentId } : {}),

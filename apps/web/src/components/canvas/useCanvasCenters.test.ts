@@ -7,7 +7,7 @@ import { useCanvasCenters } from './useCanvasCenters';
 const IDENTITY: Viewport = { panX: 0, panY: 0, zoom: 1 };
 
 function ideaNode(id: string): IdeaNode {
-  return { id, label: id, type: 'idea', state: 'edited', createdBy: 'user', position: { left: '0%', top: '0%' } };
+  return { id, label: id, type: 'idea', createdBy: 'user', position: { left: '0%', top: '0%' } };
 }
 
 // A detached canvas element with one [data-node-id] child per id, mounted on document.body so the

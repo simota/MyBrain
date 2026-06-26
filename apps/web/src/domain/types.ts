@@ -12,10 +12,8 @@ export type NodeType =
   | 'mvp'
   | 'learning';
 
-export type NodeState = 'suggestion' | 'confirmed' | 'edited' | 'hypothesis' | 'validating' | 'learned' | 'rejected' | 'focused';
 export type CreatedBy = 'user' | 'ai';
 export type Confidence = 'unknown' | 'low' | 'medium' | 'high';
-export type EvidenceLevel = 'none' | 'assumption' | 'interview' | 'landing_page' | 'paid_commitment';
 export type NodeTone = 'green' | 'purple' | 'amber' | 'blue' | 'danger' | 'default';
 
 export type NodePosition = Pick<CSSProperties, 'left' | 'right' | 'top' | 'bottom'>;
@@ -25,14 +23,11 @@ export interface IdeaNode {
   label: string;
   displayLabel?: string;
   type?: NodeType;
-  state: Exclude<NodeState, 'suggestion'>;
   description?: string;
   markdownContent?: NodeMarkdownContent;
   position: NodePosition;
   parentId?: string;
   createdBy: CreatedBy;
-  confidence?: Confidence;
-  evidenceLevel?: EvidenceLevel;
   tone?: NodeTone;
   icon?: string;
   subitems?: string[];

@@ -10,14 +10,14 @@ describe('makeNode', () => {
     expect(n.position).toEqual({ left: '50%', top: '50%' });
   });
 
-  test('defaults state to "confirmed"', () => {
+  test('defaults createdBy to "ai"', () => {
     const n = makeNode('n1', 'x', 'idea', { left: '0%', top: '0%' });
-    expect(n.state).toBe('confirmed');
+    expect(n.createdBy).toBe('ai');
   });
 
   test('overrides are applied over defaults', () => {
-    const n = makeNode('n1', 'x', 'idea', { left: '0%', top: '0%' }, { state: 'edited', createdBy: 'user' });
-    expect(n.state).toBe('edited');
+    const n = makeNode('n1', 'x', 'idea', { left: '0%', top: '0%' }, { createdBy: 'user', tone: 'green' });
     expect(n.createdBy).toBe('user');
+    expect(n.tone).toBe('green');
   });
 });

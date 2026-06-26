@@ -1,11 +1,8 @@
 import type {
-  Confidence,
   CreatedBy,
-  EvidenceLevel,
   IdeaNode,
   MindMapConnection,
   NodeComment,
-  NodeState,
   NodeType,
 } from '../domain/types';
 import type { PromptActionId } from '../data/constants';
@@ -139,10 +136,7 @@ function remoteMapSummaries(value: unknown): RemoteMapSummary[] | null {
 }
 
 const nodeTypes: NodeType[] = ['root', 'idea', 'customer', 'problem', 'solution', 'revenue', 'competitor', 'risk', 'mvp', 'learning'];
-const nodeStates: Array<Exclude<NodeState, 'suggestion'>> = ['confirmed', 'edited', 'hypothesis', 'validating', 'learned', 'rejected', 'focused'];
 const createdByValues: CreatedBy[] = ['user', 'ai'];
-const confidenceValues: Confidence[] = ['unknown', 'low', 'medium', 'high'];
-const evidenceLevelValues: EvidenceLevel[] = ['none', 'assumption', 'interview', 'landing_page', 'paid_commitment'];
 
 function stringValue(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
@@ -199,7 +193,6 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
       label: stringValue(node.label, 'Untitled node'),
       ...uiMetadata,
       type: enumValue(node.type, nodeTypes, 'idea'),
-      state: enumValue(node.state, nodeStates, 'confirmed'),
       description: stringValue(node.description),
       position: {
         left: percentPosition(node.position_x, 50),
@@ -207,8 +200,6 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
       },
       ...(parentId ? { parentId } : {}),
       createdBy: enumValue(node.created_by, createdByValues, 'user'),
-      confidence: enumValue(node.confidence, confidenceValues, 'unknown'),
-      evidenceLevel: enumValue(node.evidence_level, evidenceLevelValues, 'assumption'),
       ...(markdownContent ? { markdownContent } : {}),
     };
   });
@@ -218,7 +209,6 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
       id: 'root',
       label: stringValue(map.title, 'Untitled map'),
       type: 'root',
-      state: 'confirmed',
       description: '',
       position: { left: '50%', top: '10%' },
       createdBy: 'user',

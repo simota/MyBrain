@@ -263,14 +263,11 @@ fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
             "parent_id" TEXT,
             "label" TEXT NOT NULL,
             "type" TEXT NOT NULL,
-            "state" TEXT NOT NULL DEFAULT 'CONFIRMED',
             "description" TEXT NOT NULL DEFAULT '',
             "rich_content_json" TEXT,
             "position_x" REAL NOT NULL DEFAULT 0,
             "position_y" REAL NOT NULL DEFAULT 0,
             "collapsed" BOOLEAN NOT NULL DEFAULT false,
-            "confidence" TEXT NOT NULL DEFAULT 'UNKNOWN',
-            "evidence_level" TEXT NOT NULL DEFAULT 'ASSUMPTION',
             "created_by" TEXT NOT NULL DEFAULT 'USER',
             "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -313,7 +310,6 @@ fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS "nodes_map_id_idx" ON "nodes"("map_id");
         CREATE UNIQUE INDEX IF NOT EXISTS "nodes_map_id_local_id_key" ON "nodes"("map_id", "local_id");
         CREATE INDEX IF NOT EXISTS "nodes_map_id_parent_id_idx" ON "nodes"("map_id", "parent_id");
-        CREATE INDEX IF NOT EXISTS "nodes_map_id_state_idx" ON "nodes"("map_id", "state");
         CREATE INDEX IF NOT EXISTS "nodes_deleted_at_idx" ON "nodes"("deleted_at");
         CREATE INDEX IF NOT EXISTS "edges_map_id_idx" ON "edges"("map_id");
         CREATE UNIQUE INDEX IF NOT EXISTS "edges_map_id_local_id_key" ON "edges"("map_id", "local_id");
@@ -397,8 +393,8 @@ fn load_map_document(
 
 fn query_nodes(conn: &Connection, map_id: &str) -> rusqlite::Result<Vec<PersistedNode>> {
     let mut stmt = conn.prepare(
-        r#"SELECT id, local_id, parent_id, label, type, state, description, rich_content_json,
-                  position_x, position_y, collapsed, confidence, evidence_level, created_by, created_at, updated_at
+        r#"SELECT id, local_id, parent_id, label, type, description, rich_content_json,
+                  position_x, position_y, collapsed, created_by, created_at, updated_at
            FROM nodes WHERE map_id = ?1 AND deleted_at IS NULL ORDER BY created_at ASC"#,
     )?;
     let rows = stmt.query_map([map_id], |row| {
@@ -408,17 +404,14 @@ fn query_nodes(conn: &Connection, map_id: &str) -> rusqlite::Result<Vec<Persiste
             parent_id: row.get(2)?,
             label: row.get(3)?,
             r#type: row.get(4)?,
-            state: row.get(5)?,
-            description: row.get(6)?,
-            rich_content_json: json_column(row.get::<_, Option<String>>(7)?),
-            position_x: row.get(8)?,
-            position_y: row.get(9)?,
-            collapsed: row.get(10)?,
-            confidence: row.get(11)?,
-            evidence_level: row.get(12)?,
-            created_by: row.get(13)?,
-            created_at: row.get(14)?,
-            updated_at: row.get(15)?,
+            description: row.get(5)?,
+            rich_content_json: json_column(row.get::<_, Option<String>>(6)?),
+            position_x: row.get(7)?,
+            position_y: row.get(8)?,
+            collapsed: row.get(9)?,
+            created_by: row.get(10)?,
+            created_at: row.get(11)?,
+            updated_at: row.get(12)?,
         })
     })?;
     rows.collect()
@@ -575,13 +568,13 @@ fn upsert_nodes(
     for node in &document.nodes {
         let id = required_node_id(node_ids, &node.local_id)?;
         tx.execute(
-            r#"INSERT INTO nodes (id, map_id, local_id, parent_id, label, type, state, description, rich_content_json,
-                                  position_x, position_y, collapsed, confidence, evidence_level, created_by, created_at, updated_at, deleted_at)
-               VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, NULL)
+            r#"INSERT INTO nodes (id, map_id, local_id, parent_id, label, type, description, rich_content_json,
+                                  position_x, position_y, collapsed, created_by, created_at, updated_at, deleted_at)
+               VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, NULL)
                ON CONFLICT(id) DO UPDATE SET local_id = excluded.local_id, parent_id = NULL, label = excluded.label,
-                 type = excluded.type, state = excluded.state, description = excluded.description,
+                 type = excluded.type, description = excluded.description,
                  rich_content_json = excluded.rich_content_json, position_x = excluded.position_x, position_y = excluded.position_y,
-                 collapsed = excluded.collapsed, confidence = excluded.confidence, evidence_level = excluded.evidence_level,
+                 collapsed = excluded.collapsed,
                  created_by = excluded.created_by, updated_at = excluded.updated_at, deleted_at = NULL"#,
             params![
                 id,
@@ -589,14 +582,11 @@ fn upsert_nodes(
                 node.local_id,
                 node.label,
                 node.node_type,
-                node.state,
                 node.description,
                 node.rich_content_json.as_ref().map(Value::to_string),
                 node.position_x,
                 node.position_y,
                 node.collapsed,
-                node.confidence,
-                node.evidence_level,
                 node.created_by,
                 now,
             ],

@@ -7,7 +7,6 @@ const salesNode: IdeaNode = {
   id: 'sales',
   label: '営業支援',
   type: 'idea',
-  state: 'edited',
   createdBy: 'user',
   position: { left: '20%', top: '10%' },
 };

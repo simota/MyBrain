@@ -190,7 +190,6 @@ describe('HttpPersistenceClient', () => {
           parent_id: null,
           label: '営業責任者',
           type: 'CUSTOMER',
-          state: 'EDITED',
           description: '見積もり前の情報整理',
           rich_content_json: {
             body: '### メモ',
@@ -203,8 +202,6 @@ describe('HttpPersistenceClient', () => {
           position_x: 75,
           position_y: 60,
           created_by: 'AI',
-          confidence: 'LOW',
-          evidence_level: 'ASSUMPTION',
         }],
         edges: [],
         node_comments: [],

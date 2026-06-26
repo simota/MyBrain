@@ -492,7 +492,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
       {
         parentId: parentNode.id,
         createdBy: 'user',
-        state: 'edited',
         description: `${parentNode.label}から手動追加`,
       },
     );
@@ -522,7 +521,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     // the 🔗 handle. Treated as a user-authored idea, like a second root-less starting point.
     const node = makeNode(`user-node-${manualNodeSequence.current}`, label, 'idea', position, {
       createdBy: 'user',
-      state: 'edited',
       description: '手動で追加したノード',
     });
 
@@ -541,7 +539,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     invalidatePendingAiRequest();
     setNodes((current) =>
       current.map((node) =>
-        node.id === nodeId ? { ...node, label, state: node.id === 'root' ? node.state : 'edited' } : node,
+        node.id === nodeId ? { ...node, label } : node,
       ),
     );
     if (nodeId === 'root') setTheme(label);
@@ -560,12 +558,11 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     setNodes((current) =>
       current.map((node) => {
         if (node.id !== nodeId) return node;
-        const state = node.id === 'root' ? node.state : 'edited';
         if (!displayLabel) {
           const { displayLabel: _removed, ...rest } = node;
-          return { ...rest, state };
+          return rest;
         }
-        return { ...node, displayLabel, state };
+        return { ...node, displayLabel };
       }),
     );
     return true;
@@ -582,12 +579,11 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     setNodes((current) =>
       current.map((node) => {
         if (node.id !== nodeId) return node;
-        const state = node.id === 'root' ? node.state : 'edited';
         if (!description) {
           const { description: _removed, ...rest } = node;
-          return { ...rest, state };
+          return rest;
         }
-        return { ...node, description, state };
+        return { ...node, description };
       }),
     );
     return true;
@@ -601,7 +597,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
       current.map((node) => {
         if (node.id !== nodeId) return node;
         const markdownContent = { body, updatedAt: new Date().toISOString() };
-        return { ...node, markdownContent, state: node.id === 'root' ? node.state : 'edited' };
+        return { ...node, markdownContent };
       }),
     );
     return true;

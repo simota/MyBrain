@@ -704,13 +704,10 @@ fn node(id: &str, label: &str, node_type: &str, x: i64, y: i64, fixed_now: &str)
         "parent_id": if id == "root" { Value::Null } else { Value::String("root".to_string()) },
         "label": label,
         "type": node_type,
-        "state": "confirmed",
         "description": "",
         "position_x": x,
         "position_y": y,
         "collapsed": false,
-        "confidence": "unknown",
-        "evidence_level": "assumption",
         "created_by": "ai",
         "created_at": fixed_now,
         "updated_at": fixed_now

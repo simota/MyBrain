@@ -10,7 +10,6 @@ function makeTestNode(overrides: Partial<IdeaNode> = {}): IdeaNode {
     id: 'node-1',
     label: '元のラベル',
     type: 'idea',
-    state: 'edited',
     createdBy: 'user',
     position: { left: '40%', top: '40%' },
     ...overrides,

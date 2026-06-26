@@ -13,7 +13,6 @@ function node(
     id,
     label: id,
     type,
-    state: 'confirmed',
     createdBy: 'user',
     position: { left: '0%', top: '0%' },
     ...overrides,
@@ -56,50 +55,6 @@ describe('buildHypothesis – confidence', () => {
   test('is "low" with no nodes (root only)', () => {
     const result = buildHypothesis(ROOT, [ROOT]);
     expect(result.confidence).toBe('low');
-  });
-});
-
-// ─── rejected nodes excluded ─────────────────────────────────────────────────
-
-describe('buildHypothesis – rejected nodes excluded', () => {
-  test('rejected risks do not lift confidence to "medium"', () => {
-    const nodes = [
-      ROOT,
-      node('r1', 'risk', { state: 'rejected' }),
-    ];
-    const result = buildHypothesis(ROOT, nodes);
-    expect(result.confidence).toBe('low');
-  });
-
-  test('rejected competitors do not lift confidence to "medium"', () => {
-    const nodes = [
-      ROOT,
-      node('comp1', 'competitor', { state: 'rejected' }),
-    ];
-    const result = buildHypothesis(ROOT, nodes);
-    expect(result.confidence).toBe('low');
-  });
-
-  test('rejected customers are excluded from who field', () => {
-    const nodes = [
-      ROOT,
-      node('cust-ok', 'customer', { label: '中小企業' }),
-      node('cust-rej', 'customer', { label: '大手企業', state: 'rejected' }),
-    ];
-    const result = buildHypothesis(ROOT, nodes);
-    expect(result.who).toBe('中小企業');
-    expect(result.who).not.toContain('大手企業');
-  });
-
-  test('rejected problems are excluded from problem field', () => {
-    const nodes = [
-      ROOT,
-      node('prob-ok', 'problem', { label: '情報が散在している' }),
-      node('prob-rej', 'problem', { label: '問題なし', state: 'rejected' }),
-    ];
-    const result = buildHypothesis(ROOT, nodes);
-    expect(result.problem).toContain('情報が散在している');
-    expect(result.problem).not.toContain('問題なし');
   });
 });
 

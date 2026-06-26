@@ -77,15 +77,6 @@ describe('exportContent', () => {
     expect(markdown).toContain('## 次の実験アクション');
   });
 
-  test('omits rejected nodes from Markdown tree and related links', () => {
-    const markdown = buildExportMarkdown(sampleDraft({
-      nodes: initialNodes.map((node) => (node.id === 'reports' ? { ...node, state: 'rejected' } : node)),
-    }));
-
-    expect(markdown).not.toContain('業界特化レポート');
-    expect(markdown).toContain('- 追加の関連リンクはありません。');
-  });
-
   test('builds a semantic SVG without executable content', () => {
     const svg = buildExportSvg(sampleDraft());
 

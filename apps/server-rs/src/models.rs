@@ -39,14 +39,11 @@ pub struct PersistedNode {
     pub parent_id: Option<String>,
     pub label: String,
     pub r#type: String,
-    pub state: String,
     pub description: String,
     pub rich_content_json: Option<Value>,
     pub position_x: f64,
     pub position_y: f64,
     pub collapsed: bool,
-    pub confidence: String,
-    pub evidence_level: String,
     pub created_by: String,
     pub created_at: String,
     pub updated_at: String,
@@ -135,16 +132,12 @@ pub struct LocalNode {
     #[serde(rename = "displayLabel")]
     pub display_label: Option<String>,
     pub r#type: Option<String>,
-    pub state: String,
     pub description: Option<String>,
     pub position: LocalNodePosition,
     #[serde(rename = "parentId")]
     pub parent_id: Option<String>,
     #[serde(rename = "createdBy")]
     pub created_by: String,
-    pub confidence: Option<String>,
-    #[serde(rename = "evidenceLevel")]
-    pub evidence_level: Option<String>,
     pub tone: Option<String>,
     pub icon: Option<String>,
     pub subitems: Option<Vec<String>>,
@@ -209,13 +202,10 @@ pub struct PersistenceNodeDraft {
     pub parent_local_id: Option<String>,
     pub label: String,
     pub node_type: String,
-    pub state: String,
     pub description: String,
     pub position_x: f64,
     pub position_y: f64,
     pub collapsed: bool,
-    pub confidence: String,
-    pub evidence_level: String,
     pub created_by: String,
     pub rich_content_json: Option<Value>,
 }
@@ -288,33 +278,7 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
                 "learning",
             ],
         )?;
-        enum_value(
-            &node.state,
-            &[
-                "confirmed",
-                "edited",
-                "hypothesis",
-                "validating",
-                "learned",
-                "rejected",
-                "focused",
-            ],
-        )?;
         enum_value(&node.created_by, &["user", "ai"])?;
-        enum_value(
-            node.confidence.as_deref().unwrap_or("unknown"),
-            &["unknown", "low", "medium", "high"],
-        )?;
-        enum_value(
-            node.evidence_level.as_deref().unwrap_or("assumption"),
-            &[
-                "none",
-                "assumption",
-                "interview",
-                "landing_page",
-                "paid_commitment",
-            ],
-        )?;
         if let Some(markdown) = &node.markdown_content {
             validate_markdown(&markdown.body)?;
         }
@@ -374,21 +338,10 @@ pub fn to_persistence_document(draft: &LocalIdeaMapDraft) -> PersistenceMapDocum
                         "root"
                     })
                     .to_ascii_uppercase(),
-                state: node.state.to_ascii_uppercase(),
                 description: node.description.clone().unwrap_or_default(),
                 position_x: axis_coordinate(&node.position, true),
                 position_y: axis_coordinate(&node.position, false),
                 collapsed: false,
-                confidence: node
-                    .confidence
-                    .as_deref()
-                    .unwrap_or("unknown")
-                    .to_ascii_uppercase(),
-                evidence_level: node
-                    .evidence_level
-                    .as_deref()
-                    .unwrap_or("assumption")
-                    .to_ascii_uppercase(),
                 created_by: node.created_by.to_ascii_uppercase(),
                 rich_content_json: node_rich_content_json(node),
             })
