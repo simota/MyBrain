@@ -222,6 +222,37 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   // `historyVersion` is read so React treats canUndo/canRedo as depending on history mutations.
   void historyVersion;
 
+  // Push a draft to the remote map immediately (no debounce). Shared by the debounced autosave
+  // effect and the manual syncNow() trigger. A monotonically increasing sequence guard ensures only
+  // the latest in-flight save wins, so a slow earlier request can't clobber a newer status.
+  function saveDraftToRemote(draft: LocalIdeaMapDraft) {
+    const mapId = options.remoteMapId;
+    const client = persistenceClient;
+    if (!mapId || !client) return;
+
+    const sequence = remoteSaveSequence.current + 1;
+    remoteSaveSequence.current = sequence;
+    setRemoteSaveStatus('saving');
+    void client
+      .saveMap({ mapId, expectedRevision: remoteRevisionRef.current, draft })
+      .then((result) => {
+        if (sequence !== remoteSaveSequence.current) return;
+        if (result.status === 'ok') {
+          remoteRevisionRef.current = result.remote.revision;
+          setRemoteSaveStatus('synced');
+          onRemotePersistRef.current?.(result.remote);
+        } else if (result.status === 'conflict') {
+          setRemoteSaveStatus('conflict');
+        } else {
+          setRemoteSaveStatus('failed');
+        }
+      })
+      .catch((_error: unknown) => {
+        if (sequence === remoteSaveSequence.current) setRemoteSaveStatus('failed');
+        // Remote save is best-effort; DB refresh/retry remains the source of continuity.
+      });
+  }
+
   useEffect(() => {
     // Skip the autosave flush on every intermediate drag frame; commitMove clears isDragging
     // so the effect runs exactly once at drag-end (when nodes reference has the final position).
@@ -242,29 +273,12 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     if (!options.remoteMapId || !persistenceClient) return;
 
     if (remoteSaveTimer.current) clearTimeout(remoteSaveTimer.current);
-    const sequence = remoteSaveSequence.current + 1;
-    remoteSaveSequence.current = sequence;
+    // Reflect the pending change at once; the actual PUT is debounced 700ms and shares the
+    // saveDraftToRemote code path with the manual "更新" sync trigger.
     setRemoteSaveStatus('saving');
     remoteSaveTimer.current = setTimeout(() => {
-      void persistenceClient.saveMap({
-        mapId: options.remoteMapId as string,
-        expectedRevision: remoteRevisionRef.current,
-        draft,
-      }).then((result) => {
-        if (sequence !== remoteSaveSequence.current) return;
-        if (result.status === 'ok') {
-          remoteRevisionRef.current = result.remote.revision;
-          setRemoteSaveStatus('synced');
-          onRemotePersistRef.current?.(result.remote);
-        } else if (result.status === 'conflict') {
-          setRemoteSaveStatus('conflict');
-        } else {
-          setRemoteSaveStatus('failed');
-        }
-      }).catch((_error: unknown) => {
-        if (sequence === remoteSaveSequence.current) setRemoteSaveStatus('failed');
-        // Remote autosave is best-effort; DB refresh/retry remains the source of continuity.
-      });
+      remoteSaveTimer.current = null;
+      saveDraftToRemote(draft);
     }, 700);
 
     return () => {
@@ -696,6 +710,19 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return copyText(markdownDraft);
   }
 
+  // Manually flush the current draft to the remote map right now, bypassing the autosave debounce.
+  // No-op (returns false) for local-only maps that have no remote backing.
+  function syncNow() {
+    if (!options.remoteMapId || !persistenceClient) return false;
+
+    if (remoteSaveTimer.current) {
+      clearTimeout(remoteSaveTimer.current);
+      remoteSaveTimer.current = null;
+    }
+    saveDraftToRemote(currentDraft);
+    return true;
+  }
+
   return {
     nodes,
     connections,
@@ -708,6 +735,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     acceptedCount: acceptedNodes.length,
     hypothesis,
     remoteSaveStatus,
+    syncNow,
     currentDraft,
     markdownDraft,
     selectedPromptAction,

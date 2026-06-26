@@ -418,6 +418,74 @@ describe('useIdeaMap', () => {
     }
   });
 
+  test('syncNow flushes the draft to the remote map immediately, bypassing the debounce', async () => {
+    vi.useFakeTimers();
+    const saveMap = vi.fn().mockResolvedValue({ status: 'ok', remote: { mapId: 'map-db-1', revision: 3 } });
+    const persistenceClient = {
+      listMaps: vi.fn(),
+      getMap: vi.fn(),
+      createMap: vi.fn(),
+      importLocalDraft: vi.fn(),
+      saveMap,
+      deleteMap: vi.fn(),
+      subscribeMapChanges: vi.fn(() => () => undefined),
+    };
+
+    try {
+      const { result, unmount } = renderHook(() =>
+        useIdeaMap(undefined, {
+          remoteMapId: 'map-db-1',
+          persistenceClient,
+        }),
+      );
+
+      act(() => {
+        result.current.startTheme('製造業向け業務支援');
+      });
+
+      // No autosave timer has elapsed yet — a manual sync must still fire the PUT right away.
+      let flushed = false;
+      await act(async () => {
+        flushed = result.current.syncNow();
+      });
+
+      expect(flushed).toBe(true);
+      expect(saveMap).toHaveBeenCalledTimes(1);
+      expect(saveMap).toHaveBeenCalledWith(expect.objectContaining({
+        mapId: 'map-db-1',
+        draft: expect.objectContaining({ theme: '製造業向け業務支援' }),
+      }));
+      expect(result.current.remoteSaveStatus).toBe('synced');
+
+      // The debounce timer was cancelled by syncNow, so advancing it adds no second save.
+      await act(async () => {
+        vi.advanceTimersByTime(700);
+        await Promise.resolve();
+      });
+      expect(saveMap).toHaveBeenCalledTimes(1);
+
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('syncNow is a no-op for a local-only map with no remote backing', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.startTheme('ローカルのみ');
+    });
+
+    let flushed = true;
+    act(() => {
+      flushed = result.current.syncNow();
+    });
+
+    expect(flushed).toBe(false);
+    expect(result.current.remoteSaveStatus).toBe('idle');
+  });
+
   test('moves a known node and ignores unknown node movement', () => {
     const { result } = renderHook(() => useIdeaMap());
 

@@ -263,6 +263,8 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
           onSelectDisplayFilter={setDisplayFilter}
           onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
           onOpenExport={ideaMap.hasStarted ? () => setExportOpen(true) : undefined}
+          onSyncNow={ideaMap.hasStarted && remoteMapId ? ideaMap.syncNow : undefined}
+          syncStatus={remoteMapId ? ideaMap.remoteSaveStatus : undefined}
         />
       )}
 

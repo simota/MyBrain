@@ -96,3 +96,68 @@ describe('TopBar chrome', () => {
     expect(onOpenExport).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('TopBar remote sync', () => {
+  test('renders the sync button and its status when a sync handler is provided', () => {
+    render(
+      <TopBar
+        displayFilter="all"
+        showNodeDetails
+        onSelectDisplayFilter={vi.fn()}
+        onToggleNodeDetails={vi.fn()}
+        onSyncNow={vi.fn()}
+        syncStatus="synced"
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /更新/ })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('同期済み');
+  });
+
+  test('calls onSyncNow when the sync button is clicked', async () => {
+    const user = userEvent.setup();
+    const onSyncNow = vi.fn();
+    render(
+      <TopBar
+        displayFilter="all"
+        showNodeDetails
+        onSelectDisplayFilter={vi.fn()}
+        onToggleNodeDetails={vi.fn()}
+        onSyncNow={onSyncNow}
+        syncStatus="idle"
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /更新/ }));
+
+    expect(onSyncNow).toHaveBeenCalledTimes(1);
+  });
+
+  test('disables the sync button while a sync is in flight', () => {
+    render(
+      <TopBar
+        displayFilter="all"
+        showNodeDetails
+        onSelectDisplayFilter={vi.fn()}
+        onToggleNodeDetails={vi.fn()}
+        onSyncNow={vi.fn()}
+        syncStatus="saving"
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /更新/ })).toBeDisabled();
+  });
+
+  test('omits the sync control for local-only canvases', () => {
+    render(
+      <TopBar
+        displayFilter="all"
+        showNodeDetails
+        onSelectDisplayFilter={vi.fn()}
+        onToggleNodeDetails={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /更新/ })).not.toBeInTheDocument();
+  });
+});
