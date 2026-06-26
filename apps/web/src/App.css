@@ -984,11 +984,93 @@ button {
   justify-self: center;
   width: 100%;
   max-width: 100%;
-  cursor: text;
+  cursor: default;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
+}
+
+.node-markdown-digest {
+  display: grid;
+  justify-items: stretch;
+  gap: 3px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  text-align: left;
+}
+
+.node-markdown-digest[data-density='compact'] {
+  max-height: 76px;
+  overflow: hidden;
+}
+
+.node-markdown-digest[data-density='focused'] {
+  max-height: 148px;
+  overflow: hidden;
+}
+
+.node-markdown-digest-item,
+.node-markdown-digest-chip {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-markdown-digest-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.node-markdown-digest-heading {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-extrabold);
+}
+
+.node-markdown-digest-check {
+  flex: 0 0 auto;
+  color: var(--color-primary);
+  font-weight: var(--weight-bold);
+}
+
+.node-markdown-digest-chip {
+  display: inline-grid;
+  justify-self: start;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 7px;
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--color-control-bg) 72%, transparent);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+}
+
+.node-markdown-digest-sample,
+.node-markdown-digest-code code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.node-markdown-digest-code {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+.node-markdown-digest-code code {
+  display: block;
+  max-width: 100%;
 }
 
 .node-markdown-preview {

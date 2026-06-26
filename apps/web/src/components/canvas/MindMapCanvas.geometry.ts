@@ -5,6 +5,7 @@
  * data types and design tokens so they can be unit-tested in isolation.
  */
 import tokens from '../../../design_tokens.json';
+import { nodeMarkdownDigestTextLines } from '../../domain/nodeMarkdownDigest';
 import type { IdeaNode } from '../../domain/types';
 
 // ---------------------------------------------------------------------------
@@ -179,7 +180,7 @@ function nodeWidthPx(node: IdeaNode, isSelected: boolean, options: { showDetails
   const base = baseNodeDimensionsPx(node, isSelected).width;
   if (options.showDetails !== true) return base;
 
-  const detailLines = nodeDetailLines(node);
+  const detailLines = nodeDetailLines(node, isSelected);
   if (detailLines.length === 0) return base;
 
   const longestLine = Math.max(...detailLines.map(visualCharLength));
@@ -197,13 +198,12 @@ function maxNodeWidthPx(node: IdeaNode, isSelected: boolean) {
   return 380;
 }
 
-function nodeDetailLines(node: IdeaNode) {
-  const markdownLines =
-    node.markdownContent?.body
-      .split(/\n+/)
-      .map((line) => line.trim())
-      .filter(Boolean) ?? [];
-  return [node.description?.trim() ?? '', ...markdownLines, ...(node.subitems ?? [])].filter(Boolean);
+function nodeDetailLines(node: IdeaNode, isSelected: boolean) {
+  const markdownBody = node.markdownContent?.body.trim();
+  const primaryLines = markdownBody
+    ? nodeMarkdownDigestTextLines(markdownBody, isSelected ? 'focused' : 'compact')
+    : [node.description?.trim() ?? ''].filter(Boolean);
+  return [...primaryLines, ...(node.subitems ?? [])].filter(Boolean);
 }
 
 function visualCharLength(value: string) {

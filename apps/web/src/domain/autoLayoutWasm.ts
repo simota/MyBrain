@@ -1,11 +1,11 @@
 import type { IdeaNode, NodePosition } from './types';
 import { isRootNode } from './nodeContent';
+import { nodeMarkdownDigestVisualLineCount } from './nodeMarkdownDigest';
 import wasmUrl from '../wasm/canvas_layout.wasm?url';
 
 const RECORD_FIELDS = 4;
 const OUTPUT_FIELDS = 2;
 const BYTES_PER_I32 = 4;
-const MARKDOWN_WRAP_CHARS = 28;
 
 interface AutoLayoutWasmExports {
   memory: WebAssembly.Memory;
@@ -146,11 +146,7 @@ function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[], optio
 function markdownVisualLineCount(node: IdeaNode): number {
   const body = node.markdownContent?.body.trim();
   if (!body) return 0;
-  return body
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / MARKDOWN_WRAP_CHARS)), 0);
+  return nodeMarkdownDigestVisualLineCount(body, 'compact');
 }
 
 function normalizeExports(exports: WebAssembly.Exports): AutoLayoutWasmExports {

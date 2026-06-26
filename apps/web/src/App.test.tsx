@@ -550,7 +550,9 @@ describe('App behavior', () => {
     const selectedNode = screen
       .getAllByRole('button', { name: /BtoB SaaS/ })
       .find((button) => button.getAttribute('aria-pressed') === 'true');
-    expect(selectedNode).toHaveTextContent(/導入後の問い合わせを分類する[\s\S]*一次回答を自動化できる/);
+    expect(selectedNode).toHaveTextContent('導入後の問い合わせを分類する');
+    expect(selectedNode).toHaveTextContent('+1');
+    expect(selectedNode).not.toHaveTextContent('一次回答を自動化できる');
 
     const persistedCanvas = localStorage.getItem(CANVAS_DOC_KEY) ?? '';
     expect(persistedCanvas.indexOf('導入後の問い合わせを分類する')).toBeLessThan(persistedCanvas.indexOf('一次回答を自動化できる'));

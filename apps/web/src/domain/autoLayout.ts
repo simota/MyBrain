@@ -2,6 +2,7 @@ import { pointToPosition } from '../components/canvas/MindMapCanvas.geometry';
 import { computeAutoLayoutWasm, preloadAutoLayoutWasm } from './autoLayoutWasm';
 import { computeNodeDepths } from './depth';
 import { isRootNode } from './nodeContent';
+import { nodeMarkdownDigestVisualLineCount } from './nodeMarkdownDigest';
 import type { IdeaNode, NodePosition } from './types';
 
 export interface AutoLayoutOptions {
@@ -58,7 +59,6 @@ const NODE_BASE_PX = 56;
 const NODE_SUBITEM_PX = 32;
 const MARKDOWN_LINE_PX = 14;
 const MAX_MARKDOWN_EXTRA_PX = 168;
-const MARKDOWN_WRAP_CHARS = 28;
 const REF_CANVAS_PX = 700;
 
 // Rendered card height in canvas %, driven by subitem count. Exported so layout tests can assert
@@ -73,11 +73,7 @@ export function heightPctOf(node: IdeaNode, options: AutoLayoutOptions = {}): nu
 function markdownVisualLineCount(node: IdeaNode): number {
   const body = node.markdownContent?.body.trim();
   if (!body) return 0;
-  return body
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / MARKDOWN_WRAP_CHARS)), 0);
+  return nodeMarkdownDigestVisualLineCount(body, 'compact');
 }
 
 export function computeAutoLayout(nodes: IdeaNode[], options: AutoLayoutOptions = {}): Map<string, NodePosition> {
