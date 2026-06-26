@@ -74,6 +74,9 @@ interface DragState {
   nodeId: string;
   originNode: CanvasPoint;
   originPointer: CanvasPoint;
+  // Last preview position written by pointermove. Pointerup can fire before the dragged node prop
+  // rerenders, so commit from this ref instead of the possibly stale node.position prop.
+  latestPosition?: IdeaNode['position'];
 }
 
 interface ContextMenuState {
@@ -507,13 +510,12 @@ export function MindMapCanvas({
     const pointer = getPointerPoint(event.clientX, event.clientY);
     if (!pointer) return;
 
-    onMoveNode(
-      node.id,
-      pointToPosition({
-        x: drag.originNode.x + pointer.x - drag.originPointer.x,
-        y: drag.originNode.y + pointer.y - drag.originPointer.y,
-      }),
-    );
+    const latestPosition = pointToPosition({
+      x: drag.originNode.x + pointer.x - drag.originPointer.x,
+      y: drag.originNode.y + pointer.y - drag.originPointer.y,
+    });
+    dragStateRef.current = { ...drag, latestPosition };
+    onMoveNode(node.id, latestPosition);
   // dragStateRef never changes identity; getPointerPoint/clearLongPress are stable; onMoveNode is a stable prop.
   }, [getPointerPoint, onMoveNode, clearLongPress]);
 
@@ -528,11 +530,7 @@ export function MindMapCanvas({
       event.currentTarget.releasePointerCapture?.(event.pointerId);
     }
 
-    // Commit the drag with the node's current position — this is the position that onMoveNode
-    // wrote during the last pointermove frame. Using node.position (rather than recomputing from
-    // the up-event coordinates) avoids coordinate-system issues on pointercancel and keeps the
-    // commit value bit-identical to what the user last saw on screen.
-    onCommitMove(node.id, node.position);
+    onCommitMove(node.id, drag.latestPosition ?? node.position);
 
     dragStateRef.current = null;
     setDragState(null);

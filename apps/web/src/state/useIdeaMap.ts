@@ -21,6 +21,7 @@ import {
   type RemoteMapRef,
 } from '../lib/persistence';
 import { copyText } from '../lib/clipboard';
+import { getDesktopRuntimeConfig } from '../lib/desktopRuntime';
 
 export type RemoteSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
 
@@ -293,6 +294,37 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     persistenceClient,
     selectedNode.id,
     selectedPromptActionId,
+    theme,
+  ]);
+
+  useEffect(() => {
+    if (!hasStarted || !options.remoteMapId || !persistenceClient) return;
+    if (!getDesktopRuntimeConfig()?.desktopMode) return;
+
+    void persistenceClient.setCurrentMapContext({
+      mapId: options.remoteMapId,
+      ...(typeof remoteRevisionRef.current === 'number' ? { revision: remoteRevisionRef.current } : {}),
+      title: theme.trim() || UNTITLED_CANVAS_TITLE,
+      selectedNodeId: selectedNode.id,
+      selectedNodeLabel: selectedNode.label,
+      ...(selectedNode.description ? { selectedNodeDescription: selectedNode.description } : {}),
+      ...(selectedNodeMarkdownContent.body ? { selectedNodeMarkdownBody: selectedNodeMarkdownContent.body } : {}),
+      selectedNodePosition: selectedNode.position,
+      nodeCount: nodes.length,
+      updatedAt: new Date().toISOString(),
+    }).catch((_error: unknown) => {
+      // Desktop context is best-effort; map saves and reloads remain the durable path.
+    });
+  }, [
+    hasStarted,
+    nodes.length,
+    options.remoteMapId,
+    persistenceClient,
+    selectedNode.description,
+    selectedNode.id,
+    selectedNode.label,
+    selectedNode.position,
+    selectedNodeMarkdownContent.body,
     theme,
   ]);
 

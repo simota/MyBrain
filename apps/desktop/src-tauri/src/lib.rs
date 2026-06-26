@@ -445,7 +445,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_desktop_api_port, DEFAULT_DESKTOP_API_PORT};
+    use super::{parse_desktop_api_port, reserve_loopback_port, DEFAULT_DESKTOP_API_PORT};
+    use std::net::TcpListener;
 
     #[test]
     fn uses_default_desktop_api_port_when_unset_or_invalid() {
@@ -462,5 +463,16 @@ mod tests {
     fn parses_desktop_api_port_override() {
         assert_eq!(parse_desktop_api_port(Some("49876")), 49876);
         assert_eq!(parse_desktop_api_port(Some(" 49877 ")), 49877);
+    }
+
+    #[test]
+    fn reserves_a_fallback_port_when_preferred_port_is_busy() {
+        let occupied = TcpListener::bind(("127.0.0.1", 0)).expect("bind occupied test port");
+        let occupied_port = occupied.local_addr().expect("occupied local addr").port();
+
+        let reserved = reserve_loopback_port(Some(occupied_port)).expect("reserve fallback port");
+
+        assert_ne!(reserved, occupied_port);
+        assert!(reserved > 0);
     }
 }

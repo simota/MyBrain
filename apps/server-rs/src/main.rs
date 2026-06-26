@@ -13,7 +13,7 @@ use axum::{
         sse::{Event, KeepAlive, Sse},
         IntoResponse, Response,
     },
-    routing::{get, post},
+    routing::{get, post, put},
     Json, Router,
 };
 use db::{Db, SaveResult};
@@ -42,6 +42,7 @@ pub struct AppState {
     auth: AuthConfig,
     events: EventBus,
     mcp_runtime: Option<mcp::McpRuntime>,
+    desktop_current_map_context: Arc<Mutex<Option<Value>>>,
     rate_limiter: Arc<Mutex<HashMap<String, Bucket>>>,
 }
 
@@ -57,6 +58,7 @@ impl axum::extract::FromRef<AppState> for mcp::McpState {
             db: input.db.clone(),
             events: input.events.clone(),
             runtime: input.mcp_runtime.clone(),
+            desktop_current_map_context: input.desktop_current_map_context.clone(),
         }
     }
 }
@@ -82,6 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         auth: AuthConfig::from_env(),
         events: EventBus::new(),
         mcp_runtime: mcp::resolve_mcp_runtime(),
+        desktop_current_map_context: Arc::new(Mutex::new(None)),
         rate_limiter: Arc::new(Mutex::new(HashMap::new())),
     };
     let app = app(state);
@@ -107,6 +110,10 @@ fn app(state: AppState) -> Router {
         .route("/v1/hypothesis:generate", post(generate_hypothesis))
         .route("/v1/validation:generate", post(generate_validation))
         .route("/v1/maps:import-local-draft", post(import_local_draft))
+        .route(
+            "/v1/desktop/current-map-context",
+            put(update_desktop_current_map_context),
+        )
         .route(
             "/v1/maps/{map_id}",
             get(get_map).put(save_map).delete(delete_map),
@@ -163,6 +170,7 @@ async fn openapi() -> Json<Value> {
             "/v1/maps/events": { "get": { "responses": { "200": { "description": "map change event stream" } } } },
             "/v1/maps:generate": { "post": { "responses": { "200": { "description": "generated map" } } } },
             "/v1/maps:import-local-draft": { "post": { "responses": { "201": { "description": "imported persisted map" } } } },
+            "/v1/desktop/current-map-context": { "put": { "responses": { "200": { "description": "updated desktop current map context" } } } },
             "/v1/maps/{mapId}": { "get": { "responses": { "200": { "description": "complete map document" } } }, "put": { "responses": { "200": { "description": "saved map document" } } }, "delete": { "responses": { "204": { "description": "soft deleted map" } } } },
             "/v1/hypothesis:generate": { "post": { "responses": { "200": { "description": "hypothesis" } } } },
             "/v1/validation:generate": { "post": { "responses": { "200": { "description": "validation actions" } } } },
@@ -253,6 +261,80 @@ async fn import_local_draft(
             invalid_input(&headers, "/v1/maps:import-local-draft")
         }
         Err(error) => internal(&headers, "/v1/maps:import-local-draft", error),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DesktopCurrentMapContextRequest {
+    map_id: String,
+    revision: Option<i64>,
+    title: String,
+    selected_node_id: String,
+    selected_node_label: String,
+    selected_node_description: Option<String>,
+    selected_node_markdown_body: Option<String>,
+    selected_node_position: Option<Value>,
+    node_count: usize,
+    updated_at: String,
+}
+
+async fn update_desktop_current_map_context(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let path = "/v1/desktop/current-map-context";
+    if state.auth.resolve(&headers).is_none() {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            path,
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    }
+    let Ok(input) = parse_json::<DesktopCurrentMapContextRequest>(&body) else {
+        return invalid_input(&headers, path);
+    };
+    if !is_uuid(&input.map_id)
+        || models::validate_len(&input.title, 1, 200).is_err()
+        || models::validate_len(&input.selected_node_id, 1, 120).is_err()
+        || models::validate_len(&input.selected_node_label, 1, 120).is_err()
+        || input
+            .selected_node_description
+            .as_deref()
+            .is_some_and(|value| models::validate_len(value, 0, 1000).is_err())
+        || input
+            .selected_node_markdown_body
+            .as_deref()
+            .is_some_and(|value| value.len() > 20_000)
+        || input.node_count > 200
+        || input.updated_at.trim().is_empty()
+        || input.updated_at.len() > 80
+    {
+        return invalid_input(&headers, path);
+    }
+
+    let context = json!({
+        "mapId": input.map_id,
+        "revision": input.revision,
+        "title": input.title,
+        "selectedNodeId": input.selected_node_id,
+        "selectedNodeLabel": input.selected_node_label,
+        "selectedNodeDescription": input.selected_node_description,
+        "selectedNodeMarkdownBody": input.selected_node_markdown_body,
+        "selectedNodePosition": input.selected_node_position,
+        "nodeCount": input.node_count,
+        "updatedAt": input.updated_at,
+    });
+    match state.desktop_current_map_context.lock() {
+        Ok(mut current) => {
+            *current = Some(context);
+            Json(json!({ "status": "ok" })).into_response()
+        }
+        Err(error) => internal(&headers, path, error),
     }
 }
 
@@ -802,5 +884,55 @@ mod tests {
         assert_eq!(value["schema_version"], "ai.v1");
         assert_eq!(value["root"]["id"], "root");
         assert!(value["nodes"].as_array().unwrap().len() >= 5);
+    }
+
+    #[tokio::test]
+    async fn desktop_current_map_context_is_stored_for_mcp() {
+        let state = AppState {
+            db: Db::open("file::memory:", false).expect("test db"),
+            auth: AuthConfig {
+                token_secret: None,
+                allow_trusted_header: true,
+                personal_subject: None,
+            },
+            events: EventBus::new(),
+            mcp_runtime: None,
+            desktop_current_map_context: Arc::new(Mutex::new(None)),
+            rate_limiter: Arc::new(Mutex::new(HashMap::new())),
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ideamap-subject", HeaderValue::from_static("subject-1"));
+        let body = Bytes::from(
+            json!({
+                "mapId": "22222222-2222-4222-8222-222222222222",
+                "revision": 3,
+                "title": "営業支援",
+                "selectedNodeId": "customer-1",
+                "selectedNodeLabel": "営業責任者",
+                "selectedNodeDescription": "見積もり前の情報整理",
+                "selectedNodeMarkdownBody": "### メモ",
+                "selectedNodePosition": { "left": "75%", "top": "60%" },
+                "nodeCount": 4,
+                "updatedAt": "2026-06-25T00:00:00.000Z"
+            })
+            .to_string(),
+        );
+
+        let response =
+            update_desktop_current_map_context(State(state.clone()), headers, body).await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let stored = state
+            .desktop_current_map_context
+            .lock()
+            .expect("context lock")
+            .clone()
+            .expect("stored context");
+        assert_eq!(
+            stored["mapId"],
+            json!("22222222-2222-4222-8222-222222222222")
+        );
+        assert_eq!(stored["selectedNodeId"], json!("customer-1"));
+        assert_eq!(stored["selectedNodePosition"]["left"], json!("75%"));
     }
 }

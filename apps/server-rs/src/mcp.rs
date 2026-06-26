@@ -17,7 +17,10 @@ use axum::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
+};
 use uuid::Uuid;
 
 const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
@@ -49,6 +52,7 @@ pub struct McpState {
     pub db: Db,
     pub events: EventBus,
     pub runtime: Option<McpRuntime>,
+    pub desktop_current_map_context: Arc<Mutex<Option<Value>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -140,6 +144,57 @@ struct UpsertMarkdownArgs {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UpdateNodeFieldsArgs {
+    map_id: String,
+    node_id: String,
+    expected_revision: i64,
+    label: Option<String>,
+    #[serde(rename = "type")]
+    node_type: Option<String>,
+    display_label: Option<String>,
+    description: Option<String>,
+    confidence: Option<String>,
+    evidence_level: Option<String>,
+    tone: Option<String>,
+    icon: Option<String>,
+    subitems: Option<Vec<String>>,
+    clear_display_label: Option<bool>,
+    clear_description: Option<bool>,
+    clear_tone: Option<bool>,
+    clear_icon: Option<bool>,
+    clear_subitems: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UpdateNodePositionArgs {
+    map_id: String,
+    node_id: String,
+    expected_revision: i64,
+    position: LocalNodePosition,
+}
+
+impl UpdateNodeFieldsArgs {
+    fn has_updates(&self) -> bool {
+        self.label.is_some()
+            || self.node_type.is_some()
+            || self.display_label.is_some()
+            || self.description.is_some()
+            || self.confidence.is_some()
+            || self.evidence_level.is_some()
+            || self.tone.is_some()
+            || self.icon.is_some()
+            || self.subitems.is_some()
+            || self.clear_display_label.unwrap_or(false)
+            || self.clear_description.unwrap_or(false)
+            || self.clear_tone.unwrap_or(false)
+            || self.clear_icon.unwrap_or(false)
+            || self.clear_subitems.unwrap_or(false)
+    }
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AddCommentArgs {
     map_id: String,
@@ -219,7 +274,13 @@ pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: B
             return json_error_response(StatusCode::BAD_REQUEST, None, -32600, "MCP_SCHEMA_INVALID")
         }
     };
-    match dispatch(&state.db, &state.events, &runtime, &request) {
+    match dispatch(
+        &state.db,
+        &state.events,
+        &state.desktop_current_map_context,
+        &runtime,
+        &request,
+    ) {
         Ok(Some(result)) => Json(
             json!({ "jsonrpc": "2.0", "id": request.id.unwrap_or(Value::Null), "result": result }),
         )
@@ -232,6 +293,7 @@ pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: B
 fn dispatch(
     db: &Db,
     events: &EventBus,
+    desktop_current_map_context: &Arc<Mutex<Option<Value>>>,
     runtime: &McpRuntime,
     request: &JsonRpcRequest,
 ) -> Result<Option<Value>, McpError> {
@@ -251,7 +313,14 @@ fn dispatch(
                 serde_json::from_value(request.params.clone().unwrap_or(Value::Null))
                     .map_err(|_| McpError::schema())?;
             let args = tool_arguments(call.arguments);
-            let result = call_tool(db, events, runtime, &call.name, args)?;
+            let result = call_tool(
+                db,
+                events,
+                desktop_current_map_context,
+                runtime,
+                &call.name,
+                args,
+            )?;
             Ok(Some(tool_call_result(result)))
         }
         _ => Err(McpError::new(
@@ -265,6 +334,7 @@ fn dispatch(
 fn call_tool(
     db: &Db,
     events: &EventBus,
+    desktop_current_map_context: &Arc<Mutex<Option<Value>>>,
     runtime: &McpRuntime,
     name: &str,
     args: Value,
@@ -295,9 +365,16 @@ fn call_tool(
         }
         "get_current_map_context" => {
             empty_args(&args)?;
-            Ok(
-                json!({ "status": "unavailable", "reason": "Desktop current map context is not connected to the MCP layer yet." }),
-            )
+            let context = desktop_current_map_context
+                .lock()
+                .map_err(McpError::internal)?
+                .clone();
+            Ok(match context {
+                Some(context) => json!({ "status": "ok", "context": context }),
+                None => {
+                    json!({ "status": "unavailable", "reason": "Desktop current map context has not been reported by the UI yet." })
+                }
+            })
         }
         "export_map_markdown" => {
             let parsed: MapIdArgs = parse_args(args)?;
@@ -409,6 +486,61 @@ fn call_tool(
             publish_saved(events, &result, "mcp:upsert_node_markdown");
             Ok(result)
         }
+        "update_node_fields" => {
+            let parsed: UpdateNodeFieldsArgs = parse_args(args)?;
+            if !parsed.has_updates() {
+                return Err(McpError::schema());
+            }
+            validate_node_field_args(&parsed)?;
+            let map_id = parsed.map_id.clone();
+            let expected_revision = parsed.expected_revision;
+            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let mut draft = document_to_draft(&document);
+            let local_id = find_local_node_id(&document, &parsed.node_id)?;
+            let node_id = {
+                let node = draft
+                    .nodes
+                    .iter_mut()
+                    .find(|node| node.id == local_id)
+                    .ok_or_else(resource_not_found)?;
+                apply_node_field_updates(node, &parsed);
+                node.id.clone()
+            };
+            crate::models::validate_draft(&draft).map_err(|_| McpError::schema())?;
+            let saved = db
+                .save_map(&runtime.subject, &map_id, &draft, Some(expected_revision))
+                .map_err(McpError::invalid_or_internal)?;
+            let result = save_result(saved, json!({ "node_id": node_id }))?;
+            publish_saved(events, &result, "mcp:update_node_fields");
+            Ok(result)
+        }
+        "update_node_position" => {
+            let parsed: UpdateNodePositionArgs = parse_args(args)?;
+            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let mut draft = document_to_draft(&document);
+            let local_id = find_local_node_id(&document, &parsed.node_id)?;
+            let node_id = {
+                let node = draft
+                    .nodes
+                    .iter_mut()
+                    .find(|node| node.id == local_id)
+                    .ok_or_else(resource_not_found)?;
+                node.position = parsed.position;
+                node.id.clone()
+            };
+            crate::models::validate_draft(&draft).map_err(|_| McpError::schema())?;
+            let saved = db
+                .save_map(
+                    &runtime.subject,
+                    &parsed.map_id,
+                    &draft,
+                    Some(parsed.expected_revision),
+                )
+                .map_err(McpError::invalid_or_internal)?;
+            let result = save_result(saved, json!({ "node_id": node_id }))?;
+            publish_saved(events, &result, "mcp:update_node_position");
+            Ok(result)
+        }
         "add_node_comment" => {
             let parsed: AddCommentArgs = parse_args(args)?;
             let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
@@ -504,6 +636,18 @@ fn tools() -> Vec<ToolDef> {
             object_schema(vec!["mapId", "nodeId", "expectedRevision", "markdownBody"]),
         ),
         tool(
+            "update_node_fields",
+            "Update editable fields on one existing node.",
+            "nodes:write",
+            update_node_fields_schema(),
+        ),
+        tool(
+            "update_node_position",
+            "Update the canvas position for one existing node.",
+            "nodes:write",
+            update_node_position_schema(),
+        ),
+        tool(
             "add_node_comment",
             "Add one AI-created node comment.",
             "comments:write",
@@ -532,6 +676,56 @@ fn object_schema(required: Vec<&str>) -> Value {
 
 fn map_id_schema() -> Value {
     json!({ "type": "object", "additionalProperties": false, "required": ["mapId"], "properties": { "mapId": { "type": "string", "format": "uuid" } } })
+}
+
+fn update_node_fields_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mapId", "nodeId", "expectedRevision"],
+        "properties": {
+            "mapId": { "type": "string", "format": "uuid" },
+            "nodeId": { "type": "string" },
+            "expectedRevision": { "type": "integer" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "type": { "type": "string" },
+            "displayLabel": { "type": "string", "maxLength": 120 },
+            "description": { "type": "string", "maxLength": 1000 },
+            "confidence": { "type": "string", "enum": ["unknown", "low", "medium", "high"] },
+            "evidenceLevel": { "type": "string", "enum": ["none", "assumption", "interview", "landing_page", "paid_commitment"] },
+            "tone": { "type": "string", "maxLength": 40 },
+            "icon": { "type": "string", "maxLength": 40 },
+            "subitems": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 120 } },
+            "clearDisplayLabel": { "type": "boolean" },
+            "clearDescription": { "type": "boolean" },
+            "clearTone": { "type": "boolean" },
+            "clearIcon": { "type": "boolean" },
+            "clearSubitems": { "type": "boolean" }
+        }
+    })
+}
+
+fn update_node_position_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mapId", "nodeId", "expectedRevision", "position"],
+        "properties": {
+            "mapId": { "type": "string", "format": "uuid" },
+            "nodeId": { "type": "string" },
+            "expectedRevision": { "type": "integer" },
+            "position": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "left": { "type": ["string", "number"] },
+                    "right": { "type": ["string", "number"] },
+                    "top": { "type": ["string", "number"] },
+                    "bottom": { "type": ["string", "number"] }
+                }
+            }
+        }
+    })
 }
 
 fn authorized(headers: &HeaderMap, token: &str) -> bool {
@@ -954,6 +1148,127 @@ fn find_local_node_id(document: &PersistedMapDocument, id: &str) -> Result<Strin
         .ok_or_else(resource_not_found)
 }
 
+fn validate_node_field_args(input: &UpdateNodeFieldsArgs) -> Result<(), McpError> {
+    if let Some(value) = input.label.as_deref() {
+        validate_len(value, 1, 120).map_err(|_| McpError::schema())?;
+    }
+    if let Some(value) = input.node_type.as_deref() {
+        crate::models::enum_value(
+            value,
+            &[
+                "root",
+                "idea",
+                "customer",
+                "problem",
+                "solution",
+                "revenue",
+                "competitor",
+                "risk",
+                "mvp",
+                "learning",
+            ],
+        )
+        .map_err(|_| McpError::schema())?;
+    }
+    if let Some(value) = input.display_label.as_deref() {
+        validate_len(value, 0, 120).map_err(|_| McpError::schema())?;
+    }
+    if let Some(value) = input.description.as_deref() {
+        validate_len(value, 0, 1000).map_err(|_| McpError::schema())?;
+    }
+    if let Some(value) = input.confidence.as_deref() {
+        crate::models::enum_value(value, &["unknown", "low", "medium", "high"])
+            .map_err(|_| McpError::schema())?;
+    }
+    if let Some(value) = input.evidence_level.as_deref() {
+        crate::models::enum_value(
+            value,
+            &[
+                "none",
+                "assumption",
+                "interview",
+                "landing_page",
+                "paid_commitment",
+            ],
+        )
+        .map_err(|_| McpError::schema())?;
+    }
+    if input
+        .tone
+        .as_deref()
+        .is_some_and(|value| value.trim().len() > 40 || value.len() > 40)
+        || input
+            .icon
+            .as_deref()
+            .is_some_and(|value| value.trim().len() > 40 || value.len() > 40)
+    {
+        return Err(McpError::schema());
+    }
+    if let Some(items) = &input.subitems {
+        if items.len() > 10
+            || items
+                .iter()
+                .any(|value| validate_len(value, 1, 120).is_err())
+        {
+            return Err(McpError::schema());
+        }
+    }
+    Ok(())
+}
+
+fn optional_trimmed(value: &Option<String>) -> Option<String> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+fn apply_node_field_updates(node: &mut LocalNode, input: &UpdateNodeFieldsArgs) {
+    if let Some(label) = optional_trimmed(&input.label) {
+        node.label = label;
+    }
+    if let Some(node_type) = optional_trimmed(&input.node_type) {
+        node.r#type = Some(node_type);
+    }
+    if input.clear_display_label.unwrap_or(false) {
+        node.display_label = None;
+    } else if input.display_label.is_some() {
+        node.display_label = optional_trimmed(&input.display_label);
+    }
+    if input.clear_description.unwrap_or(false) {
+        node.description = None;
+    } else if input.description.is_some() {
+        node.description = optional_trimmed(&input.description);
+    }
+    if let Some(confidence) = optional_trimmed(&input.confidence) {
+        node.confidence = Some(confidence);
+    }
+    if let Some(evidence_level) = optional_trimmed(&input.evidence_level) {
+        node.evidence_level = Some(evidence_level);
+    }
+    if input.clear_tone.unwrap_or(false) {
+        node.tone = None;
+    } else if input.tone.is_some() {
+        node.tone = optional_trimmed(&input.tone);
+    }
+    if input.clear_icon.unwrap_or(false) {
+        node.icon = None;
+    } else if input.icon.is_some() {
+        node.icon = optional_trimmed(&input.icon);
+    }
+    if input.clear_subitems.unwrap_or(false) {
+        node.subitems = None;
+    } else if let Some(subitems) = &input.subitems {
+        node.subitems = Some(
+            subitems
+                .iter()
+                .map(|value| value.trim().to_string())
+                .collect(),
+        );
+    }
+}
+
 fn save_result(saved: SaveResult, extra: Value) -> Result<Value, McpError> {
     match saved {
         SaveResult::Ok(document) => {
@@ -1059,7 +1374,7 @@ fn usage_guide() -> Value {
             "localOnly": true,
             "destructiveToolsExposed": false,
             "logsIncludePayloads": false,
-            "currentMapContext": "get_current_map_context currently returns unavailable until the desktop bridge is wired."
+            "currentMapContext": "get_current_map_context returns the latest desktop UI-reported map, revision, and selected node summary when available."
         }
     })
 }
@@ -1118,4 +1433,105 @@ fn json_error_response(
     message: &str,
 ) -> Response {
     (status, Json(json!({ "jsonrpc": "2.0", "id": id.unwrap_or(Value::Null), "error": { "code": code, "message": message } }))).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_runtime() -> McpRuntime {
+        McpRuntime {
+            token: "test-token".to_string(),
+            scopes: DEFAULT_SCOPES
+                .iter()
+                .map(|scope| scope.to_string())
+                .collect(),
+            subject: "subject-1".to_string(),
+        }
+    }
+
+    #[test]
+    fn update_node_tools_persist_fields_and_position() {
+        let db = Db::open("file::memory:", false).expect("test db");
+        let events = EventBus::new();
+        let context = Arc::new(Mutex::new(None));
+        let runtime = test_runtime();
+
+        let created = call_tool(
+            &db,
+            &events,
+            &context,
+            &runtime,
+            "create_map_from_ai_session",
+            json!({
+                "title": "営業支援",
+                "nodes": [{
+                    "id": "customer-1",
+                    "label": "営業責任者",
+                    "description": "初期説明"
+                }]
+            }),
+        )
+        .expect("created map");
+        let map_id = created["map_id"].as_str().expect("map id").to_string();
+        let revision = created["revision"].as_i64().expect("revision");
+
+        let positioned = call_tool(
+            &db,
+            &events,
+            &context,
+            &runtime,
+            "update_node_position",
+            json!({
+                "mapId": map_id.clone(),
+                "nodeId": "customer-1",
+                "expectedRevision": revision,
+                "position": { "left": "64%", "top": "42%" }
+            }),
+        )
+        .expect("updated position");
+
+        let field_revision = positioned["revision"].as_i64().expect("field revision");
+        let updated = call_tool(
+            &db,
+            &events,
+            &context,
+            &runtime,
+            "update_node_fields",
+            json!({
+                "mapId": map_id.clone(),
+                "nodeId": "customer-1",
+                "expectedRevision": field_revision,
+                "label": "営業部長",
+                "description": "見積もり前の情報整理",
+                "confidence": "medium",
+                "subitems": ["見積もり準備"]
+            }),
+        )
+        .expect("updated fields");
+        assert_eq!(updated["status"], json!("ok"));
+
+        let document = db
+            .get_map(&runtime.subject, &map_id)
+            .expect("read map")
+            .expect("map exists");
+        let node = document
+            .nodes
+            .iter()
+            .find(|node| node.local_id.as_deref() == Some("customer-1"))
+            .expect("node exists");
+        assert_eq!(node.label, "営業部長");
+        assert_eq!(node.description, "見積もり前の情報整理");
+        assert_eq!(node.position_x, 64.0);
+        assert_eq!(node.position_y, 42.0);
+        assert_eq!(node.confidence, "MEDIUM");
+        assert_eq!(
+            node.rich_content_json
+                .as_ref()
+                .and_then(|value| value.get("subitems"))
+                .and_then(Value::as_array)
+                .map(|items| items.len()),
+            Some(1)
+        );
+    }
 }

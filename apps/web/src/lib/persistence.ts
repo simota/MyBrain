@@ -12,7 +12,6 @@ import type { PromptActionId } from '../data/constants';
 import { getDesktopRuntimeConfig } from './desktopRuntime';
 
 const DEFAULT_BROWSER_API_BASE_URL = 'http://localhost:8787';
-const DEFAULT_DESKTOP_API_BASE_URL = 'http://127.0.0.1:48787';
 const DEFAULT_LOCAL_SUBJECT = 'local|default';
 
 export interface RemoteMapRef {
@@ -32,6 +31,19 @@ export type PersistenceLoadResult = { status: 'ok'; draft: LocalIdeaMapDraft; re
 export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'conflict' } | { status: 'unavailable' };
 export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailable' };
 export type PersistenceCreateResult = { status: 'ok'; map: RemoteMapSummary } | { status: 'unavailable' };
+
+export interface CurrentMapContextInput {
+  mapId: string;
+  revision?: number;
+  title: string;
+  selectedNodeId: string;
+  selectedNodeLabel: string;
+  selectedNodeDescription?: string;
+  selectedNodeMarkdownBody?: string;
+  selectedNodePosition?: IdeaNode['position'];
+  nodeCount: number;
+  updatedAt: string;
+}
 
 export interface MapChangeEvent {
   type: 'maps_changed';
@@ -59,6 +71,7 @@ export interface PersistenceClient {
   importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult>;
   saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
+  setCurrentMapContext(input: CurrentMapContextInput): Promise<PersistenceMutationResult>;
   subscribeMapChanges(onChange: (event: MapChangeEvent) => void): () => void;
 }
 
@@ -91,7 +104,7 @@ export function configurePersistenceAuthTokenProvider(provider: AuthTokenProvide
 
 export function resolvePersistenceBaseUrl(): string {
   const desktopConfig = getDesktopRuntimeConfig();
-  if (desktopConfig?.desktopMode) return desktopConfig.apiBaseUrl?.trim() || DEFAULT_DESKTOP_API_BASE_URL;
+  if (desktopConfig?.desktopMode) return desktopConfig.apiBaseUrl?.trim() || '';
   return import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_BROWSER_API_BASE_URL;
 }
 
@@ -319,6 +332,14 @@ export class HttpPersistenceClient implements PersistenceClient {
   async deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult> {
     const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}`, {
       method: 'DELETE',
+    });
+    return response?.ok ? { status: 'ok' } : { status: 'unavailable' };
+  }
+
+  async setCurrentMapContext(input: CurrentMapContextInput): Promise<PersistenceMutationResult> {
+    const response = await this.request('/v1/desktop/current-map-context', {
+      method: 'PUT',
+      body: JSON.stringify(input),
     });
     return response?.ok ? { status: 'ok' } : { status: 'unavailable' };
   }

@@ -101,6 +101,50 @@ describe('HttpPersistenceClient', () => {
     await expect(client.saveMap({ mapId: 'map-db-1', draft: { version: 1 }, expectedRevision: 1 })).resolves.toEqual({ status: 'conflict' });
   });
 
+  test('updates the desktop current map context endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ status: 'ok' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpPersistenceClient('http://localhost:8787/', () => 'subject-1');
+
+    await expect(client.setCurrentMapContext({
+      mapId: '22222222-2222-4222-8222-222222222222',
+      revision: 3,
+      title: '営業支援',
+      selectedNodeId: 'customer-1',
+      selectedNodeLabel: '営業責任者',
+      selectedNodeDescription: '見積もり前の情報整理',
+      selectedNodeMarkdownBody: '### メモ',
+      selectedNodePosition: { left: '75%', top: '60%' },
+      nodeCount: 4,
+      updatedAt: '2026-06-25T00:00:00.000Z',
+    })).resolves.toEqual({ status: 'ok' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/desktop/current-map-context',
+      expect.objectContaining({
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-ideamap-subject': 'subject-1' },
+      }),
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      mapId: '22222222-2222-4222-8222-222222222222',
+      revision: 3,
+      title: '営業支援',
+      selectedNodeId: 'customer-1',
+      selectedNodeLabel: '営業責任者',
+      selectedNodeDescription: '見積もり前の情報整理',
+      selectedNodeMarkdownBody: '### メモ',
+      selectedNodePosition: { left: '75%', top: '60%' },
+      nodeCount: 4,
+      updatedAt: '2026-06-25T00:00:00.000Z',
+    });
+  });
+
   test('creates a remote map from the wrapped API response', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({
@@ -274,10 +318,10 @@ describe('HttpPersistenceClient', () => {
     );
   });
 
-  test('falls back to the fixed desktop API URL when the runtime API URL is unavailable', () => {
+  test('does not create a desktop API client when the runtime API URL is unavailable', () => {
     window.__IDEAMAP_DESKTOP__ = { desktopMode: true };
 
-    expect(resolvePersistenceBaseUrl()).toBe('http://127.0.0.1:48787');
-    expect(createPersistenceClient()).toBeInstanceOf(HttpPersistenceClient);
+    expect(resolvePersistenceBaseUrl()).toBe('');
+    expect(createPersistenceClient()).toBeNull();
   });
 });

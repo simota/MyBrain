@@ -90,24 +90,26 @@ impl Db {
     ) -> Result<SaveResult, String> {
         validate_draft(draft)?;
         let document = to_persistence_document(draft);
-        let mut conn = self.lock()?;
-        let existing = self
-            .map_summary_locked(&conn, map_id)
-            .map_err(|error| error.to_string())?;
-        let Some(existing) = existing else {
-            return Ok(SaveResult::NotFound);
-        };
-        if expected_revision.is_some_and(|revision| revision != existing.revision) {
-            let _ = load_map_document(&conn, map_id).map_err(|error| error.to_string())?;
-            return Ok(SaveResult::Conflict);
-        }
+        let changed = {
+            let mut conn = self.lock()?;
+            let existing = self
+                .map_summary_locked(&conn, map_id)
+                .map_err(|error| error.to_string())?;
+            let Some(existing) = existing else {
+                return Ok(SaveResult::NotFound);
+            };
+            if expected_revision.is_some_and(|revision| revision != existing.revision) {
+                let _ = load_map_document(&conn, map_id).map_err(|error| error.to_string())?;
+                return Ok(SaveResult::Conflict);
+            }
 
-        let tx = conn.transaction().map_err(|error| error.to_string())?;
-        let changed = save_map_tx(&tx, map_id, existing.revision, &document)
-            .map_err(|error| error.to_string())?;
-        tx.commit().map_err(|error| error.to_string())?;
+            let tx = conn.transaction().map_err(|error| error.to_string())?;
+            let changed = save_map_tx(&tx, map_id, existing.revision, &document)
+                .map_err(|error| error.to_string())?;
+            tx.commit().map_err(|error| error.to_string())?;
+            changed
+        };
         if !changed {
-            let _ = self.get_map(subject, map_id)?;
             return Ok(SaveResult::Conflict);
         }
         match self.get_map(subject, map_id)? {
@@ -478,7 +480,13 @@ fn save_map_tx(
         r#"UPDATE maps SET title = ?1, selected_node_id = NULL, selected_prompt_action_id = ?2,
            viewport_json = NULL, revision = revision + 1, updated_at = ?3
            WHERE id = ?4 AND deleted_at IS NULL AND revision = ?5"#,
-        params![document.title, document.selected_prompt_action_id, now, map_id, expected_revision],
+        params![
+            document.title,
+            document.selected_prompt_action_id,
+            now,
+            map_id,
+            expected_revision
+        ],
     )?;
     if changed == 0 {
         return Ok(false);
