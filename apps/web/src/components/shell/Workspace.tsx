@@ -161,6 +161,17 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
         return;
       }
 
+      if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        const key = event.key.toLowerCase();
+        if (key === 'n' || key === 'p') {
+          event.preventDefault();
+          if (key === 'n') ideaMap.selectNextNode();
+          else ideaMap.selectPreviousNode();
+          requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node.focus')?.focus());
+          return;
+        }
+      }
+
       if (event.key === 'Tab') {
         // Only hijack Tab for node cycling while the user is already inside the canvas
         // (focus on a node or nothing). Elsewhere, let native Tab reach controls and the thinking

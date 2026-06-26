@@ -24,6 +24,7 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
       { keys: '矢印キー', label: '選択を移動（↑親 / ↓最初の子 / ←→兄弟）' },
       { keys: 'Tab', label: '次のノードへフォーカス移動' },
       { keys: 'Shift + Tab', label: '前のノードへフォーカス移動' },
+      { keys: 'Ctrl + N / Ctrl + P', label: '次 / 前のノードへ移動' },
       { keys: 'Shift + F', label: 'フォーカスモードを切り替え（中央固定 / 中央 + ズーム）' },
       { keys: 'L', label: 'ノードを自動整列（放射状）' },
       { keys: 'F', label: '全体をウィンドウに合わせて表示' },

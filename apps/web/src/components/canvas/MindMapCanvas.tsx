@@ -631,7 +631,7 @@ export function MindMapCanvas({
     <section
       className="canvas"
       aria-label="思考キャンバス領域"
-      aria-keyshortcuts="F Shift+F L ? Tab Shift+Tab ArrowUp ArrowRight ArrowDown ArrowLeft Enter Delete Backspace"
+      aria-keyshortcuts="F Shift+F L ? Tab Shift+Tab Control+N Control+P ArrowUp ArrowRight ArrowDown ArrowLeft Enter Delete Backspace"
       data-connecting={connectionSourceId ? 'true' : undefined}
       data-dragging={dragState ? 'true' : undefined}
       data-laying-out={isLayingOut ? 'true' : undefined}

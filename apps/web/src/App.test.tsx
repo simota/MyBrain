@@ -392,6 +392,17 @@ describe('App behavior', () => {
     expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('Ctrl+N and Ctrl+P cycle the selected node forward and backward', async () => {
+    const user = await renderStartedApp();
+
+    await user.keyboard('{Control>}n{/Control}');
+    expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
+    expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'false');
+
+    await user.keyboard('{Control>}p{/Control}');
+    expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('long-press is cancelled by a short press, a drag past tolerance, or an early lift', async () => {
     await renderStartedApp();
     const canvas = screen.getByLabelText('思考キャンバス領域');
