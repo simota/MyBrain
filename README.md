@@ -34,10 +34,9 @@ IdeaMap/
 │  │     ├─ main.rs
 │  │     ├─ db.rs
 │  │     ├─ auth.rs
+│  │     ├─ events.rs
 │  │     ├─ mcp.rs
 │  │     └─ models.rs
-│  ├─ server/
-│  │  └─ legacy TypeScript API contract/reference
 │  └─ desktop/
 │     ├─ package.json
 │     └─ src-tauri/
@@ -179,7 +178,7 @@ python3 -m json.tool apps/web/design_tokens.json
 ## 重要な設計方針
 
 - **マインドマップを作るサービスではなく、思考実験を育てるサービス** として設計する。
-- AIは勝手に図を完成させるのではなく、**ゴースト候補** として候補を提示し、ユーザーが正式化する。
+- AIへの接点は外部エージェントからの **MCP 経由**(`POST /mcp` のツール群)で、サーバ側で検証されたうえで確定マップデータに反映される。フロントエンド内に AI クライアントやゴースト候補の機構は持たない。
 - UIは中央キャンバスを主役にし、右パネルは「詳細情報」ではなく **思考パネル** とする。
 - MVPでは共同編集やスライド自動生成を後回しにし、**1人のユーザーがアイデアを実験計画まで進める体験** に集中する。
 
