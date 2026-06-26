@@ -25,7 +25,27 @@
     "warning": "#F59E0B",
     "danger": "#EF4444",
     "purple": "#8B5CF6",
-    "focusRingColor": "#2563EB"
+    "focusRingColor": "#2563EB",
+    "connector": {
+      "stroke": "rgba(100, 116, 139, 0.28)",
+      "activeStroke": "rgba(37, 99, 235, 0.72)",
+      "customStroke": "rgba(139, 92, 246, 0.70)",
+      "customActiveStroke": "rgba(124, 58, 237, 0.92)",
+      "strokeWidth": "0.34",
+      "activeStrokeWidth": "0.54",
+      "customStrokeWidth": "0.46",
+      "customActiveStrokeWidth": "0.62",
+      "customDasharray": "0.08 0.035",
+      "shadow": "drop-shadow(0 3px 6px rgba(15, 23, 42, 0.08))",
+      "depthStrokes": [
+        "rgba(37, 99, 235, 0.55)",
+        "rgba(13, 148, 136, 0.55)",
+        "rgba(139, 92, 246, 0.55)",
+        "rgba(245, 158, 11, 0.55)",
+        "rgba(244, 63, 94, 0.55)",
+        "rgba(14, 165, 233, 0.55)"
+      ]
+    }
   },
   "themes": {
     "dark": {
@@ -44,7 +64,27 @@
       "warning": "#FBBF24",
       "danger": "#F87171",
       "purple": "#A78BFA",
-      "focusRingColor": "#60A5FA"
+      "focusRingColor": "#60A5FA",
+      "connector": {
+        "stroke": "rgba(148, 163, 184, 0.26)",
+        "activeStroke": "rgba(96, 165, 250, 0.84)",
+        "customStroke": "rgba(167, 139, 250, 0.76)",
+        "customActiveStroke": "rgba(196, 181, 253, 0.94)",
+        "strokeWidth": "0.36",
+        "activeStrokeWidth": "0.58",
+        "customStrokeWidth": "0.48",
+        "customActiveStrokeWidth": "0.66",
+        "customDasharray": "0.08 0.04",
+        "shadow": "drop-shadow(0 4px 8px rgba(0, 0, 0, 0.22))",
+        "depthStrokes": [
+          "rgba(96, 165, 250, 0.64)",
+          "rgba(45, 212, 191, 0.60)",
+          "rgba(167, 139, 250, 0.62)",
+          "rgba(251, 191, 36, 0.58)",
+          "rgba(248, 113, 113, 0.58)",
+          "rgba(56, 189, 248, 0.62)"
+        ]
+      }
     },
     "ocean": {
       "background": "#F2FBFD",
@@ -62,7 +102,27 @@
       "warning": "#F59E0B",
       "danger": "#EF4444",
       "purple": "#8B5CF6",
-      "focusRingColor": "#0891B2"
+      "focusRingColor": "#0891B2",
+      "connector": {
+        "stroke": "rgba(61, 102, 112, 0.24)",
+        "activeStroke": "rgba(8, 145, 178, 0.78)",
+        "customStroke": "rgba(14, 165, 233, 0.68)",
+        "customActiveStroke": "rgba(14, 116, 144, 0.90)",
+        "strokeWidth": "0.34",
+        "activeStrokeWidth": "0.56",
+        "customStrokeWidth": "0.46",
+        "customActiveStrokeWidth": "0.62",
+        "customDasharray": "0.09 0.04",
+        "shadow": "drop-shadow(0 4px 8px rgba(14, 116, 144, 0.12))",
+        "depthStrokes": [
+          "rgba(8, 145, 178, 0.58)",
+          "rgba(13, 148, 136, 0.56)",
+          "rgba(79, 70, 229, 0.50)",
+          "rgba(245, 158, 11, 0.48)",
+          "rgba(239, 68, 68, 0.48)",
+          "rgba(2, 132, 199, 0.58)"
+        ]
+      }
     },
     "forest": {
       "background": "#F4FAF4",
@@ -80,7 +140,27 @@
       "warning": "#F59E0B",
       "danger": "#EF4444",
       "purple": "#8B5CF6",
-      "focusRingColor": "#2F9E55"
+      "focusRingColor": "#2F9E55",
+      "connector": {
+        "stroke": "rgba(65, 97, 74, 0.24)",
+        "activeStroke": "rgba(47, 158, 85, 0.78)",
+        "customStroke": "rgba(34, 197, 94, 0.66)",
+        "customActiveStroke": "rgba(21, 128, 61, 0.90)",
+        "strokeWidth": "0.34",
+        "activeStrokeWidth": "0.56",
+        "customStrokeWidth": "0.46",
+        "customActiveStrokeWidth": "0.62",
+        "customDasharray": "0.1 0.04",
+        "shadow": "drop-shadow(0 4px 8px rgba(20, 83, 45, 0.12))",
+        "depthStrokes": [
+          "rgba(47, 158, 85, 0.58)",
+          "rgba(13, 148, 136, 0.54)",
+          "rgba(101, 163, 13, 0.52)",
+          "rgba(217, 119, 6, 0.48)",
+          "rgba(220, 38, 38, 0.46)",
+          "rgba(14, 165, 233, 0.48)"
+        ]
+      }
     },
     "paper": {
       "background": "#F7F3EA",
@@ -98,7 +178,27 @@
       "warning": "#B7791F",
       "danger": "#C24141",
       "purple": "#7C3AED",
-      "focusRingColor": "#7C5C2E"
+      "focusRingColor": "#7C5C2E",
+      "connector": {
+        "stroke": "rgba(120, 113, 98, 0.30)",
+        "activeStroke": "rgba(124, 92, 46, 0.78)",
+        "customStroke": "rgba(124, 58, 237, 0.60)",
+        "customActiveStroke": "rgba(91, 33, 182, 0.82)",
+        "strokeWidth": "0.32",
+        "activeStrokeWidth": "0.52",
+        "customStrokeWidth": "0.44",
+        "customActiveStrokeWidth": "0.58",
+        "customDasharray": "0.11 0.05",
+        "shadow": "drop-shadow(0 3px 5px rgba(80, 66, 45, 0.10))",
+        "depthStrokes": [
+          "rgba(124, 92, 46, 0.58)",
+          "rgba(92, 118, 71, 0.54)",
+          "rgba(111, 76, 145, 0.50)",
+          "rgba(180, 108, 34, 0.52)",
+          "rgba(153, 69, 69, 0.48)",
+          "rgba(68, 111, 132, 0.50)"
+        ]
+      }
     },
     "postit": {
       "background": "#FFF8D8",
@@ -116,7 +216,27 @@
       "warning": "#D97706",
       "danger": "#C24141",
       "purple": "#7C3AED",
-      "focusRingColor": "#92400E"
+      "focusRingColor": "#92400E",
+      "connector": {
+        "stroke": "rgba(138, 119, 57, 0.28)",
+        "activeStroke": "rgba(183, 121, 31, 0.82)",
+        "customStroke": "rgba(146, 64, 14, 0.64)",
+        "customActiveStroke": "rgba(124, 45, 18, 0.88)",
+        "strokeWidth": "0.36",
+        "activeStrokeWidth": "0.58",
+        "customStrokeWidth": "0.48",
+        "customActiveStrokeWidth": "0.64",
+        "customDasharray": "0.07 0.045",
+        "shadow": "drop-shadow(0 4px 7px rgba(146, 64, 14, 0.13))",
+        "depthStrokes": [
+          "rgba(183, 121, 31, 0.58)",
+          "rgba(22, 138, 99, 0.50)",
+          "rgba(124, 58, 237, 0.44)",
+          "rgba(217, 119, 6, 0.60)",
+          "rgba(194, 65, 65, 0.48)",
+          "rgba(15, 122, 149, 0.46)"
+        ]
+      }
     },
     "whiteboard": {
       "background": "#F6FBFF",
@@ -134,7 +254,27 @@
       "warning": "#D97706",
       "danger": "#DC2626",
       "purple": "#7C3AED",
-      "focusRingColor": "#0F7A95"
+      "focusRingColor": "#0F7A95",
+      "connector": {
+        "stroke": "rgba(72, 101, 129, 0.22)",
+        "activeStroke": "rgba(15, 122, 149, 0.82)",
+        "customStroke": "rgba(124, 58, 237, 0.62)",
+        "customActiveStroke": "rgba(91, 33, 182, 0.86)",
+        "strokeWidth": "0.38",
+        "activeStrokeWidth": "0.60",
+        "customStrokeWidth": "0.50",
+        "customActiveStrokeWidth": "0.66",
+        "customDasharray": "0.1 0.045",
+        "shadow": "drop-shadow(0 3px 5px rgba(16, 42, 67, 0.08))",
+        "depthStrokes": [
+          "rgba(15, 122, 149, 0.60)",
+          "rgba(15, 159, 110, 0.54)",
+          "rgba(124, 58, 237, 0.50)",
+          "rgba(217, 119, 6, 0.50)",
+          "rgba(220, 38, 38, 0.48)",
+          "rgba(14, 165, 233, 0.56)"
+        ]
+      }
     },
     "blackboard": {
       "background": "#10201B",
@@ -152,7 +292,27 @@
       "warning": "#FDE68A",
       "danger": "#FDA4AF",
       "purple": "#C4B5FD",
-      "focusRingColor": "#A7F3D0"
+      "focusRingColor": "#A7F3D0",
+      "connector": {
+        "stroke": "rgba(202, 216, 200, 0.26)",
+        "activeStroke": "rgba(167, 243, 208, 0.88)",
+        "customStroke": "rgba(253, 230, 138, 0.70)",
+        "customActiveStroke": "rgba(255, 255, 220, 0.92)",
+        "strokeWidth": "0.38",
+        "activeStrokeWidth": "0.62",
+        "customStrokeWidth": "0.50",
+        "customActiveStrokeWidth": "0.68",
+        "customDasharray": "0.06 0.045",
+        "shadow": "drop-shadow(0 2px 6px rgba(242, 245, 234, 0.10))",
+        "depthStrokes": [
+          "rgba(167, 243, 208, 0.66)",
+          "rgba(134, 239, 172, 0.58)",
+          "rgba(196, 181, 253, 0.58)",
+          "rgba(253, 230, 138, 0.58)",
+          "rgba(253, 164, 175, 0.54)",
+          "rgba(125, 211, 252, 0.56)"
+        ]
+      }
     },
     "ascii": {
       "background": "#050A07",
@@ -170,7 +330,27 @@
       "warning": "#FDE68A",
       "danger": "#FDA4AF",
       "purple": "#C4B5FD",
-      "focusRingColor": "#7CFF7C"
+      "focusRingColor": "#7CFF7C",
+      "connector": {
+        "stroke": "rgba(124, 255, 124, 0.22)",
+        "activeStroke": "rgba(124, 255, 124, 0.88)",
+        "customStroke": "rgba(159, 230, 160, 0.68)",
+        "customActiveStroke": "rgba(215, 255, 217, 0.92)",
+        "strokeWidth": "0.32",
+        "activeStrokeWidth": "0.50",
+        "customStrokeWidth": "0.44",
+        "customActiveStrokeWidth": "0.58",
+        "customDasharray": "0.045 0.035",
+        "shadow": "drop-shadow(0 0 5px rgba(124, 255, 124, 0.12))",
+        "depthStrokes": [
+          "rgba(124, 255, 124, 0.62)",
+          "rgba(159, 230, 160, 0.58)",
+          "rgba(196, 181, 253, 0.52)",
+          "rgba(253, 230, 138, 0.48)",
+          "rgba(253, 164, 175, 0.48)",
+          "rgba(125, 211, 252, 0.50)"
+        ]
+      }
     },
     "eink": {
       "background": "#F3F1E8",
@@ -188,7 +368,27 @@
       "warning": "#6F5A2E",
       "danger": "#7A3D3D",
       "purple": "#5A4A6A",
-      "focusRingColor": "#1C1C1A"
+      "focusRingColor": "#1C1C1A",
+      "connector": {
+        "stroke": "rgba(74, 74, 69, 0.24)",
+        "activeStroke": "rgba(47, 52, 55, 0.78)",
+        "customStroke": "rgba(90, 74, 106, 0.56)",
+        "customActiveStroke": "rgba(28, 28, 26, 0.84)",
+        "strokeWidth": "0.30",
+        "activeStrokeWidth": "0.48",
+        "customStrokeWidth": "0.40",
+        "customActiveStrokeWidth": "0.54",
+        "customDasharray": "0.08 0.05",
+        "shadow": "none",
+        "depthStrokes": [
+          "rgba(47, 52, 55, 0.58)",
+          "rgba(59, 95, 74, 0.50)",
+          "rgba(90, 74, 106, 0.48)",
+          "rgba(111, 90, 46, 0.48)",
+          "rgba(122, 61, 61, 0.46)",
+          "rgba(74, 74, 69, 0.50)"
+        ]
+      }
     }
   },
   "radius": {

@@ -44,7 +44,11 @@ describe('depthNodeVars', () => {
 });
 
 describe('depthLinkStroke', () => {
-  test('is the depth accent at link alpha', () => {
-    expect(depthLinkStroke(1)).toBe('rgba(13, 148, 136, 0.55)');
+  test('references the theme-projected depth connector variable', () => {
+    expect(depthLinkStroke(1)).toBe('var(--connector-depth-1)');
+  });
+
+  test('cycles connector variables with the depth ramp', () => {
+    expect(depthLinkStroke(7)).toBe('var(--connector-depth-1)');
   });
 });

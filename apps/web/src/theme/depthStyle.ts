@@ -5,9 +5,12 @@ import type { CssVars } from './cssVars';
 // stays colourful at any depth while keeping "same depth → same colour".
 const DEPTH_RAMP = tokens.depthRamp;
 
+function depthRampIndex(depth: number): number {
+  return ((depth % DEPTH_RAMP.length) + DEPTH_RAMP.length) % DEPTH_RAMP.length;
+}
+
 export function depthAccentHex(depth: number): string {
-  const index = ((depth % DEPTH_RAMP.length) + DEPTH_RAMP.length) % DEPTH_RAMP.length;
-  return DEPTH_RAMP[index];
+  return DEPTH_RAMP[depthRampIndex(depth)];
 }
 
 // `#RRGGBB` → `rgba(r, g, b, a)`. Ramp entries are all 6-digit hex; non-hex input is returned as-is
@@ -24,7 +27,7 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 // Stroke colour for a parent→child link, keyed by the child's depth so a branch reads as one colour.
 export function depthLinkStroke(depth: number): string {
-  return hexToRgba(depthAccentHex(depth), 0.55);
+  return `var(--connector-depth-${depthRampIndex(depth)})`;
 }
 
 // CSS custom properties applied inline to a node, derived from its depth:

@@ -769,10 +769,10 @@ button {
 
 .map-link {
   fill: none;
-  stroke: rgba(100, 116, 139, 0.28);
+  stroke: var(--connector-stroke);
   stroke-linecap: round;
-  stroke-width: 0.34;
-  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.08));
+  stroke-width: var(--connector-stroke-width);
+  filter: var(--connector-shadow);
   transition:
     opacity 220ms ease,
     stroke 220ms ease,
@@ -780,19 +780,19 @@ button {
 }
 
 .map-link.active {
-  stroke: rgba(37, 99, 235, 0.72);
-  stroke-width: 0.54;
+  stroke: var(--connector-active-stroke);
+  stroke-width: var(--connector-active-stroke-width);
 }
 
 .map-link.custom-link {
-  stroke: rgba(139, 92, 246, 0.7);
-  stroke-dasharray: 0.08 0.035;
-  stroke-width: 0.46;
+  stroke: var(--connector-custom-stroke);
+  stroke-dasharray: var(--connector-custom-dasharray);
+  stroke-width: var(--connector-custom-stroke-width);
 }
 
 .map-link.custom-link.active {
-  stroke: rgba(124, 58, 237, 0.92);
-  stroke-width: 0.62;
+  stroke: var(--connector-custom-active-stroke);
+  stroke-width: var(--connector-custom-active-stroke-width);
 }
 
 .map-node {
