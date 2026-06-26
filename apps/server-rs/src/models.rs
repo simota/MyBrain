@@ -18,7 +18,6 @@ pub struct ProblemDetails {
 pub struct MapSummary {
     pub id: String,
     pub title: String,
-    pub mode: String,
     pub selected_node_id: Option<String>,
     pub selected_prompt_action_id: String,
     pub revision: i64,
@@ -89,7 +88,6 @@ pub struct PersistedMapDocument {
 #[serde(deny_unknown_fields)]
 pub struct CreateMapRequest {
     pub title: String,
-    pub mode: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,7 +117,6 @@ pub struct LocalIdeaMapDraft {
     #[serde(rename = "hasStarted")]
     pub has_started: bool,
     pub theme: String,
-    pub mode: String,
     pub nodes: Vec<LocalNode>,
     pub connections: Vec<LocalConnection>,
     #[serde(rename = "nodeComments")]
@@ -243,7 +240,6 @@ pub struct PersistenceCommentDraft {
 #[derive(Debug)]
 pub struct PersistenceMapDocumentDraft {
     pub title: String,
-    pub mode: String,
     pub selected_node_local_id: String,
     pub selected_prompt_action_id: String,
     pub nodes: Vec<PersistenceNodeDraft>,
@@ -251,31 +247,11 @@ pub struct PersistenceMapDocumentDraft {
     pub node_comments: Vec<PersistenceCommentDraft>,
 }
 
-pub fn db_mode(mode: &str) -> Option<&'static str> {
-    match mode {
-        "発散" => Some("DIVERGENCE"),
-        "深掘り" => Some("DEEP_DIVE"),
-        "評価" => Some("EVALUATION"),
-        "実験" | "検証" => Some("VALIDATION"),
-        _ => None,
-    }
-}
-
-pub fn local_mode(db_mode: &str) -> &'static str {
-    match db_mode {
-        "DEEP_DIVE" => "深掘り",
-        "EVALUATION" => "評価",
-        "VALIDATION" => "検証",
-        _ => "発散",
-    }
-}
-
 pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
     if draft.version != 1 || draft.theme.trim().is_empty() || draft.theme.trim().len() > 200 {
         return Err("invalid draft metadata".to_string());
     }
-    if db_mode(&draft.mode).is_none()
-        || draft.nodes.is_empty()
+    if draft.nodes.is_empty()
         || draft.nodes.len() > 200
         || draft.connections.len() > 400
         || draft.node_comments.len() > 400
@@ -380,7 +356,6 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
 pub fn to_persistence_document(draft: &LocalIdeaMapDraft) -> PersistenceMapDocumentDraft {
     PersistenceMapDocumentDraft {
         title: draft.theme.trim().to_string(),
-        mode: db_mode(&draft.mode).unwrap_or("DIVERGENCE").to_string(),
         selected_node_local_id: draft.selected_node_id.clone(),
         selected_prompt_action_id: draft.selected_prompt_action_id.clone(),
         nodes: draft

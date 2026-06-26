@@ -4,7 +4,6 @@ import type {
   EvidenceLevel,
   IdeaNode,
   MindMapConnection,
-  Mode,
   NodeComment,
   NodeState,
   NodeType,
@@ -46,7 +45,6 @@ export interface LocalIdeaMapDraft {
   version: 1;
   hasStarted: boolean;
   theme: string;
-  mode: Mode;
   nodes: IdeaNode[];
   connections: MindMapConnection[];
   nodeComments: NodeComment[];
@@ -57,7 +55,7 @@ export interface LocalIdeaMapDraft {
 export interface PersistenceClient {
   listMaps(): Promise<PersistenceListResult>;
   getMap(input: { mapId: string }): Promise<PersistenceLoadResult>;
-  createMap(input: { title: string; mode?: Mode }): Promise<PersistenceCreateResult>;
+  createMap(input: { title: string }): Promise<PersistenceCreateResult>;
   importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult>;
   saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
@@ -147,13 +145,6 @@ function enumValue<T extends string>(value: unknown, allowed: readonly T[], fall
     : fallback;
 }
 
-function localMode(value: unknown): Mode {
-  if (value === 'DEEP_DIVE') return '深掘り';
-  if (value === 'EVALUATION') return '評価';
-  if (value === 'VALIDATION') return '実験';
-  return '発散';
-}
-
 function nodeMarkdownContent(value: unknown): IdeaNode['markdownContent'] | undefined {
   if (!isRecord(value) || typeof value.body !== 'string') return undefined;
   return {
@@ -227,7 +218,6 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
     version: 1,
     hasStarted: true,
     theme: stringValue(map.title, 'Untitled map'),
-    mode: localMode(map.mode),
     nodes,
     connections: rawEdges.flatMap((edge, index) => {
       const sourceNodeId = idsByDbId.get(stringValue(edge.source_node_id));
@@ -284,12 +274,11 @@ export class HttpPersistenceClient implements PersistenceClient {
     return persistedMapDraft(await response.json()) ?? { status: 'unavailable' };
   }
 
-  async createMap(input: { title: string; mode?: Mode }): Promise<PersistenceCreateResult> {
+  async createMap(input: { title: string }): Promise<PersistenceCreateResult> {
     const response = await this.request('/v1/maps', {
       method: 'POST',
       body: JSON.stringify({
         title: input.title,
-        ...(input.mode ? { mode: input.mode } : {}),
       }),
     });
     if (!response?.ok) return { status: 'unavailable' };

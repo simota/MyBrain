@@ -34,7 +34,6 @@ export interface SvgToPngOptions {
 export function buildCurrentDraft(input: {
   hasStarted: boolean;
   theme: string;
-  mode: LocalIdeaMapDraft['mode'];
   nodes: IdeaNode[];
   connections: MindMapConnection[];
   nodeComments: NodeComment[];
@@ -45,7 +44,6 @@ export function buildCurrentDraft(input: {
     version: 1,
     hasStarted: input.hasStarted,
     theme: input.theme,
-    mode: input.mode,
     nodes: input.nodes,
     connections: input.connections,
     nodeComments: input.nodeComments,

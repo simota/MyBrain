@@ -2,7 +2,7 @@ use crate::{
     db::{Db, SaveResult},
     events::EventBus,
     models::{
-        local_mode, validate_len, validate_local_id, validate_markdown, ImportLocalDraftRequest,
+        validate_len, validate_local_id, validate_markdown, ImportLocalDraftRequest,
         LocalConnection, LocalIdeaMapDraft, LocalNode, LocalNodeComment, LocalNodePosition,
         NodeMarkdownContent, PersistedMapDocument, DEFAULT_PROMPT_ACTION,
     },
@@ -100,7 +100,6 @@ struct CommentInput {
 #[serde(rename_all = "camelCase")]
 struct CreateMapArgs {
     title: String,
-    mode: Option<String>,
     root: Option<RootInput>,
     nodes: Option<Vec<NodeInput>>,
     edges: Option<Vec<EdgeInput>>,
@@ -285,7 +284,6 @@ fn call_tool(
             Ok(json!({ "maps": maps.into_iter().map(|map| json!({
                 "id": map.id,
                 "title": map.title,
-                "mode": map.mode,
                 "revision": map.revision,
                 "updatedAt": map.updated_at
             })).collect::<Vec<_>>() }))
@@ -640,7 +638,6 @@ fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
         version: 1,
         has_started: true,
         theme: input.title,
-        mode: input.mode.unwrap_or_else(|| "発散".to_string()),
         nodes: vec![LocalNode {
             id: root_id.clone(),
             label: root_label,
@@ -909,7 +906,6 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
         version: 1,
         has_started: true,
         theme: document.map.summary.title.clone(),
-        mode: local_mode(&document.map.summary.mode).to_string(),
         connections: document
             .edges
             .iter()

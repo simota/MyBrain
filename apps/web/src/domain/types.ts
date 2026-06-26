@@ -20,11 +20,6 @@ export type NodeTone = 'green' | 'purple' | 'amber' | 'blue' | 'danger' | 'defau
 
 export type NodePosition = Pick<CSSProperties, 'left' | 'right' | 'top' | 'bottom'>;
 
-// Thinking mode is the top-level concept above prompt-action perspectives (PromptActionId).
-// Kept in Japanese to match the TopBar tabs and the docs Map.mode enum
-// (docs/07_information_architecture_data_model.md:40).
-export type Mode = '発散' | '深掘り' | '評価' | '実験';
-
 export interface IdeaNode {
   id: string;
   label: string;

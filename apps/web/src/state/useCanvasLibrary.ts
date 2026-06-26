@@ -120,7 +120,6 @@ function blankDraft(title = UNTITLED_CANVAS_TITLE): LocalIdeaMapDraft {
     version: 1,
     hasStarted: false,
     theme: title,
-    mode: '深掘り',
     nodes: [makeRootNode(title)],
     connections: [],
     nodeComments: [],

@@ -18,7 +18,6 @@ function sampleDraft(overrides: Partial<LocalIdeaMapDraft> = {}): LocalIdeaMapDr
     version: 1,
     hasStarted: true,
     theme: 'BtoB SaaS',
-    mode: '深掘り',
     nodes: initialNodes,
     connections: [{ id: 'connection-sales-reports', sourceNodeId: 'sales', targetNodeId: 'reports', kind: 'custom' }],
     nodeComments: [],

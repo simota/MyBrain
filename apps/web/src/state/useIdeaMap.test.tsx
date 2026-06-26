@@ -7,64 +7,13 @@ describe('useIdeaMap', () => {
     localStorage.clear();
   });
 
-  test('defaults to the 深掘り thinking mode', () => {
+  test('lets the user override the prompt action perspective', () => {
     const { result } = renderHook(() => useIdeaMap());
-
-    expect(result.current.mode).toBe('深掘り');
-  });
-
-  test('setMode switches the mode and auto-selects the mode default perspective', () => {
-    const { result } = renderHook(() => useIdeaMap());
-
-    act(() => {
-      result.current.setMode('発散');
-    });
-    expect(result.current.mode).toBe('発散');
-    expect(result.current.selectedPromptActionId).toBe('solution_generation');
-
-    act(() => {
-      result.current.setMode('評価');
-    });
-    expect(result.current.mode).toBe('評価');
-    expect(result.current.selectedPromptActionId).toBe('competitor_scan');
-
-    act(() => {
-      result.current.setMode('実験');
-    });
-    expect(result.current.mode).toBe('実験');
-    expect(result.current.selectedPromptActionId).toBe('mvp_slice');
-  });
-
-  test('lets the user override the perspective after a mode switch (not forced)', () => {
-    const { result } = renderHook(() => useIdeaMap());
-
-    act(() => {
-      result.current.setMode('発散');
-    });
-    expect(result.current.selectedPromptActionId).toBe('solution_generation');
 
     act(() => {
       result.current.setSelectedPromptActionId('pricing_angle');
     });
     expect(result.current.selectedPromptActionId).toBe('pricing_angle');
-    // The mode stays 発散 even though the perspective no longer matches its default.
-    expect(result.current.mode).toBe('発散');
-  });
-
-  test('persists the selected mode and restores it in a new hook instance', () => {
-    const first = renderHook(() => useIdeaMap());
-
-    act(() => {
-      first.result.current.startTheme('製造業向け業務支援');
-    });
-    act(() => {
-      first.result.current.setMode('評価');
-    });
-
-    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('評価');
-
-    const second = renderHook(() => useIdeaMap());
-    expect(second.result.current.mode).toBe('評価');
   });
 
   test('editNode updates an arbitrary node label without requiring it to be selected', () => {

@@ -204,19 +204,10 @@ async fn create_map(State(state): State<AppState>, headers: HeaderMap, body: Byt
     let Ok(input) = parse_json::<CreateMapRequest>(&body) else {
         return invalid_input(&headers, "/v1/maps");
     };
-    if input.title.trim().is_empty()
-        || input.title.len() > 200
-        || input
-            .mode
-            .as_deref()
-            .is_some_and(|mode| models::db_mode(mode).is_none())
-    {
+    if input.title.trim().is_empty() || input.title.len() > 200 {
         return invalid_input(&headers, "/v1/maps");
     }
-    match state
-        .db
-        .create_map(&subject, &input.title, input.mode.as_deref())
-    {
+    match state.db.create_map(&subject, &input.title) {
         Ok(map) => {
             state
                 .events

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { UNTITLED_CANVAS_TITLE } from './useCanvasLibrary';
-import { modeToDefaultAction, modes, promptActions, type PromptActionId } from '../data/constants';
+import { promptActions, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
 import { computeAutoLayout, type AutoLayoutOptions } from '../domain/autoLayout';
 import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
@@ -11,7 +11,6 @@ import { makeNode } from '../domain/nodeFactory';
 import type {
   IdeaNode,
   MindMapConnection,
-  Mode,
   NodeComment,
   NodePosition,
 } from '../domain/types';
@@ -45,13 +44,12 @@ interface UseIdeaMapOptions {
 
 // A point-in-time copy of the whole editable document, used by the undo/redo stack. Selection is
 // captured too so undo restores not just the data but the focus the user was looking at; only the
-// document fields (nodes…mode) drive change detection — selection-only moves are not undoable.
+// document fields (nodes…theme) drive change detection — selection-only moves are not undoable.
 interface DocumentSnapshot {
   nodes: IdeaNode[];
   connections: MindMapConnection[];
   nodeComments: NodeComment[];
   theme: string;
-  mode: Mode;
   selectedNodeId: string;
   selectedPromptActionId: PromptActionId;
 }
@@ -91,8 +89,7 @@ function documentChanged(a: DocumentSnapshot, b: DocumentSnapshot) {
     a.nodes !== b.nodes ||
     a.connections !== b.connections ||
     a.nodeComments !== b.nodeComments ||
-    a.theme !== b.theme ||
-    a.mode !== b.mode
+    a.theme !== b.theme
   );
 }
 
@@ -111,15 +108,6 @@ function commentCreatedAtLabel(date = new Date()) {
 
 function isPromptActionId(value: unknown): value is PromptActionId {
   return typeof value === 'string' && promptActions.some((action) => action.id === value);
-}
-
-function isMode(value: unknown): value is Mode {
-  return typeof value === 'string' && (modes as string[]).includes(value);
-}
-
-function normalizeMode(value: unknown): Mode {
-  if (value === '検証') return '実験';
-  return isMode(value) ? value : '深掘り';
 }
 
 function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
@@ -155,9 +143,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   const restoredDraft = options.initialDraft ?? (!options.remoteMapId ? readLegacyLocalDraft() : undefined);
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
   const [theme, setTheme] = useState(restoredDraft?.theme ?? 'BtoB SaaS');
-  // Default to '深掘り' — it preserves the previously hardcoded active TopBar tab and keeps the
-  // selected-node-centric Thinking Panel as the initial thinking surface.
-  const [mode, setModeState] = useState<Mode>(restoredDraft?.mode ?? '深掘り');
   const [nodes, setNodes] = useState<IdeaNode[]>((restoredDraft?.nodes ?? initialNodes).map((node) => ({ ...node, markdownContent: normalizeNodeMarkdownContent(node) })));
   const [connections, setConnections] = useState<MindMapConnection[]>(restoredDraft?.connections ?? []);
   const connectionsRef = useRef(restoredDraft?.connections ?? []);
@@ -219,8 +204,8 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   const selectedNodeMarkdownContent = useMemo(() => normalizeMarkdownContent(selectedNode.markdownContent), [selectedNode.markdownContent]);
   const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
   const currentDraft = useMemo(
-    () => buildCurrentDraft({ hasStarted, theme, mode, nodes, connections, nodeComments, selectedNodeId: selectedNode.id, selectedPromptActionId }),
-    [connections, hasStarted, mode, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme],
+    () => buildCurrentDraft({ hasStarted, theme, nodes, connections, nodeComments, selectedNodeId: selectedNode.id, selectedPromptActionId }),
+    [connections, hasStarted, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme],
   );
   const markdownDraft = useMemo(() => buildExportMarkdown(currentDraft), [currentDraft]);
 
@@ -229,7 +214,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     connections,
     nodeComments,
     theme,
-    mode,
     selectedNodeId: selectedNode.id,
     selectedPromptActionId,
   };
@@ -289,7 +273,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   }, [
     connections,
     hasStarted,
-    mode,
     nodeComments,
     nodes,
     options.remoteMapId,
@@ -323,7 +306,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     history.current.future = [];
     setHistoryVersion((version) => version + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selection fields are intentionally excluded
-  }, [nodes, connections, nodeComments, theme, mode]);
+  }, [nodes, connections, nodeComments, theme]);
 
   function applySnapshot(snapshot: DocumentSnapshot) {
     // Flag first so the batched re-render's recording effect treats this as a restore, not an edit.
@@ -333,7 +316,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     setConnections(snapshot.connections);
     setNodeComments(snapshot.nodeComments);
     setTheme(snapshot.theme);
-    setModeState(snapshot.mode);
     setSelectedNodeId(snapshot.selectedNodeId);
     setSelectedPromptActionId(snapshot.selectedPromptActionId);
   }
@@ -382,19 +364,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
 
     invalidatePendingAiRequest();
     setSelectedPromptActionId(actionId);
-  }
-
-  function setMode(nextMode: Mode) {
-    if (nextMode === mode) return;
-
-    setModeState(nextMode);
-    // Pre-select the mode's default perspective so the next candidate request matches the mode intent.
-    // This is a soft default, not a lock: the user can override it via the command bar chips.
-    const defaultActionId = modeToDefaultAction[nextMode];
-    if (defaultActionId !== selectedPromptActionId) {
-      invalidatePendingAiRequest();
-      setSelectedPromptActionId(defaultActionId);
-    }
   }
 
   function selectNextNode() {
@@ -731,7 +700,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     nodes,
     connections,
     theme,
-    mode,
     hasStarted,
     selectedNode,
     selectedNodeId,
@@ -750,7 +718,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     selectNextNode,
     selectPreviousNode,
     selectInDirection,
-    setMode,
     setSelectedPromptActionId: selectPromptAction,
     startTheme,
     addChildNode,

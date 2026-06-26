@@ -48,7 +48,7 @@ impl Db {
     pub fn list_maps(&self, _subject: &str) -> Result<Vec<MapSummary>, String> {
         let conn = self.lock()?;
         let mut stmt = conn.prepare(
-            r#"SELECT id, title, mode, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at
+            r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at
                FROM maps WHERE deleted_at IS NULL ORDER BY updated_at DESC"#,
         ).map_err(|error| error.to_string())?;
         let rows = stmt
@@ -58,22 +58,14 @@ impl Db {
             .map_err(|error| error.to_string())
     }
 
-    pub fn create_map(
-        &self,
-        _subject: &str,
-        title: &str,
-        mode: Option<&str>,
-    ) -> Result<MapSummary, String> {
+    pub fn create_map(&self, _subject: &str, title: &str) -> Result<MapSummary, String> {
         let id = Uuid::new_v4().to_string();
         let now = now();
-        let db_mode = mode
-            .and_then(crate::models::db_mode)
-            .unwrap_or("DIVERGENCE");
         let conn = self.lock()?;
         conn.execute(
-            r#"INSERT INTO maps (id, title, mode, revision, selected_prompt_action_id, created_at, updated_at)
-               VALUES (?1, ?2, ?3, 1, 'customer_profile', ?4, ?4)"#,
-            params![id, title.trim(), db_mode, now],
+            r#"INSERT INTO maps (id, title, revision, selected_prompt_action_id, created_at, updated_at)
+               VALUES (?1, ?2, 1, 'customer_profile', ?3, ?3)"#,
+            params![id, title.trim(), now],
         ).map_err(|error| error.to_string())?;
         self.map_summary_locked(&conn, &id)
             .map_err(|error| error.to_string())?
@@ -206,7 +198,7 @@ impl Db {
         map_id: &str,
     ) -> Result<Option<MapSummary>, rusqlite::Error> {
         conn.query_row(
-            r#"SELECT id, title, mode, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at
+            r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at
                FROM maps WHERE id = ?1 AND deleted_at IS NULL"#,
             [map_id],
             map_summary_row,
@@ -254,7 +246,6 @@ fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
             "id" TEXT NOT NULL PRIMARY KEY,
             "import_client_id" TEXT,
             "title" TEXT NOT NULL,
-            "mode" TEXT NOT NULL DEFAULT 'DIVERGENCE',
             "revision" INTEGER NOT NULL DEFAULT 1,
             "viewport_json" TEXT,
             "selected_node_id" TEXT,
@@ -334,19 +325,33 @@ fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS "node_comments_deleted_at_idx" ON "node_comments"("deleted_at");
         INSERT OR IGNORE INTO "_mybrain_migrations" ("name") VALUES ('rust_final_schema');
         "#,
-    )
+    )?;
+    drop_legacy_mode_column(conn)
+}
+
+/// Drops the legacy thinking-mode `mode` column from existing local SQLite
+/// databases. Idempotent: new databases never have the column, and the
+/// `PRAGMA table_info` check skips the `ALTER TABLE` when it is already gone.
+/// SQLite 3.35+ supports `DROP COLUMN`; the bundled rusqlite build is newer.
+fn drop_legacy_mode_column(conn: &Connection) -> rusqlite::Result<()> {
+    let has_mode_column = conn
+        .prepare(r#"SELECT 1 FROM pragma_table_info('maps') WHERE name = 'mode'"#)?
+        .exists([])?;
+    if has_mode_column {
+        conn.execute_batch(r#"ALTER TABLE "maps" DROP COLUMN "mode";"#)?;
+    }
+    Ok(())
 }
 
 fn map_summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MapSummary> {
     Ok(MapSummary {
         id: row.get(0)?,
         title: row.get(1)?,
-        mode: row.get(2)?,
-        selected_node_id: row.get(3)?,
-        selected_prompt_action_id: row.get(4)?,
-        revision: row.get(5)?,
-        created_at: row.get(6)?,
-        updated_at: row.get(7)?,
+        selected_node_id: row.get(2)?,
+        selected_prompt_action_id: row.get(3)?,
+        revision: row.get(4)?,
+        created_at: row.get(5)?,
+        updated_at: row.get(6)?,
     })
 }
 
@@ -355,7 +360,7 @@ fn load_map_document(
     map_id: &str,
 ) -> rusqlite::Result<Option<PersistedMapDocument>> {
     let map = conn.query_row(
-        r#"SELECT id, title, mode, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at, viewport_json
+        r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at, viewport_json
            FROM maps WHERE id = ?1 AND deleted_at IS NULL"#,
         [map_id],
         |row| {
@@ -363,14 +368,13 @@ fn load_map_document(
                 summary: MapSummary {
                     id: row.get(0)?,
                     title: row.get(1)?,
-                    mode: row.get(2)?,
-                    selected_node_id: row.get(3)?,
-                    selected_prompt_action_id: row.get(4)?,
-                    revision: row.get(5)?,
-                    created_at: row.get(6)?,
-                    updated_at: row.get(7)?,
+                    selected_node_id: row.get(2)?,
+                    selected_prompt_action_id: row.get(3)?,
+                    revision: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
                 },
-                viewport_json: json_column(row.get::<_, Option<String>>(8)?),
+                viewport_json: json_column(row.get::<_, Option<String>>(7)?),
             })
         },
     ).optional()?;
@@ -471,10 +475,10 @@ fn save_map_tx(
 ) -> rusqlite::Result<bool> {
     let now = now();
     let changed = tx.execute(
-        r#"UPDATE maps SET title = ?1, mode = ?2, selected_node_id = NULL, selected_prompt_action_id = ?3,
-           viewport_json = NULL, revision = revision + 1, updated_at = ?4
-           WHERE id = ?5 AND deleted_at IS NULL AND revision = ?6"#,
-        params![document.title, document.mode, document.selected_prompt_action_id, now, map_id, expected_revision],
+        r#"UPDATE maps SET title = ?1, selected_node_id = NULL, selected_prompt_action_id = ?2,
+           viewport_json = NULL, revision = revision + 1, updated_at = ?3
+           WHERE id = ?4 AND deleted_at IS NULL AND revision = ?5"#,
+        params![document.title, document.selected_prompt_action_id, now, map_id, expected_revision],
     )?;
     if changed == 0 {
         return Ok(false);
@@ -519,9 +523,9 @@ fn import_map_tx(
 ) -> rusqlite::Result<i64> {
     let now = now();
     tx.execute(
-        r#"INSERT INTO maps (id, import_client_id, title, mode, selected_prompt_action_id, revision, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?6)"#,
-        params![map_id, import_id, document.title, document.mode, document.selected_prompt_action_id, now],
+        r#"INSERT INTO maps (id, import_client_id, title, selected_prompt_action_id, revision, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)"#,
+        params![map_id, import_id, document.title, document.selected_prompt_action_id, now],
     )?;
     let node_ids = document
         .nodes

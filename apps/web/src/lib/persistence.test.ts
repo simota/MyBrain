@@ -118,7 +118,7 @@ describe('HttpPersistenceClient', () => {
     vi.stubGlobal('fetch', fetchMock);
     const client = new HttpPersistenceClient('http://localhost:8787', () => 'subject-1');
 
-    await expect(client.createMap({ title: '無題のキャンバス', mode: '発散' })).resolves.toEqual({
+    await expect(client.createMap({ title: '無題のキャンバス' })).resolves.toEqual({
       status: 'ok',
       map: {
         id: 'map-db-1',
@@ -135,7 +135,6 @@ describe('HttpPersistenceClient', () => {
         map: {
           id: 'map-db-1',
           title: '営業支援',
-          mode: 'DEEP_DIVE',
           selected_node_id: 'node-db-1',
           selected_prompt_action_id: 'customer_profile',
           revision: 2,

@@ -2305,11 +2305,6 @@ button {
   color: var(--color-text-secondary);
 }
 
-.command-bar.collapsed.diverge .command-launcher {
-  border-color: var(--color-primary-border);
-  background: var(--color-primary-tint);
-}
-
 /* Canvas home (multi-canvas list) */
 .canvas-home {
   min-height: calc(100vh - 64px);

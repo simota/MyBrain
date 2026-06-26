@@ -1,7 +1,3 @@
-import type { Mode } from '../domain/types';
-
-export const modes: Mode[] = ['発散', '深掘り', '評価', '実験'];
-
 export type DisplayFilterId = 'parents' | 'children' | 'all';
 
 export interface DisplayFilter {
@@ -59,14 +55,3 @@ export const promptActions: PromptAction[] = [
   { id: 'mvp_slice', label: 'MVPを小さくする', command: '最小MVPに絞って' },
   { id: 'pricing_angle', label: '高単価化する', command: '高単価BtoBに寄せて' },
 ];
-
-// Switching mode pre-selects a sensible default perspective so the next candidate request matches the mode's
-// intent, but the user can still override it afterwards via the command bar chips (not forced).
-// Mapped onto the existing PromptActionId value range:
-// 発散→候補を広げる, 深掘り→課題を掘る, 評価→比較・代替手段で評価, 実験→最小MVPで実験。
-export const modeToDefaultAction: Record<Mode, PromptActionId> = {
-  発散: 'solution_generation',
-  深掘り: 'problem_frame',
-  評価: 'competitor_scan',
-  実験: 'mvp_slice',
-};
