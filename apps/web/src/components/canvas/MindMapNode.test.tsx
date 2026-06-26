@@ -239,6 +239,12 @@ describe('MindMapNode inline editing', () => {
 
     expect(screen.getByLabelText('MCP由来のAIノード')).toHaveTextContent('MCP');
   });
+
+  test('applies the semantic tone class when a node carries tone metadata', () => {
+    renderNode({ tone: 'danger' });
+
+    expect(screen.getByRole('button')).toHaveClass('danger');
+  });
 });
 
 describe('MindMapNode canvas detail display', () => {

@@ -81,7 +81,9 @@ describe('theme-aware node surfaces', () => {
   it('defines node surface variables for the material themes', () => {
     for (const id of ['paper', 'whiteboard', 'blackboard', 'ascii', 'eink']) {
       expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-card-sheen:`));
+      expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-card-texture:`));
       expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-root-sheen:`));
+      expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-material-shadow:`));
     }
   });
 

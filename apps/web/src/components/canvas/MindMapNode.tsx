@@ -96,6 +96,7 @@ export const MindMapNode = memo(function MindMapNode({
   const classes = [
     'map-node',
     variant,
+    node.tone && node.tone !== 'default' ? node.tone : '',
     isRelated ? 'related' : 'dimmed',
     isConnectionSource ? 'connection-source' : '',
     isConnectionTarget ? 'connection-target' : '',

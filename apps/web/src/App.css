@@ -29,10 +29,13 @@ button {
   --color-control-border: color-mix(in srgb, var(--color-border) 82%, var(--color-primary-border) 18%);
   --color-panel-muted: color-mix(in srgb, var(--color-surface) 72%, var(--color-bg) 28%);
   --node-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.78));
+  --node-card-texture: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 5%, transparent), transparent 44%);
   --node-root-sheen: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 8%, transparent), color-mix(in srgb, var(--color-surface) 90%, transparent) 54%);
   --node-root-border: color-mix(in srgb, var(--color-primary) 32%, var(--color-border) 68%);
   --node-glow: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 68%);
   --node-grip-dot: color-mix(in srgb, var(--color-text-muted) 70%, transparent);
+  --node-material-shadow: var(--shadow-e1);
+  --node-selected-shadow: var(--shadow-focus-node);
   --node-mcp-text: var(--color-primary);
   --node-mcp-bg: color-mix(in srgb, var(--color-primary-soft) 82%, var(--color-surface) 18%);
   --node-mcp-border: color-mix(in srgb, var(--color-primary) 28%, transparent);
@@ -815,12 +818,16 @@ button {
   /* Topmost layer is the depth tint wash (--node-tint fades with depth → deeper = lighter card);
      falls back to transparent when no depth vars are set. */
   background:
+    linear-gradient(90deg, var(--node-accent-rail, transparent) 0 5px, transparent 5px),
     linear-gradient(180deg, var(--node-tint, transparent), var(--node-tint, transparent)),
+    var(--node-card-texture),
     var(--node-card-sheen),
     var(--color-surface);
   border: 1px solid var(--node-accent-soft, var(--color-border-soft));
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-e1);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--color-surface) 62%, transparent),
+    var(--node-material-shadow);
   color: var(--color-text);
   cursor: grab;
   touch-action: none;
@@ -907,10 +914,10 @@ button {
 }
 
 .map-node.mcp-highlight {
-  border-color: rgba(14, 165, 233, 0.55);
+  border-color: var(--node-mcp-border);
   box-shadow:
     var(--shadow-e1),
-    0 0 0 3px rgba(14, 165, 233, 0.12);
+    0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
 }
 
 .node-origin-badge {
@@ -974,7 +981,13 @@ button {
 }
 
 .node-description {
+  justify-self: center;
+  max-width: calc(var(--node-width) + 32px);
   cursor: text;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
 }
 
 .node-markdown-preview {
@@ -1076,11 +1089,22 @@ button {
   justify-content: center;
   align-items: center;
   gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text);
   line-height: var(--leading-tight);
 }
 
 .node-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  color: var(--node-accent);
   font-size: var(--text-lg);
+  background: color-mix(in srgb, var(--node-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--node-accent) 18%, transparent);
+  border-radius: var(--radius-sm);
 }
 
 .node-display-marker {
@@ -1127,8 +1151,11 @@ button {
   --node-scale: 1.02;
   font-size: var(--text-lg);
   border-color: var(--node-root-border);
-  box-shadow: var(--shadow-e2);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--color-surface) 74%, transparent),
+    var(--shadow-e2);
   background:
+    linear-gradient(90deg, color-mix(in srgb, var(--color-primary) 68%, transparent) 0 5px, transparent 5px),
     var(--node-root-sheen),
     var(--color-surface);
 }
@@ -1144,7 +1171,7 @@ button {
   --node-anchor-x: 0;
   --node-scale: 1.05;
   border: 2px solid var(--color-primary);
-  box-shadow: var(--shadow-focus-node);
+  box-shadow: var(--node-selected-shadow);
   font-size: var(--text-xl);
 }
 
@@ -1174,7 +1201,9 @@ button {
   --node-hover-y: -4px;
   --node-scale: 1.02;
   border-color: var(--color-primary-border);
-  box-shadow: var(--shadow-e2);
+  box-shadow:
+    0 0 0 4px var(--node-accent-halo, transparent),
+    var(--shadow-e2);
 }
 
 .map-node.dimmed {
@@ -1189,22 +1218,47 @@ button {
 }
 
 .map-node.green {
+  --node-accent: var(--color-success);
+  --node-accent-soft: color-mix(in srgb, var(--color-success) 40%, transparent);
+  --node-accent-rail: color-mix(in srgb, var(--color-success) 72%, transparent);
+  --node-accent-halo: color-mix(in srgb, var(--color-success) 16%, transparent);
+  --node-tint: color-mix(in srgb, var(--color-success) 9%, transparent);
   border-color: var(--node-success-border);
 }
 
 .map-node.purple {
+  --node-accent: var(--color-purple);
+  --node-accent-soft: color-mix(in srgb, var(--color-purple) 40%, transparent);
+  --node-accent-rail: color-mix(in srgb, var(--color-purple) 72%, transparent);
+  --node-accent-halo: color-mix(in srgb, var(--color-purple) 16%, transparent);
+  --node-tint: color-mix(in srgb, var(--color-purple) 9%, transparent);
   border-color: var(--node-purple-border);
 }
 
 .map-node.amber {
+  --node-accent: var(--color-warning);
+  --node-accent-soft: color-mix(in srgb, var(--color-warning) 42%, transparent);
+  --node-accent-rail: color-mix(in srgb, var(--color-warning) 74%, transparent);
+  --node-accent-halo: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  --node-tint: color-mix(in srgb, var(--color-warning) 9%, transparent);
   border-color: var(--node-warning-border);
 }
 
 .map-node.blue {
+  --node-accent: var(--color-primary);
+  --node-accent-soft: color-mix(in srgb, var(--color-primary) 36%, transparent);
+  --node-accent-rail: color-mix(in srgb, var(--color-primary) 70%, transparent);
+  --node-accent-halo: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  --node-tint: color-mix(in srgb, var(--color-primary) 8%, transparent);
   border-color: var(--node-primary-border);
 }
 
 .map-node.danger {
+  --node-accent: var(--color-danger);
+  --node-accent-soft: color-mix(in srgb, var(--color-danger) 40%, transparent);
+  --node-accent-rail: color-mix(in srgb, var(--color-danger) 72%, transparent);
+  --node-accent-halo: color-mix(in srgb, var(--color-danger) 16%, transparent);
+  --node-tint: color-mix(in srgb, var(--color-danger) 8%, transparent);
   border-color: var(--node-danger-border);
 }
 
@@ -1214,8 +1268,10 @@ button {
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  background: var(--color-panel-muted);
-  border: 1px solid var(--color-border-soft);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--node-accent) 9%, transparent), transparent 72%),
+    var(--color-panel-muted);
+  border: 1px solid color-mix(in srgb, var(--color-border-soft) 78%, var(--node-accent) 22%);
   border-radius: var(--radius-sm);
 }
 
@@ -2181,8 +2237,11 @@ button {
 
 [data-theme="dark"] {
   --node-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  --node-card-texture: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 48%);
   --node-root-sheen: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 18%, transparent), rgba(255, 255, 255, 0.03) 54%);
   --node-grip-dot: color-mix(in srgb, var(--color-text-secondary) 72%, transparent);
+  --node-material-shadow: 0 10px 26px rgba(0, 0, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.03);
+  --node-selected-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 24%, transparent), 0 18px 34px rgba(0, 0, 0, 0.34);
 }
 
 [data-theme="paper"] .canvas {
@@ -2195,8 +2254,10 @@ button {
 
 [data-theme="paper"] {
   --node-card-sheen: linear-gradient(180deg, rgba(255, 253, 248, 0.82), rgba(247, 243, 234, 0.68));
+  --node-card-texture: linear-gradient(135deg, rgba(124, 92, 46, 0.05), transparent 44%);
   --node-root-sheen: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 12%, transparent), rgba(255, 253, 248, 0.68) 54%);
   --node-grip-dot: color-mix(in srgb, var(--color-primary) 62%, transparent);
+  --node-material-shadow: 0 1px 1px rgba(80, 66, 45, 0.06), 0 10px 24px rgba(80, 66, 45, 0.08);
 }
 
 [data-theme="paper"] .canvas-grid {
@@ -2213,8 +2274,10 @@ button {
 
 [data-theme="whiteboard"] {
   --node-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(246, 251, 255, 0.82));
+  --node-card-texture: linear-gradient(135deg, rgba(15, 122, 149, 0.04), transparent 48%);
   --node-root-sheen: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 10%, transparent), rgba(255, 255, 255, 0.88) 54%);
   --node-grip-dot: color-mix(in srgb, var(--color-primary) 56%, transparent);
+  --node-material-shadow: 0 1px 1px rgba(16, 42, 67, 0.04), 0 8px 18px rgba(16, 42, 67, 0.07);
 }
 
 [data-theme="whiteboard"] .canvas-grid {
@@ -2233,8 +2296,11 @@ button {
 
 [data-theme="blackboard"] {
   --node-card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+  --node-card-texture: linear-gradient(135deg, rgba(167, 243, 208, 0.08), transparent 48%);
   --node-root-sheen: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 18%, transparent), rgba(255, 255, 255, 0.028) 54%);
   --node-grip-dot: color-mix(in srgb, var(--color-text-secondary) 74%, transparent);
+  --node-material-shadow: 0 10px 24px rgba(0, 0, 0, 0.22), 0 1px 0 rgba(242, 245, 234, 0.04);
+  --node-selected-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 22%, transparent), 0 16px 30px rgba(0, 0, 0, 0.34);
 }
 
 [data-theme="blackboard"] .canvas-grid {
@@ -2255,8 +2321,11 @@ button {
 
 [data-theme="ascii"] {
   --node-card-sheen: linear-gradient(180deg, rgba(124, 255, 124, 0.06), rgba(124, 255, 124, 0.018));
+  --node-card-texture: repeating-linear-gradient(180deg, rgba(124, 255, 124, 0.035) 0 1px, transparent 1px 7px);
   --node-root-sheen: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 20%, transparent), rgba(124, 255, 124, 0.025) 54%);
   --node-grip-dot: color-mix(in srgb, var(--color-primary) 72%, transparent);
+  --node-material-shadow: 0 0 0 1px rgba(124, 255, 124, 0.05), 0 10px 22px rgba(0, 0, 0, 0.22);
+  --node-selected-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 22%, transparent), 0 0 24px rgba(124, 255, 124, 0.12);
 }
 
 [data-theme="ascii"] .canvas-grid {
@@ -2275,8 +2344,10 @@ button {
 
 [data-theme="eink"] {
   --node-card-sheen: linear-gradient(180deg, rgba(251, 250, 244, 0.88), rgba(228, 225, 215, 0.58));
+  --node-card-texture: repeating-linear-gradient(135deg, rgba(28, 28, 26, 0.025) 0 1px, transparent 1px 9px);
   --node-root-sheen: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 10%, transparent), rgba(251, 250, 244, 0.72) 54%);
   --node-grip-dot: color-mix(in srgb, var(--color-text-muted) 72%, transparent);
+  --node-material-shadow: 0 1px 0 rgba(28, 28, 26, 0.08), 0 8px 18px rgba(28, 28, 26, 0.07);
 }
 
 [data-theme="eink"] .canvas-grid {

@@ -28,6 +28,8 @@ describe('depthNodeVars', () => {
     const vars = depthNodeVars(0);
 
     expect(vars['--node-accent']).toBe('#2563EB');
+    expect(vars['--node-accent-rail']).toBe('rgba(37, 99, 235, 0.72)');
+    expect(vars['--node-accent-halo']).toBe('rgba(37, 99, 235, 0.18)');
     expect(vars['--depth-font']).toBe('1');
   });
 

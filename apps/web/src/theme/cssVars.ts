@@ -6,6 +6,7 @@ export type CssVars = CSSProperties & Record<`--${string}`, string>;
 // Theme-independent design tokens (radius / spacing / shadow / typography / node sizes). Colour
 // variables are theme-dependent and projected separately per selected theme — see theme/themes.ts.
 export const cssVars: CssVars = {
+  '--radius-xs': `${tokens.radius.xs}px`,
   '--radius-sm': `${tokens.radius.sm}px`,
   '--radius-md': `${tokens.radius.md}px`,
   '--radius-lg': `${tokens.radius.lg}px`,

@@ -30,6 +30,8 @@ export function depthLinkStroke(depth: number): string {
 // CSS custom properties applied inline to a node, derived from its depth:
 //   --node-accent       solid accent (border, left bar)
 //   --node-accent-soft  faint border for non-emphasised states
+//   --node-accent-rail  visible side rail; stronger than the wash but not a full outline
+//   --node-accent-halo  hover/focus glow keyed to the same depth colour
 //   --node-tint         background wash; alpha FADES with depth (deeper = lighter background)
 //   --depth-font        font-size multiplier; shrinks gently with depth, floored for legibility
 export function depthNodeVars(depth: number): CssVars {
@@ -40,6 +42,8 @@ export function depthNodeVars(depth: number): CssVars {
   return {
     '--node-accent': accent,
     '--node-accent-soft': hexToRgba(accent, 0.45),
+    '--node-accent-rail': hexToRgba(accent, 0.72),
+    '--node-accent-halo': hexToRgba(accent, 0.18),
     '--node-tint': hexToRgba(accent, tintAlpha),
     '--depth-font': `${fontScale}`,
   };
