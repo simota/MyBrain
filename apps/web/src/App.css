@@ -974,9 +974,9 @@ button {
 }
 
 .map-node small {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
 }
 
@@ -985,9 +985,9 @@ button {
   width: 100%;
   max-width: 100%;
   cursor: default;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
 }
 
@@ -998,9 +998,9 @@ button {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
   text-align: left;
   overflow-wrap: anywhere;
@@ -1160,6 +1160,7 @@ button {
   max-width: 100%;
   min-width: 0;
   color: var(--color-text);
+  font-weight: var(--weight-extrabold);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
 }
@@ -1184,10 +1185,11 @@ button {
   min-height: 18px;
   padding: 1px var(--space-2);
   font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
   line-height: 1.2;
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-surface) 78%, var(--node-accent) 22%);
-  border: 1px solid color-mix(in srgb, var(--color-border-soft) 70%, var(--node-accent) 30%);
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--color-surface) 68%, var(--node-accent) 32%);
+  border: 1px solid color-mix(in srgb, var(--color-border-soft) 54%, var(--node-accent) 46%);
   border-radius: var(--radius-xs);
 }
 
@@ -1277,8 +1279,8 @@ button {
 }
 
 .map-node.dimmed {
-  opacity: 0.36;
-  filter: saturate(0.72);
+  opacity: 0.68;
+  filter: saturate(0.82);
 }
 
 .map-node.child {
