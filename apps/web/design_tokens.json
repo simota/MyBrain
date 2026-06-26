@@ -100,6 +100,24 @@
       "purple": "#7C3AED",
       "focusRingColor": "#7C5C2E"
     },
+    "postit": {
+      "background": "#FFF8D8",
+      "surface": "#FFF3A3",
+      "textPrimary": "#2F2714",
+      "textSecondary": "#685828",
+      "textMuted": "#8A7739",
+      "border": "#E8CF6B",
+      "borderSoft": "rgba(138, 119, 57, 0.24)",
+      "primary": "#B7791F",
+      "primarySoft": "#FDE68A",
+      "primaryTint": "#FFF7C2",
+      "primaryBorder": "#EAB308",
+      "success": "#168A63",
+      "warning": "#D97706",
+      "danger": "#C24141",
+      "purple": "#7C3AED",
+      "focusRingColor": "#92400E"
+    },
     "whiteboard": {
       "background": "#F6FBFF",
       "surface": "#FFFFFF",

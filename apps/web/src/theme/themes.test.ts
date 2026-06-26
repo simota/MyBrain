@@ -11,6 +11,7 @@ describe('isThemeId', () => {
     expect(isThemeId('dark')).toBe(true);
     expect(isThemeId('default')).toBe(true);
     expect(isThemeId('paper')).toBe(true);
+    expect(isThemeId('postit')).toBe(true);
     expect(isThemeId('whiteboard')).toBe(true);
     expect(isThemeId('blackboard')).toBe(true);
     expect(isThemeId('ascii')).toBe(true);
@@ -38,6 +39,7 @@ describe('colorVarsForTheme', () => {
     expect(THEMES).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: 'paper', label: 'ペーパー' }),
+        expect.objectContaining({ id: 'postit', label: 'Post-it' }),
         expect.objectContaining({ id: 'whiteboard', label: 'ホワイトボード' }),
         expect.objectContaining({ id: 'blackboard', label: '黒板' }),
         expect.objectContaining({ id: 'ascii', label: 'ASCII' }),
@@ -45,6 +47,7 @@ describe('colorVarsForTheme', () => {
       ]),
     );
     expect(colorVarsForTheme('paper')['--color-bg']).toBe(tokens.themes.paper.background);
+    expect(colorVarsForTheme('postit')['--color-primary']).toBe(tokens.themes.postit.primary);
     expect(colorVarsForTheme('whiteboard')['--color-primary']).toBe(tokens.themes.whiteboard.primary);
     expect(colorVarsForTheme('blackboard')['--color-text']).toBe(tokens.themes.blackboard.textPrimary);
     expect(colorVarsForTheme('ascii')['--color-bg']).toBe(tokens.themes.ascii.background);
@@ -54,6 +57,7 @@ describe('colorVarsForTheme', () => {
   it('projects theme-specific font families', () => {
     expect(colorVarsForTheme('default')['--font-family']).toBe(tokens.typography.fontFamily);
     expect(colorVarsForTheme('paper')['--font-family']).toContain('Yu Mincho');
+    expect(colorVarsForTheme('postit')['--font-family']).toContain('Hiragino Maru Gothic ProN');
     expect(colorVarsForTheme('whiteboard')['--font-family']).toContain('Hiragino Maru Gothic ProN');
     expect(colorVarsForTheme('blackboard')['--font-family']).toContain('Chalkboard SE');
     expect(colorVarsForTheme('ascii')['--font-family']).toContain('monospace');
@@ -79,7 +83,7 @@ describe('colorVarsForTheme', () => {
 
 describe('theme-aware node surfaces', () => {
   it('defines node surface variables for the material themes', () => {
-    for (const id of ['paper', 'whiteboard', 'blackboard', 'ascii', 'eink']) {
+    for (const id of ['paper', 'postit', 'whiteboard', 'blackboard', 'ascii', 'eink']) {
       expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-card-sheen:`));
       expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-card-texture:`));
       expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-root-sheen:`));
@@ -89,5 +93,10 @@ describe('theme-aware node surfaces', () => {
 
   it('keeps node depth tint active in blackboard by avoiding a hard map-node background override', () => {
     expect(appCss).not.toMatch(/\[data-theme="blackboard"\]\s+\.map-node[\s,{]/);
+  });
+
+  it('adds post-it note shaping to map nodes without replacing their composed background', () => {
+    expect(appCss).toMatch(/\[data-theme="postit"\]\s+\.map-node\s*\{[^}]*border-radius: var\(--radius-xs\);/);
+    expect(appCss).not.toMatch(/\[data-theme="postit"\]\s+\.map-node\s*\{[^}]*background:/);
   });
 });

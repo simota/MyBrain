@@ -41,6 +41,7 @@ describe('CanvasHome', () => {
 
     const selector = screen.getByLabelText('カラーテーマ');
     expect(selector).toHaveTextContent('ペーパー');
+    expect(selector).toHaveTextContent('Post-it');
     expect(selector).toHaveTextContent('ホワイトボード');
     expect(selector).toHaveTextContent('黒板');
     expect(selector).toHaveTextContent('ASCII');

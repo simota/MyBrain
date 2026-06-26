@@ -2272,6 +2272,73 @@ button {
     linear-gradient(90deg, rgba(124, 92, 46, 0.05) 1px, transparent 1px);
 }
 
+[data-theme="postit"] .canvas {
+  background:
+    linear-gradient(90deg, rgba(146, 64, 14, 0.04) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(146, 64, 14, 0.05) 1px, transparent 1px),
+    linear-gradient(150deg, #fffbe8 0%, #fff4ba 52%, #fff9db 100%);
+  background-size: 28px 28px, 28px 28px, auto;
+}
+
+[data-theme="postit"] {
+  --node-card-sheen: linear-gradient(180deg, rgba(255, 250, 188, 0.96), rgba(255, 230, 109, 0.72));
+  --node-card-texture: repeating-linear-gradient(135deg, rgba(146, 64, 14, 0.035) 0 1px, transparent 1px 10px);
+  --node-root-sheen: linear-gradient(135deg, rgba(234, 179, 8, 0.34), rgba(255, 243, 163, 0.78) 54%);
+  --node-root-border: color-mix(in srgb, var(--color-primary) 44%, var(--color-border) 56%);
+  --node-glow: radial-gradient(circle at 50% 0%, rgba(234, 179, 8, 0.2), transparent 72%);
+  --node-grip-dot: color-mix(in srgb, var(--color-primary) 58%, transparent);
+  --node-material-shadow: 0 2px 1px rgba(146, 64, 14, 0.12), 0 14px 22px rgba(146, 64, 14, 0.12);
+  --node-selected-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 24%, transparent), 0 18px 28px rgba(146, 64, 14, 0.2);
+}
+
+[data-theme="postit"] .canvas-grid {
+  opacity: 0.24;
+  background-image:
+    radial-gradient(circle, rgba(146, 64, 14, 0.12) 1px, transparent 1.5px),
+    linear-gradient(rgba(146, 64, 14, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(146, 64, 14, 0.04) 1px, transparent 1px);
+}
+
+[data-theme="postit"] .map-node {
+  padding-block-start: calc(var(--space-2) + 2px);
+  border-radius: var(--radius-xs);
+  border-width: 0;
+  border-block-start: 1px solid rgba(255, 255, 255, 0.48);
+}
+
+[data-theme="postit"] .map-node.focus {
+  padding-block-start: var(--space-2);
+  border: 2px solid var(--color-primary);
+}
+
+[data-theme="postit"] .map-node.connection-source {
+  padding-block-start: var(--space-2);
+  border: 2px solid var(--node-connection-source);
+}
+
+[data-theme="postit"] .canvas[data-connecting="true"] .map-node.connection-target {
+  padding-block-start: var(--space-2);
+  border: 2px dashed var(--color-primary-border);
+}
+
+[data-theme="postit"] .map-node::after {
+  top: 5px;
+  left: 50%;
+  right: auto;
+  width: 34px;
+  height: 8px;
+  opacity: 0.58;
+  background: linear-gradient(90deg, transparent, rgba(146, 64, 14, 0.18), transparent);
+  background-size: auto;
+  transform: translateX(-50%);
+}
+
+[data-theme="postit"] .map-node:hover::after,
+[data-theme="postit"] .map-node:focus-visible::after,
+[data-theme="postit"] .map-node.focus::after {
+  opacity: 0.82;
+}
+
 [data-theme="whiteboard"] .canvas {
   background: linear-gradient(150deg, #f8fdff 0%, #eef8fc 52%, #ffffff 100%);
 }
