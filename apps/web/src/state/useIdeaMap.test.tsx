@@ -347,6 +347,102 @@ describe('useIdeaMap', () => {
     expect(result.current.selectedNodeComments).toHaveLength(0);
   });
 
+  test('edits and deletes node comments with scope protection', () => {
+    const initialDraft = {
+      version: 1 as const,
+      hasStarted: true,
+      theme: 'BtoB SaaS',
+      nodes: [
+        { id: 'root', label: 'BtoB SaaS', type: 'idea' as const, position: { left: '50%', top: '50%' }, createdBy: 'user' as const },
+        { id: 'sales', label: '営業支援', type: 'idea' as const, position: { left: '40%', top: '50%' }, createdBy: 'user' as const },
+        { id: 'faq', label: 'FAQ', type: 'idea' as const, position: { left: '60%', top: '50%' }, createdBy: 'user' as const }
+      ],
+      connections: [],
+      nodeComments: [
+        {
+          id: 'mcp-comment-1',
+          nodeId: 'sales',
+          body: 'MCPが追加したコメント',
+          commenterLabel: 'AI',
+          createdAtLabel: '2026-06-27 12:00',
+          scope: 'mcp' as const,
+        },
+        {
+          id: 'other-node-comment',
+          nodeId: 'faq',
+          body: '別ノードのコメント',
+          commenterLabel: '自分',
+          createdAtLabel: '2026-06-27 12:01',
+          scope: 'local_note' as const,
+        }
+      ],
+      selectedNodeId: 'sales',
+      selectedPromptActionId: 'customer_profile' as const,
+    };
+
+    const { result } = renderHook(() => useIdeaMap(undefined, { initialDraft }));
+
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+
+    act(() => {
+      expect(result.current.addNodeComment('編集前のコメント')).toBe(true);
+    });
+
+    const localComment = result.current.selectedNodeComments.find((c) => c.scope === 'local_note');
+    expect(localComment).toBeDefined();
+    const localCommentId = localComment!.id;
+
+    // 1. editNodeComment updates the body and returns true
+    act(() => {
+      expect(result.current.editNodeComment(localCommentId, '編集後のコメント')).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === localCommentId)?.body).toBe('編集後のコメント');
+
+    // 2. empty string edit is rejected (returns false) and body remains unchanged
+    act(() => {
+      expect(result.current.editNodeComment(localCommentId, '   ')).toBe(false);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === localCommentId)?.body).toBe('編集後のコメント');
+
+    // 3. mcp scope comments cannot be edited (returns false)
+    act(() => {
+      expect(result.current.editNodeComment('mcp-comment-1', '編集を試みる')).toBe(false);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === 'mcp-comment-1')?.body).toBe('MCPが追加したコメント');
+
+    // 4. mcp scope comments cannot be deleted (returns false)
+    act(() => {
+      expect(result.current.deleteNodeComment('mcp-comment-1')).toBe(false);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === 'mcp-comment-1')).toBeDefined();
+
+    // 5. cannot edit/delete comments of other nodes (not currently selected)
+    act(() => {
+      result.current.setSelectedNodeId('faq');
+    });
+
+    act(() => {
+      // Trying to edit sales comment while faq is selected
+      expect(result.current.editNodeComment(localCommentId, '別ノード選択時の編集')).toBe(false);
+      // Trying to delete sales comment while faq is selected
+      expect(result.current.deleteNodeComment(localCommentId)).toBe(false);
+    });
+
+    // Verify they weren't affected
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === localCommentId)?.body).toBe('編集後のコメント');
+
+    // 6. deleteNodeComment deletes the comment (returns true)
+    act(() => {
+      expect(result.current.deleteNodeComment(localCommentId)).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === localCommentId)).toBeUndefined();
+  });
+
   test('autosaves a started map and restores it in a new hook instance', () => {
     const first = renderHook(() => useIdeaMap());
 
@@ -664,6 +760,53 @@ describe('useIdeaMap', () => {
       expect(result.current.nodes.some((node) => node.id === id)).toBe(true);
     }
   });
+
+  test('undo/redo works for node comment edits and deletions', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+
+    act(() => {
+      expect(result.current.addNodeComment('初回コメント')).toBe(true);
+    });
+
+    const comment = result.current.selectedNodeComments.find((c) => c.body === '初回コメント');
+    expect(comment).toBeDefined();
+    const commentId = comment!.id;
+
+    act(() => {
+      expect(result.current.editNodeComment(commentId, '編集後のコメント')).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === commentId)?.body).toBe('編集後のコメント');
+
+    act(() => {
+      expect(result.current.undo()).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === commentId)?.body).toBe('初回コメント');
+
+    act(() => {
+      expect(result.current.redo()).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === commentId)?.body).toBe('編集後のコメント');
+
+    act(() => {
+      expect(result.current.deleteNodeComment(commentId)).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === commentId)).toBeUndefined();
+
+    act(() => {
+      expect(result.current.undo()).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === commentId)?.body).toBe('編集後のコメント');
+
+    act(() => {
+      expect(result.current.redo()).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.find((c) => c.id === commentId)).toBeUndefined();
+  });
+
 
   test('a new edit after an undo clears the redo future', () => {
     const { result } = renderHook(() => useIdeaMap());
