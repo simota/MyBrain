@@ -17,6 +17,8 @@ interface NavDrawerProps {
   panelChoice: SettingsPanelChoice;
   onSelectNode: (nodeId: string) => void;
   onAddNodeComment: (body: string) => boolean;
+  onEditNodeComment: (id: string, body: string) => boolean;
+  onDeleteNodeComment: (id: string) => boolean;
   onChangeTheme: (theme: ThemeId) => void;
   onSelectDisplayFilter: (filter: DisplayFilterId) => void;
   onToggleNodeDetails: () => void;
@@ -41,6 +43,8 @@ export function NavDrawer({
   panelChoice,
   onSelectNode,
   onAddNodeComment,
+  onEditNodeComment,
+  onDeleteNodeComment,
   onChangeTheme,
   onSelectDisplayFilter,
   onToggleNodeDetails,
@@ -62,6 +66,8 @@ export function NavDrawer({
           selectedNodeLabel={selectedNodeLabel}
           selectedNodeComments={selectedNodeComments}
           onAddNodeComment={onAddNodeComment}
+          onEditNodeComment={onEditNodeComment}
+          onDeleteNodeComment={onDeleteNodeComment}
         />
       ) : null}
       {kind === 'settings' ? (
@@ -140,16 +146,39 @@ function MemoDrawer({
   selectedNodeLabel,
   selectedNodeComments,
   onAddNodeComment,
+  onEditNodeComment,
+  onDeleteNodeComment,
 }: {
   selectedNodeLabel: string;
   selectedNodeComments: NodeComment[];
   onAddNodeComment: (body: string) => boolean;
+  onEditNodeComment: (id: string, body: string) => boolean;
+  onDeleteNodeComment: (id: string) => boolean;
 }) {
   const [draft, setDraft] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (onAddNodeComment(draft)) setDraft('');
+  }
+
+  function handleStartEdit(id: string, currentBody: string) {
+    setEditingId(id);
+    setEditValue(currentBody);
+  }
+
+  function handleCancelEdit() {
+    setEditingId(null);
+    setEditValue('');
+  }
+
+  function handleSaveEdit(id: string) {
+    if (onEditNodeComment(id, editValue)) {
+      setEditingId(null);
+      setEditValue('');
+    }
   }
 
   return (
@@ -171,12 +200,68 @@ function MemoDrawer({
         <p className="nav-drawer-empty">この実験案のメモはまだありません。</p>
       ) : (
         <ul className="nav-drawer-memo-list" aria-label="メモ一覧">
-          {selectedNodeComments.map((comment) => (
-            <li key={comment.id} className="nav-drawer-memo-item">
-              <p className="nav-drawer-memo-body">{comment.body}</p>
-              <span className="nav-drawer-memo-meta">{comment.createdAtLabel}</span>
-            </li>
-          ))}
+          {selectedNodeComments.map((comment) => {
+            const isEditing = editingId === comment.id;
+            return (
+              <li key={comment.id} className={`nav-drawer-memo-item${isEditing ? ' editing' : ''}`}>
+                {isEditing ? (
+                  <div className="nav-drawer-memo-edit-container">
+                    <textarea
+                      className="nav-drawer-memo-edit-input"
+                      rows={2}
+                      value={editValue}
+                      onChange={(event) => setEditValue(event.target.value)}
+                      autoFocus
+                    />
+                    <div className="nav-drawer-memo-edit-actions">
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        onClick={handleCancelEdit}
+                      >
+                        キャンセル
+                      </button>
+                      <button
+                        type="button"
+                        className="primary-action"
+                        disabled={editValue.trim().length === 0}
+                        onClick={() => handleSaveEdit(comment.id)}
+                      >
+                        保存
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="nav-drawer-memo-header">
+                      <p className="nav-drawer-memo-body">{comment.body}</p>
+                      {comment.scope === 'local_note' && (
+                        <div className="nav-drawer-memo-actions">
+                          <button
+                            type="button"
+                            className="nav-drawer-memo-btn edit-btn"
+                            aria-label="メモを編集"
+                            onClick={() => handleStartEdit(comment.id, comment.body)}
+                          >
+                            ✏️
+                          </button>
+                          <button
+                            type="button"
+                            className="nav-drawer-memo-btn delete-btn"
+                            aria-label="メモを削除"
+                            onClick={() => onDeleteNodeComment(comment.id)}
+                          >
+                            🗑
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <span className="nav-drawer-memo-meta">{comment.createdAtLabel}</span>
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

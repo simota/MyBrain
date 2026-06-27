@@ -298,6 +298,8 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
             panelChoice={panelCollapsed ? 'closed' : panelState}
             onSelectNode={ideaMap.setSelectedNodeId}
             onAddNodeComment={ideaMap.addNodeComment}
+            onEditNodeComment={ideaMap.editNodeComment}
+            onDeleteNodeComment={ideaMap.deleteNodeComment}
             onChangeTheme={onChangeTheme}
             onSelectDisplayFilter={setDisplayFilter}
             onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}

@@ -547,22 +547,100 @@ button {
 }
 
 .nav-drawer-memo-item {
+  position: relative;
   padding: var(--space-2) var(--space-3);
   background: var(--color-bg);
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-md);
+  transition: all 0.2s ease-in-out;
+}
+
+.nav-drawer-memo-item:hover {
+  border-color: var(--color-primary-border);
+  box-shadow: var(--shadow-e1);
+}
+
+.nav-drawer-memo-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
 }
 
 .nav-drawer-memo-body {
+  flex: 1;
   margin: 0;
   color: var(--color-text);
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
+  word-break: break-all;
 }
 
 .nav-drawer-memo-meta {
+  display: block;
+  margin-top: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
+}
+
+.nav-drawer-memo-actions {
+  display: inline-flex;
+  gap: 4px;
+  opacity: 0.4;
+  transition: opacity 0.2s ease;
+}
+
+.nav-drawer-memo-item:hover .nav-drawer-memo-actions {
+  opacity: 1;
+}
+
+.nav-drawer-memo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.15s ease;
+}
+
+.nav-drawer-memo-btn:hover {
+  transform: scale(1.15);
+  background-color: var(--color-border-soft);
+}
+
+.nav-drawer-memo-btn.delete-btn:hover {
+  background-color: var(--color-danger-tint, #fee2e2);
+}
+
+.nav-drawer-memo-edit-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.nav-drawer-memo-edit-input {
+  width: 100%;
+  resize: vertical;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-family);
+  font-size: var(--text-sm);
+}
+
+.nav-drawer-memo-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .export-drawer {
