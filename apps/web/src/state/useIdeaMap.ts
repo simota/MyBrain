@@ -734,6 +734,39 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return true;
   }
 
+  function editNodeComment(id: string, rawBody: string): boolean {
+    const body = rawBody.trim();
+    if (!body) return false;
+
+    const hasComment = nodeComments.some(
+      (c) => c.id === id && c.scope === 'local_note' && c.nodeId === selectedNode.id
+    );
+    if (!hasComment) return false;
+
+    setNodeComments((current) =>
+      current.map((c) =>
+        c.id === id && c.scope === 'local_note' && c.nodeId === selectedNode.id
+          ? { ...c, body }
+          : c
+      )
+    );
+    return true;
+  }
+
+  function deleteNodeComment(id: string): boolean {
+    const hasComment = nodeComments.some(
+      (c) => c.id === id && c.scope === 'local_note' && c.nodeId === selectedNode.id
+    );
+    if (!hasComment) return false;
+
+    setNodeComments((current) =>
+      current.filter(
+        (c) => !(c.id === id && c.scope === 'local_note' && c.nodeId === selectedNode.id)
+      )
+    );
+    return true;
+  }
+
   async function copyMarkdownToClipboard() {
     return copyText(markdownDraft);
   }
@@ -793,6 +826,8 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     addConnection,
     removeConnection,
     addNodeComment,
+    editNodeComment,
+    deleteNodeComment,
     copyMarkdownToClipboard,
     canUndo,
     canRedo,
