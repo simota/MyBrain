@@ -447,7 +447,7 @@ pub fn validate_markdown(value: &str) -> Result<(), String> {
     {
         return Err("unsafe markdown".to_string());
     }
-    let on_attr = regex::Regex::new(r"\son[a-z]+\s*=").expect("valid regex");
+    let on_attr = regex::Regex::new(r"[\s/]on[a-z]+\s*=").expect("valid regex");
     if on_attr.is_match(&lowered) {
         return Err("unsafe markdown".to_string());
     }
@@ -472,4 +472,26 @@ pub fn enum_value(value: &str, allowed: &[&str]) -> Result<(), String> {
         .contains(&value)
         .then_some(())
         .ok_or_else(|| "invalid enum value".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_markdown;
+
+    #[test]
+    fn validate_markdown_rejects_whitespace_delimited_handlers() {
+        assert!(validate_markdown("<img src=x onerror=alert(1)>").is_err());
+    }
+
+    #[test]
+    fn validate_markdown_rejects_slash_delimited_handlers() {
+        // Regression: `/`-delimited event handlers previously bypassed the blocklist.
+        assert!(validate_markdown("<svg/onload=alert(1)>").is_err());
+        assert!(validate_markdown("<img/src=x/onerror=alert(1)>").is_err());
+    }
+
+    #[test]
+    fn validate_markdown_allows_plain_prose() {
+        assert!(validate_markdown("# 見出し\n\n通常の本文です。onboarding の話。").is_ok());
+    }
 }
