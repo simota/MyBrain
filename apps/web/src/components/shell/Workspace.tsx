@@ -12,12 +12,6 @@ import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 
-const themeTemplates = [
-  { label: 'BtoB SaaS', theme: 'バックオフィス向けのBtoB SaaS' },
-  { label: '個人開発', theme: '個人開発で作れる業務効率化ツール' },
-  { label: '既存テーマ拡張', theme: '既存顧客に追加提案できる新規サービス' },
-];
-
 function isEditableTarget(target: EventTarget | null) {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
@@ -388,15 +382,8 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
               onChange={(event) => setThemeInput(event.target.value)}
               onKeyDown={handleThemeKeyDown}
             />
-            <div className="theme-template-list" aria-label="テーマテンプレート">
-              {themeTemplates.map((template) => (
-                <button key={template.label} type="button" onClick={() => setThemeInput(template.theme)}>
-                  {template.label}
-                </button>
-              ))}
-            </div>
             <button type="submit" disabled={themeInput.trim().length === 0}>
-              思考実験を育てる
+              テーマを作成
             </button>
             <p className="theme-note">入力テーマを中心に、思考キャンバスで最初の思考実験を育てます。</p>
           </form>

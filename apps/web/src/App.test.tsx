@@ -101,7 +101,7 @@ describe('App behavior', () => {
     await renderNewCanvas();
 
     expect(screen.getByLabelText('思考テーマ')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '思考実験を育てる' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'テーマを作成' })).toBeDisabled();
     expect(screen.queryByLabelText('思考キャンバス領域')).not.toBeInTheDocument();
   });
 
@@ -109,7 +109,7 @@ describe('App behavior', () => {
     const user = await renderNewCanvas();
 
     await user.type(screen.getByLabelText('思考テーマ'), '教育現場の業務改善');
-    await user.click(screen.getByRole('button', { name: '思考実験を育てる' }));
+    await user.click(screen.getByRole('button', { name: 'テーマを作成' }));
 
     const selectedThemeNode = screen
       .getAllByRole('button', { name: /教育現場の業務改善/ })
@@ -121,15 +121,13 @@ describe('App behavior', () => {
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
   });
 
-  test('uses a theme template to start the map', async () => {
-    const user = await renderNewCanvas();
+  test('does not render theme template choices on the blank theme form', async () => {
+    await renderNewCanvas();
 
-    await user.click(screen.getByRole('button', { name: '個人開発' }));
-    expect(screen.getByLabelText('思考テーマ')).toHaveValue('個人開発で作れる業務効率化ツール');
-
-    await user.click(screen.getByRole('button', { name: '思考実験を育てる' }));
-
-    expect(screen.getByRole('heading', { level: 1, name: '個人開発で作れる業務効率化ツール' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('テーマテンプレート')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'BtoB SaaS' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '個人開発' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '既存テーマ拡張' })).not.toBeInTheDocument();
   });
 
   test('starts the map with Enter from the theme input', async () => {
@@ -204,7 +202,7 @@ describe('App behavior', () => {
     const user = await renderNewCanvas();
 
     await user.type(screen.getByLabelText('思考テーマ'), '医療事務支援');
-    await user.click(screen.getByRole('button', { name: '思考実験を育てる' }));
+    await user.click(screen.getByRole('button', { name: 'テーマを作成' }));
 
     expect(screen.getByRole('heading', { level: 1, name: '医療事務支援' })).toBeInTheDocument();
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
