@@ -15,7 +15,14 @@ type MarkdownBlock =
   | { kind: 'table'; rows: string[][] }
   | { kind: 'break' };
 
-const blockedUrlPattern = /^\s*javascript:/i;
+const blockedSchemePattern = /^(?:javascript|vbscript):/i;
+
+// Browsers ignore embedded whitespace/control characters when resolving a URL scheme, so
+// `java\tscript:` still executes as javascript:. Strip those before testing the scheme.
+function isBlockedUrl(url: string): boolean {
+  // eslint-disable-next-line no-control-regex -- strip C0 control chars + whitespace that browsers ignore in a scheme
+  return blockedSchemePattern.test(url.replace(/[\u0000-\u0020]+/g, ""));
+}
 
 export function MarkdownPreview({ body, className, compact = false }: MarkdownPreviewProps) {
   const blocks = parseMarkdownBlocks(body);
@@ -206,9 +213,9 @@ function renderInlineMarkdown(text: string): ReactNode[] {
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > cursor) pushTextWithLineBreaks(nodes, text.slice(cursor, match.index), `text-${cursor}`);
     const key = `${match.index}-${match[0]}`;
-    if (match[2] !== undefined && match[3] !== undefined && !blockedUrlPattern.test(match[3])) {
+    if (match[2] !== undefined && match[3] !== undefined && !isBlockedUrl(match[3])) {
       nodes.push(<img key={key} src={match[3]} alt={match[2]} />);
-    } else if (match[4] !== undefined && match[5] !== undefined && !blockedUrlPattern.test(match[5])) {
+    } else if (match[4] !== undefined && match[5] !== undefined && !isBlockedUrl(match[5])) {
       nodes.push(<a key={key} href={match[5]} rel="noreferrer">{match[4]}</a>);
     } else if (match[6] !== undefined) {
       nodes.push(<code key={key}>{match[6]}</code>);

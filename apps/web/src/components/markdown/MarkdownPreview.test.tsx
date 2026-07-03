@@ -28,3 +28,28 @@ describe('MarkdownPreview code blocks', () => {
     expect(screen.getByText('const pending = true;')).toBeInTheDocument();
   });
 });
+
+describe('MarkdownPreview link safety', () => {
+  afterEach(cleanup);
+
+  test('renders a plain http link as an anchor', () => {
+    render(<MarkdownPreview body={'[docs](https://example.com)'} />);
+    expect(screen.getByRole('link', { name: 'docs' })).toHaveAttribute('href', 'https://example.com');
+  });
+
+  test('does not emit an anchor for a javascript: url', () => {
+    render(<MarkdownPreview body={'[x](javascript:alert(1))'} />);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  test('does not emit an anchor for a javascript: url with embedded control chars', () => {
+    // Browsers ignore the tab when resolving the scheme, so this must be treated as blocked.
+    render(<MarkdownPreview body={'[x](java\tscript:alert(1))'} />);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  test('does not emit an anchor for a vbscript: url', () => {
+    render(<MarkdownPreview body={'[x](vbscript:msgbox(1))'} />);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});
