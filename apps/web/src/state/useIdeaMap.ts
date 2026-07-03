@@ -689,7 +689,9 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     const source = nodes.find((node) => node.id === sourceNodeId);
     const target = nodes.find((node) => node.id === targetNodeId);
     if (!source || !target) return false;
-    if (target.parentId === source.id) return false;
+    // Skip when the tree already implies this edge in either direction — a custom connection
+    // duplicating the implicit parent→child link is redundant clutter.
+    if (target.parentId === source.id || source.parentId === target.id) return false;
     if (connectionsRef.current.some((connection) => connection.sourceNodeId === source.id && connection.targetNodeId === target.id)) return false;
 
     const nextConnections: MindMapConnection[] = [

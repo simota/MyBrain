@@ -672,6 +672,18 @@ describe('useIdeaMap', () => {
       expect(result.current.addConnection('missing', 'user-node-2')).toBe(false);
     });
 
+    // A custom edge duplicating an implicit parent→child tree link is rejected in both directions.
+    act(() => {
+      result.current.setSelectedNodeId('sales');
+    });
+    act(() => {
+      expect(result.current.addChildNode('子ノード')).toBe(true);
+    });
+    act(() => {
+      expect(result.current.addConnection('sales', 'user-node-3')).toBe(false);
+      expect(result.current.addConnection('user-node-3', 'sales')).toBe(false);
+    });
+
     expect(result.current.connections).toHaveLength(1);
     expect(result.current.connections[0]).toMatchObject({ sourceNodeId: 'user-node-1', targetNodeId: 'user-node-2', kind: 'custom' });
     expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('connection-user-node-1-user-node-2');
