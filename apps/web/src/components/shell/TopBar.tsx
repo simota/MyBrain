@@ -37,6 +37,11 @@ export function TopBar({
   onSyncNow,
   syncStatus,
 }: TopBarProps) {
+  const nodeDetailModeLabel = showNodeDetails ? '詳細' : 'シンプル';
+  const nodeDetailModeIcon = showNodeDetails ? '▤' : '□';
+  const nodeDetailModeTitle = showNodeDetails ? 'シンプル表示に切り替え' : '詳細表示に切り替え';
+  const nodeDetailModeClassName = `display-filter-tab node-detail-mode-toggle${showNodeDetails ? ' active' : ''}`;
+
   return (
     <header className="top-bar" aria-label="Top Bar">
       {onBackToHome ? (
@@ -62,13 +67,16 @@ export function TopBar({
         ))}
       </nav>
       <button
-        className={showNodeDetails ? 'display-filter-tab active' : 'display-filter-tab'}
+        className={nodeDetailModeClassName}
         type="button"
         aria-pressed={showNodeDetails}
-        title="ノード本文やメモをキャンバス上に表示"
+        title={nodeDetailModeTitle}
         onClick={onToggleNodeDetails}
       >
-        内容
+        <span aria-hidden="true" className="mode-toggle-icon">
+          {nodeDetailModeIcon}
+        </span>
+        <span>{nodeDetailModeLabel}</span>
       </button>
       {onBackToHome ? (
         <button className="secondary-action" type="button" onClick={onBackToHome}>

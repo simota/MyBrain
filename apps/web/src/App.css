@@ -124,6 +124,17 @@ button {
   cursor: pointer;
 }
 
+.node-detail-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.mode-toggle-icon {
+  font-weight: var(--weight-bold);
+}
+
 .display-filter-tab.active {
   color: var(--color-primary);
   font-weight: var(--weight-bold);

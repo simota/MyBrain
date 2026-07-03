@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { TopBar } from './TopBar';
@@ -22,7 +22,8 @@ describe('TopBar display filters', () => {
     renderTopBar('all');
 
     expect(screen.getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('表示フィルター')).queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'シンプル' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('calls onSelectDisplayFilter when a filter is clicked', async () => {
@@ -39,9 +40,10 @@ describe('TopBar display filters', () => {
     const onToggleNodeDetails = vi.fn();
     renderTopBar('all', vi.fn(), true, onToggleNodeDetails);
 
-    expect(screen.getByRole('button', { name: '内容' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute('title', 'シンプル表示に切り替え');
 
-    await user.click(screen.getByRole('button', { name: '内容' }));
+    await user.click(screen.getByRole('button', { name: '詳細' }));
 
     expect(onToggleNodeDetails).toHaveBeenCalledTimes(1);
   });
