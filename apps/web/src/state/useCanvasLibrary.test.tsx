@@ -4,6 +4,7 @@ import { useCanvasLibrary } from './useCanvasLibrary';
 
 describe('useCanvasLibrary', () => {
   beforeEach(() => {
+    localStorage.clear();
     delete window.__IDEAMAP_DESKTOP__;
     vi.stubEnv('VITE_API_BASE_URL', 'http://example.test');
   });
@@ -62,6 +63,47 @@ describe('useCanvasLibrary', () => {
     expect(result.current.activeDraft?.hasStarted).toBe(false);
     await waitFor(() => expect(result.current.syncStatusById[createdId]).toBe('failed'));
     expect(result.current.canCreateCanvas).toBe(true);
+
+    unmount();
+  });
+
+  test('discards a pending new canvas when theme creation is canceled', async () => {
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const requestUrl = String(url);
+      const method = init?.method ?? 'GET';
+      if (requestUrl === 'http://example.test/v1/maps' && method === 'GET') {
+        return new Response(JSON.stringify({ maps: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 503 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      'http://example.test/v1/maps',
+      expect.objectContaining({ method: 'GET' }),
+    ));
+
+    let createdId = '';
+    act(() => {
+      createdId = result.current.createCanvas();
+    });
+
+    await waitFor(() => expect(result.current.activeCanvasIsPending).toBe(true));
+    expect(result.current.canvases.some((canvas) => canvas.id === createdId)).toBe(true);
+
+    await act(async () => {
+      await result.current.cancelActiveCanvasCreation();
+    });
+
+    expect(result.current.activeCanvasId).toBeNull();
+    expect(result.current.activeDraft).toBeNull();
+    expect(result.current.activeCanvasIsPending).toBe(false);
+    expect(result.current.canvases.some((canvas) => canvas.id === createdId)).toBe(false);
+    expect(localStorage.getItem(`ideamap.canvas.${createdId}.v1`)).toBeNull();
 
     unmount();
   });

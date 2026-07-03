@@ -159,6 +159,7 @@ export function useCanvasLibrary() {
   const [activeCanvasId, setActiveCanvasId] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<LocalIdeaMapDraft | null>(null);
   const [activeDraftVersion, setActiveDraftVersion] = useState(0);
+  const [pendingCanvasId, setPendingCanvasId] = useState<string | null>(null);
   const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
   const [lastMcpMapChange, setLastMcpMapChange] = useState<MapChangeEvent | null>(null);
   const draftsByMapId = useRef<Map<string, LocalIdeaMapDraft>>(storedLibrary.drafts);
@@ -269,6 +270,7 @@ export function useCanvasLibrary() {
       return next;
     });
     if (activeCanvasIdRef.current === entry.id) setActiveCanvasId(remoteId);
+    setPendingCanvasId((current) => (current === entry.id ? remoteId : current));
     setSyncStatusById((current) => {
       const { [entry.id]: _removed, ...rest } = current;
       return { ...rest, [remoteId]: 'synced' };
@@ -317,6 +319,7 @@ export function useCanvasLibrary() {
     });
     setActiveCanvasId(id);
     setActiveDraft(draft);
+    setPendingCanvasId(id);
     setSyncStatusById((current) => ({ ...current, [id]: 'idle' }));
     void syncLocalCanvas(entry, draft);
     return id;
@@ -327,6 +330,7 @@ export function useCanvasLibrary() {
     if (cached) {
       setActiveCanvasId(id);
       setActiveDraft(cached);
+      setPendingCanvasId(null);
       return;
     }
 
@@ -337,12 +341,30 @@ export function useCanvasLibrary() {
     }
     setActiveCanvasId(id);
     setActiveDraft(loaded.draft);
+    setPendingCanvasId(null);
   }
 
   function goHome() {
     setActiveCanvasId(null);
     setActiveDraft(null);
     void refreshRemoteMaps();
+  }
+
+  async function cancelActiveCanvasCreation() {
+    const id = activeCanvasIdRef.current;
+    if (!id || pendingCanvasId !== id) {
+      goHome();
+      return;
+    }
+
+    setPendingCanvasId(null);
+    await deleteCanvas(id);
+  }
+
+  function markActiveCanvasStarted() {
+    const id = activeCanvasIdRef.current;
+    if (!id) return;
+    setPendingCanvasId((current) => (current === id ? null : current));
   }
 
   async function renameCanvas(id: string, rawTitle: string) {
@@ -416,6 +438,7 @@ export function useCanvasLibrary() {
       setActiveCanvasId(null);
       setActiveDraft(null);
     }
+    setPendingCanvasId((current) => (current === id ? null : current));
 
     const result = entry?.remoteMapId ? await client?.deleteMap({ mapId: entry.remoteMapId }) : { status: 'ok' as const };
     if (result?.status !== 'ok') setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
@@ -437,6 +460,7 @@ export function useCanvasLibrary() {
     });
     setActiveCanvasId(entry.id);
     setActiveDraft(draft);
+    setPendingCanvasId(null);
     setSyncStatusById((current) => ({ ...current, [entry.id]: 'idle' }));
 
     void syncLocalCanvas(entry, draft);
@@ -478,11 +502,13 @@ export function useCanvasLibrary() {
     if (!id) return;
     draftsByMapId.current.set(id, draft);
     writeStoredDraft(id, draft);
+    if (draft.hasStarted) setPendingCanvasId((current) => (current === id ? null : current));
   }
 
   return {
     canvases: sortedCanvases,
     activeCanvasId,
+    activeCanvasIsPending: Boolean(activeCanvasId && pendingCanvasId === activeCanvasId),
     activeCanvas,
     activeDraft,
     activeDraftVersion,
@@ -491,6 +517,8 @@ export function useCanvasLibrary() {
     createCanvas,
     openCanvas,
     goHome,
+    cancelActiveCanvasCreation,
+    markActiveCanvasStarted,
     renameCanvas,
     deleteCanvas,
     importCanvasExport,

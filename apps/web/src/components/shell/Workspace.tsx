@@ -33,12 +33,13 @@ interface WorkspaceProps {
   onDraftPersist: (draft: LocalIdeaMapDraft) => void;
   onRemotePersist: (remote: RemoteMapRef) => void;
   onBackToHome: () => void;
+  onThemeStarted?: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
   onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
 }
 
-export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
   const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -125,14 +126,14 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
 
   function handleThemeSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    ideaMap.startTheme(themeInput);
+    if (ideaMap.startTheme(themeInput)) onThemeStarted?.();
   }
 
   function handleThemeKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== 'Enter' || event.shiftKey) return;
 
     event.preventDefault();
-    ideaMap.startTheme(themeInput);
+    if (ideaMap.startTheme(themeInput)) onThemeStarted?.();
   }
 
   useEffect(() => {

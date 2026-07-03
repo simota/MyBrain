@@ -22,7 +22,8 @@ function App() {
         onPersist={library.recordActiveMeta}
         onDraftPersist={library.recordActiveDraft}
         onRemotePersist={library.recordActiveRemote}
-        onBackToHome={library.goHome}
+        onBackToHome={library.activeCanvasIsPending ? library.cancelActiveCanvasCreation : library.goHome}
+        onThemeStarted={library.markActiveCanvasStarted}
         theme={theme}
         onChangeTheme={setTheme}
         onImportExport={library.importCanvasExport}

@@ -117,6 +117,8 @@ describe('App behavior', () => {
 
     expect(screen.getByLabelText('思考キャンバス一覧')).toBeInTheDocument();
     expect(screen.queryByLabelText('思考テーマ')).not.toBeInTheDocument();
+    expect(screen.getByText('まだ思考キャンバスはありません。最初の思考実験を始めましょう。')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /無題のキャンバス を開く/ })).not.toBeInTheDocument();
   });
 
   test('submitting a theme opens the initial root map with that theme', async () => {
@@ -1012,6 +1014,25 @@ describe('Canvas home CRUD', () => {
 
     // A brand-new canvas lands on its blank theme form.
     expect(screen.getByLabelText('思考テーマ')).toBeInTheDocument();
+  });
+
+  test('starts a thought experiment in a separate new canvas without changing existing canvases', async () => {
+    const user = userEvent.setup();
+    seedHome([{ id: 'c-existing', title: '既存キャンバス', updatedAt: 1000 }]);
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /思考実験を始める/ }));
+    await user.type(screen.getByLabelText('思考テーマ'), '新規実験テーマ');
+    await user.click(screen.getByRole('button', { name: 'テーマを作成' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: '新規実験テーマ' })).toBeInTheDocument();
+    await waitFor(() => expect(localStorage.getItem('ideamap.canvas-index.v1')).toContain('新規実験テーマ'));
+
+    await user.click(screen.getByRole('button', { name: /キャンバス一覧/ }));
+
+    expect(screen.getByRole('button', { name: /既存キャンバス を開く/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /新規実験テーマ を開く/ })).toBeInTheDocument();
+    expect(localStorage.getItem('ideamap.canvas.c-existing.v1')).toContain('既存キャンバス');
   });
 
   test('renames a canvas from the home list', async () => {
