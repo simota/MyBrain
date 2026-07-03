@@ -836,7 +836,7 @@ fn problem(
     response
 }
 
-fn is_invalid_error(error: &str) -> bool {
+pub(crate) fn is_invalid_error(error: &str) -> bool {
     error.contains("invalid")
         || error.contains("Duplicate")
         || error.contains("missing")
@@ -844,6 +844,7 @@ fn is_invalid_error(error: &str) -> bool {
         || error.contains("Selected")
         || error.contains("Connection")
         || error.contains("Comment")
+        || error.contains("does not exist")
 }
 
 fn is_uuid(value: &str) -> bool {

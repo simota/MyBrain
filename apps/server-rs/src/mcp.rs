@@ -1363,8 +1363,7 @@ impl McpError {
 
     fn invalid_or_internal(error: impl std::fmt::Display) -> Self {
         let message = error.to_string();
-        if message.contains("invalid") || message.contains("unsafe") || message.contains("missing")
-        {
+        if crate::is_invalid_error(&message) {
             Self::schema()
         } else {
             Self::internal(message)
@@ -1400,6 +1399,24 @@ mod tests {
                 .map(|scope| scope.to_string())
                 .collect(),
             subject: "subject-1".to_string(),
+        }
+    }
+
+    #[test]
+    fn validation_failures_classify_as_schema_not_internal() {
+        // Regression: draft-validation messages carrying user/AI-supplied ids must map to a 400
+        // schema error, not a 500 internal error that eprintln!s the raw id.
+        for message in [
+            "Duplicate node id: n-42",
+            "Selected node must exist in nodes.",
+            "Node parent does not exist: p-9",
+            "Comment node does not exist: c-1",
+        ] {
+            assert_eq!(
+                McpError::invalid_or_internal(message).status,
+                StatusCode::BAD_REQUEST,
+                "expected schema error for: {message}"
+            );
         }
     }
 
