@@ -333,12 +333,18 @@ fn local_api_command(app: &tauri::AppHandle) -> Result<Command, String> {
     }
 
     let mut command = Command::new(server_entry);
-    command.current_dir(server_dir).env("NODE_ENV", "production");
+    command
+        .current_dir(server_dir)
+        .env("NODE_ENV", "production");
     Ok(command)
 }
 
 fn server_binary_name() -> &'static str {
-    if cfg!(target_os = "windows") {
+    server_binary_name_for_os(env::consts::OS)
+}
+
+fn server_binary_name_for_os(os: &str) -> &'static str {
+    if os == "windows" {
         "ideamap-server.exe"
     } else {
         "ideamap-server"
@@ -445,7 +451,10 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_desktop_api_port, reserve_loopback_port, DEFAULT_DESKTOP_API_PORT};
+    use super::{
+        parse_desktop_api_port, reserve_loopback_port, server_binary_name_for_os,
+        DEFAULT_DESKTOP_API_PORT,
+    };
     use std::net::TcpListener;
 
     #[test]
@@ -474,5 +483,12 @@ mod tests {
 
         assert_ne!(reserved, occupied_port);
         assert!(reserved > 0);
+    }
+
+    #[test]
+    fn resolves_platform_specific_server_binary_name() {
+        assert_eq!(server_binary_name_for_os("windows"), "ideamap-server.exe");
+        assert_eq!(server_binary_name_for_os("macos"), "ideamap-server");
+        assert_eq!(server_binary_name_for_os("linux"), "ideamap-server");
     }
 }

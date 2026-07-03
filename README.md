@@ -151,6 +151,14 @@ npm run desktop:dev
 
 desktop mode では Tauri がローカルAPIを既定で `http://127.0.0.1:48787` に起動し、SQLite DB は OS の app data directory 配下に置かれます。`48787` が使用中の場合だけ動的ポートへ fallback します。MCP は desktop 起動時に既定で有効化され、起動ごとの local token が runtime config に渡されます。固定 token で外部クライアントから接続する場合は `MYBRAIN_MCP_TOKEN=<token>`、ポートを変える場合は `MYBRAIN_DESKTOP_API_PORT=<port>` を指定してください。無効化したい場合は `MYBRAIN_MCP_ENABLED=false` を指定してください。
 
+内部向けの desktop packaged build:
+
+```bash
+npm run desktop:build
+```
+
+この build は `apps/server-rs` の release binary と `apps/web` の production build を作成し、Tauri bundle resources に local API sidecar を同梱します。macOS/Linux では `server-rs/ideamap-server`、Windows では `server-rs/ideamap-server.exe` が bundle 内の起動対象です。macOS の既定 internal smoke build は `.app` bundle までに限定し、DMG は `npm --workspace apps/desktop exec tauri build -- --bundles dmg` で外部配布 gate として明示的に作成します。Windows の smoke build は Windows 実機または Windows CI 上で実行し、`IDEAMAP_DESKTOP_API_BIN` を使わずに packaged app が起動することを確認してください。外部配布は macOS signing/notarization と Windows installer/code-signing readiness が通るまで release gate で止めます。
+
 検証コマンド:
 
 ```bash

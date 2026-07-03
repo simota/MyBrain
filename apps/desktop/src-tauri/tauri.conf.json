@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm --prefix ../web run dev -- --host 127.0.0.1",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeBuildCommand": "cargo build --release --manifest-path ../server-rs/Cargo.toml && npm --prefix ../web run build",
+    "beforeBuildCommand": "node scripts/build-desktop.mjs",
     "frontendDist": "../../web/dist"
   },
   "app": {
@@ -35,7 +35,7 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../../server-rs/target/release/ideamap-server": "server-rs/ideamap-server"
+      "staged/server-rs/*": "server-rs/"
     }
   }
 }
