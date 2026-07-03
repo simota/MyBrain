@@ -215,3 +215,16 @@ describe('theme-aware node surfaces', () => {
     expect(appCss).not.toMatch(/\[data-theme="postit"\]\s+\.map-node\s*\{[^}]*background:/);
   });
 });
+
+describe('top bar responsive layout', () => {
+  it('allows the shell to fit narrow windows instead of forcing the old desktop width', () => {
+    expect(appCss).toMatch(/body\s*\{[^}]*min-width: 0;/);
+    expect(appCss).toMatch(/@media \(max-width: 1180px\)\s*\{[\s\S]*\.top-bar\s*\{[\s\S]*overflow-x: auto;/);
+  });
+
+  it('keeps display filter labels visible by letting only the tab group shrink', () => {
+    expect(appCss).toMatch(/\.display-filter-tabs\s*\{[\s\S]*flex: 0 1 420px;[\s\S]*min-width: 0;/);
+    expect(appCss).toMatch(/\.display-filter-tabs \.display-filter-tab\s*\{[\s\S]*flex: 1 1 0;[\s\S]*min-width: 0;/);
+    expect(appCss).toMatch(/@media \(max-width: 1180px\)\s*\{[\s\S]*\.display-filter-tabs\s*\{[\s\S]*min-width: 240px;/);
+  });
+});

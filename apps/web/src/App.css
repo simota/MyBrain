@@ -14,7 +14,7 @@
 
 body {
   margin: 0;
-  min-width: 1180px;
+  min-width: 0;
   min-height: 100vh;
 }
 
@@ -68,6 +68,7 @@ button {
   align-items: center;
   gap: var(--space-6);
   padding: 0 var(--space-6);
+  min-width: 0;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
@@ -101,14 +102,19 @@ button {
 }
 
 .workspace-title {
+  min-width: 0;
+  overflow: hidden;
   color: var(--color-text);
   font-weight: var(--weight-bold);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .display-filter-tabs {
   display: flex;
   margin: 0 auto;
+  flex: 0 1 420px;
+  min-width: 0;
   overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -116,12 +122,15 @@ button {
 }
 
 .display-filter-tab {
+  flex: 0 0 auto;
   min-width: 118px;
+  min-height: 44px;
   padding: var(--space-2) var(--space-4);
   color: var(--color-text-secondary);
   background: transparent;
   border: 0;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .node-detail-mode-toggle {
@@ -133,6 +142,11 @@ button {
 
 .mode-toggle-icon {
   font-weight: var(--weight-bold);
+}
+
+.display-filter-tabs .display-filter-tab {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .display-filter-tab.active {
@@ -155,6 +169,74 @@ button {
   color: var(--color-surface);
   background: var(--color-primary);
   border-color: var(--color-primary);
+}
+
+@media (max-width: 1180px) {
+  .top-bar {
+    gap: var(--space-3);
+    padding: 0 var(--space-3);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .top-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .brand,
+  .secondary-action,
+  .primary-action,
+  .sync-control,
+  .top-bar > .display-filter-tab {
+    flex: 0 0 auto;
+  }
+
+  .workspace-title {
+    flex: 1 1 120px;
+  }
+
+  .display-filter-tabs {
+    flex: 0 1 360px;
+    min-width: 240px;
+    max-width: 420px;
+    margin: 0;
+  }
+
+  .display-filter-tab,
+  .secondary-action,
+  .primary-action {
+    padding-inline: var(--space-3);
+  }
+
+  .top-bar > .display-filter-tab {
+    min-width: 72px;
+  }
+}
+
+@media (max-width: 760px) {
+  .workspace-title {
+    max-width: 160px;
+  }
+
+  .display-filter-tabs {
+    flex-basis: 240px;
+    min-width: 240px;
+  }
+}
+
+@media (max-width: 560px) {
+  .brand {
+    font-size: var(--text-lg);
+  }
+
+  .workspace-title {
+    display: none;
+  }
+
+  .display-filter-tabs {
+    flex-basis: 240px;
+    min-width: 240px;
+  }
 }
 
 .sync-control {
