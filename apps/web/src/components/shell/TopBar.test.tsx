@@ -97,6 +97,25 @@ describe('TopBar chrome', () => {
 
     expect(onOpenExport).toHaveBeenCalledTimes(1);
   });
+
+  test('hides workspace controls while creating a new theme', () => {
+    render(
+      <TopBar
+        title="新しい思考テーマ"
+        displayFilter="all"
+        showNodeDetails
+        onSelectDisplayFilter={vi.fn()}
+        onToggleNodeDetails={vi.fn()}
+        workspaceControlsVisible={false}
+        onOpenExport={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('新しい思考テーマ')).toBeInTheDocument();
+    expect(screen.queryByLabelText('表示フィルター')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '出力' })).not.toBeInTheDocument();
+  });
 });
 
 describe('TopBar remote sync', () => {

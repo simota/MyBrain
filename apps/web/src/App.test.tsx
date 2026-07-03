@@ -102,7 +102,21 @@ describe('App behavior', () => {
 
     expect(screen.getByLabelText('思考テーマ')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'テーマを作成' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'キャンセル' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('表示フィルター')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '出力' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('思考キャンバス領域')).not.toBeInTheDocument();
+  });
+
+  test('cancels theme creation and returns to the canvas home', async () => {
+    const user = await renderNewCanvas();
+
+    await user.type(screen.getByLabelText('思考テーマ'), '途中のテーマ');
+    await user.click(screen.getByRole('button', { name: 'キャンセル' }));
+
+    expect(screen.getByLabelText('思考キャンバス一覧')).toBeInTheDocument();
+    expect(screen.queryByLabelText('思考テーマ')).not.toBeInTheDocument();
   });
 
   test('submitting a theme opens the initial root map with that theme', async () => {

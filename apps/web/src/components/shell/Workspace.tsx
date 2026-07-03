@@ -268,6 +268,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
           onSelectDisplayFilter={setDisplayFilter}
           onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
           onOpenExport={ideaMap.hasStarted ? () => setExportOpen(true) : undefined}
+          workspaceControlsVisible={ideaMap.hasStarted}
           onSyncNow={ideaMap.hasStarted && remoteMapId ? ideaMap.syncNow : undefined}
           syncStatus={remoteMapId ? ideaMap.remoteSaveStatus : undefined}
         />
@@ -382,9 +383,14 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
               onChange={(event) => setThemeInput(event.target.value)}
               onKeyDown={handleThemeKeyDown}
             />
-            <button type="submit" disabled={themeInput.trim().length === 0}>
-              テーマを作成
-            </button>
+            <div className="theme-form-actions">
+              <button type="submit" disabled={themeInput.trim().length === 0}>
+                テーマを作成
+              </button>
+              <button type="button" className="theme-form-cancel" onClick={onBackToHome}>
+                キャンセル
+              </button>
+            </div>
             <p className="theme-note">入力テーマを中心に、思考キャンバスで最初の思考実験を育てます。</p>
           </form>
         </main>
