@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { displayFilters, type DisplayFilterId } from '../../data/constants';
 import type { IdeaNode, NodeComment } from '../../domain/types';
 import { THEMES, type ThemeId } from '../../theme/themes';
@@ -158,6 +158,16 @@ function MemoDrawer({
   const [draft, setDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+
+  // Cancel an in-progress edit when its target comment leaves the visible set — e.g. the user
+  // selects another node (comments swap to that node's) or the comment is deleted. Without this,
+  // the stale edit box would silently resurface pre-filled when the original node is re-selected.
+  useEffect(() => {
+    if (editingId && !selectedNodeComments.some((comment) => comment.id === editingId)) {
+      setEditingId(null);
+      setEditValue('');
+    }
+  }, [editingId, selectedNodeComments]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
