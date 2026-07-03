@@ -304,7 +304,7 @@ describe('MindMapNode canvas detail display', () => {
     });
 
     const width = screen.getByRole('button').style.getPropertyValue('--node-card-width');
-    expect(Number.parseFloat(width)).toBeGreaterThan(148);
+    expect(Number.parseFloat(width)).toBeGreaterThan(124);
   });
 
   test('renders all markdown detail blocks on the node card', () => {

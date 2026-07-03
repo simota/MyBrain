@@ -700,8 +700,8 @@ export function MindMapCanvas({
             className="add-child-handle"
             type="button"
             // Anchor to the selected node's position, then offset to sit centered just below the card.
-            // Root is centered via translateX(-50%) (normal width 148, height 56); other selected
-            // nodes render as `.focus` (208×68) anchored top-left, so the centering math differs.
+            // Root is centered via translateX(-50%) (normal width 124, height 44); other selected
+            // nodes render as `.focus` (172×56) anchored top-left, so the centering math differs.
             style={{
               ...selectedNode.position,
               transform: addChildHandleTransform(

@@ -87,23 +87,23 @@ describe('snap', () => {
 describe('nodeDimensionsPx', () => {
   it('returns focused dimensions when selected', () => {
     const dim = nodeDimensionsPx(baseNode, true);
-    expect(dim.width).toBe(208);
-    expect(dim.height).toBe(68);
+    expect(dim.width).toBe(172);
+    expect(dim.height).toBe(56);
   });
   it('returns normal dimensions for an unselected node without subitems', () => {
     const dim = nodeDimensionsPx(baseNode, false);
-    expect(dim.width).toBe(148);
-    expect(dim.height).toBe(56);
+    expect(dim.width).toBe(124);
+    expect(dim.height).toBe(44);
   });
   it('returns child width with normal height for a node with subitems', () => {
     const dim = nodeDimensionsPx(nodeWithSubitems, false);
-    expect(dim.width).toBe(164);
-    expect(dim.height).toBe(56);
+    expect(dim.width).toBe(138);
+    expect(dim.height).toBe(44);
   });
   it('selected takes priority over subitems', () => {
     const dim = nodeDimensionsPx(nodeWithSubitems, true);
-    expect(dim.width).toBe(208);
-    expect(dim.height).toBe(68);
+    expect(dim.width).toBe(172);
+    expect(dim.height).toBe(56);
   });
   it('widens a detailed markdown node when details are visible', () => {
     const detailedNode: IdeaNode = {
@@ -116,9 +116,9 @@ describe('nodeDimensionsPx', () => {
 
     const dim = nodeDimensionsPx(detailedNode, false, { showDetails: true });
 
-    expect(dim.width).toBeGreaterThan(148);
+    expect(dim.width).toBeGreaterThan(124);
     expect(dim.width).toBeLessThanOrEqual(380);
-    expect(dim.height).toBe(56);
+    expect(dim.height).toBe(44);
   });
   it('keeps detailed content at the base width when details are hidden', () => {
     const detailedNode: IdeaNode = {
@@ -126,7 +126,7 @@ describe('nodeDimensionsPx', () => {
       description: '長めの概要があっても詳細表示がオフならキャンバスカード幅は通常寸法のまま',
     };
 
-    expect(nodeDimensionsPx(detailedNode, false, { showDetails: false }).width).toBe(148);
+    expect(nodeDimensionsPx(detailedNode, false, { showDetails: false }).width).toBe(124);
   });
 });
 
@@ -137,14 +137,14 @@ describe('nodeDimensionsPx', () => {
 describe('centerOffset', () => {
   it('returns half the node size as a % of canvas for a normal node', () => {
     const off = centerOffset(baseNode, false, CANVAS);
-    // normal: 148×56; canvas: 1000×800
-    expect(off.x).toBeCloseTo((148 / 2 / 1000) * 100);
-    expect(off.y).toBeCloseTo((56 / 2 / 800) * 100);
+    // normal: 124×44; canvas: 1000×800
+    expect(off.x).toBeCloseTo((124 / 2 / 1000) * 100);
+    expect(off.y).toBeCloseTo((44 / 2 / 800) * 100);
   });
   it('uses focused dimensions when selected', () => {
     const off = centerOffset(baseNode, true, CANVAS);
-    expect(off.x).toBeCloseTo((208 / 2 / 1000) * 100);
-    expect(off.y).toBeCloseTo((68 / 2 / 800) * 100);
+    expect(off.x).toBeCloseTo((172 / 2 / 1000) * 100);
+    expect(off.y).toBeCloseTo((56 / 2 / 800) * 100);
   });
   it('uses detail-aware width for horizontal drag offsets', () => {
     const detailedNode: IdeaNode = {
@@ -159,7 +159,7 @@ describe('centerOffset', () => {
     const off = centerOffset(detailedNode, false, CANVAS, { showDetails: true });
 
     expect(off.x).toBeCloseTo((width / 2 / 1000) * 100);
-    expect(off.y).toBeCloseTo((56 / 2 / 800) * 100);
+    expect(off.y).toBeCloseTo((44 / 2 / 800) * 100);
   });
 });
 
@@ -397,10 +397,10 @@ describe('viewportCenteredOn', () => {
 
 describe('addChildHandleTransform', () => {
   it('returns the correct transform for root (normal card, centred via -50%)', () => {
-    expect(addChildHandleTransform(true)).toBe('translate(-50%, 62px)');
+    expect(addChildHandleTransform(true)).toBe('translate(-50%, 50px)');
   });
 
   it('returns the correct transform for a non-root selected node (focus card, top-left anchored)', () => {
-    expect(addChildHandleTransform(false)).toBe('translate(calc(104px - 50%), 74px)');
+    expect(addChildHandleTransform(false)).toBe('translate(calc(86px - 50%), 62px)');
   });
 });

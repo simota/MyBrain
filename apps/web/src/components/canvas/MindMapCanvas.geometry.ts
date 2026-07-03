@@ -267,8 +267,8 @@ const HANDLE_GAP_PX = 6;
 // half the focus width.
 //
 // For the current design tokens this produces byte-identical output to the previous hardcoded strings:
-//   isRoot=true  → 'translate(-50%, 62px)'   (56 + 6)
-//   isRoot=false → 'translate(calc(104px - 50%), 74px)'  (208/2 + 6; 68 + 6)
+//   isRoot=true  → 'translate(-50%, 50px)'   (44 + 6)
+//   isRoot=false → 'translate(calc(86px - 50%), 62px)'  (172/2 + 6; 56 + 6)
 export function addChildHandleTransform(isRoot: boolean, nodeWidthPx = tokens.node.focused.width): string {
   if (isRoot) {
     const yPx = tokens.node.normal.height + HANDLE_GAP_PX;

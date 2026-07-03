@@ -416,17 +416,17 @@
   },
   "node": {
     "normal": {
-      "width": 148,
-      "height": 56
+      "width": 124,
+      "height": 44
     },
     "focused": {
-      "width": 208,
-      "height": 68
-        },
-        "child": {
-            "width": 164
-        }
+      "width": 172,
+      "height": 56
     },
+    "child": {
+      "width": 138
+    }
+  },
   "typography": {
     "fontFamily": "Inter, Noto Sans JP, system-ui, sans-serif",
     "size": {
