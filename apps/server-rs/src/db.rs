@@ -6,6 +6,7 @@ use crate::models::{
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs,
@@ -22,6 +23,7 @@ pub struct Db {
 #[derive(Debug)]
 pub enum SaveResult {
     Ok(PersistedMapDocument),
+    Replayed { map_id: String, revision: i64 },
     Conflict,
     NotFound,
 }
@@ -96,6 +98,85 @@ mod regression_tests {
             handle.join().unwrap();
         }
     }
+
+    #[test]
+    fn put_receipts_survive_restart_and_do_not_overwrite_intervening_edits() {
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("file:{}", directory.path().join("test.db").display());
+        let db = Db::open(&url, false).unwrap();
+        let map = db.create_map("test", "theme").unwrap();
+        let request_id = Uuid::new_v4().to_string();
+        assert!(matches!(
+            db.save_map_idempotent("test", &map.id, &draft("first"), Some(1), Some(&request_id))
+                .unwrap(),
+            SaveResult::Ok(_)
+        ));
+        drop(db);
+        let db = Db::open(&url, false).unwrap();
+        assert!(matches!(
+            db.save_map("test", &map.id, &draft("external"), Some(2))
+                .unwrap(),
+            SaveResult::Ok(_)
+        ));
+        assert!(matches!(
+            db.save_map_idempotent("test", &map.id, &draft("first"), Some(1), Some(&request_id))
+                .unwrap(),
+            SaveResult::Replayed { revision: 2, .. }
+        ));
+        assert!(matches!(
+            db.save_map_idempotent(
+                "test",
+                &map.id,
+                &draft("different"),
+                Some(1),
+                Some(&request_id)
+            )
+            .unwrap(),
+            SaveResult::Conflict
+        ));
+        assert_eq!(
+            db.get_map("test", &map.id)
+                .unwrap()
+                .unwrap()
+                .map
+                .summary
+                .title,
+            "external"
+        );
+    }
+
+    #[test]
+    fn imports_round_trip_comment_timestamps_and_coordinate_units() {
+        let db = Db::open("file::memory:", false).unwrap();
+        let mut source = draft("backup");
+        source.nodes[0].position.left =
+            Some(crate::models::CssCoordinate::String("100px".to_string()));
+        source.node_comments[0].created_at = Some("2019-03-04T05:06:07Z".to_string());
+        source.node_comments[0].created_at_label = "過去のメモ".to_string();
+        let (id, _) = db
+            .import_local_draft(
+                "test",
+                &ImportLocalDraftRequest {
+                    draft: source,
+                    import_id: None,
+                },
+            )
+            .unwrap();
+        let saved = db.get_map("test", &id).unwrap().unwrap();
+        assert_eq!(saved.node_comments[0].created_at, "2019-03-04T05:06:07Z");
+        assert_eq!(
+            saved.node_comments[0].created_at_label.as_deref(),
+            Some("過去のメモ")
+        );
+        assert_ne!(
+            saved.node_comments[0].created_at,
+            saved.node_comments[0].updated_at
+        );
+        assert_eq!(
+            saved.nodes[0].rich_content_json.as_ref().unwrap()["position"]["left"],
+            "100px"
+        );
+    }
 }
 
 impl Db {
@@ -160,7 +241,24 @@ impl Db {
         draft: &LocalIdeaMapDraft,
         expected_revision: Option<i64>,
     ) -> Result<SaveResult, String> {
+        self.save_map_idempotent(_subject, map_id, draft, expected_revision, None)
+    }
+
+    pub fn save_map_idempotent(
+        &self,
+        _subject: &str,
+        map_id: &str,
+        draft: &LocalIdeaMapDraft,
+        expected_revision: Option<i64>,
+        request_id: Option<&str>,
+    ) -> Result<SaveResult, String> {
         validate_draft(draft)?;
+        if let Some(id) = request_id {
+            Uuid::parse_str(id).map_err(|_| "invalid request id")?;
+        }
+        let payload =
+            serde_json::to_vec(&(draft, expected_revision)).map_err(|_| "invalid save JSON")?;
+        let fingerprint = format!("{:x}", Sha256::digest(&payload));
         let document = to_persistence_document(draft);
         let mut conn = self.lock()?;
         let changed = {
@@ -170,6 +268,22 @@ impl Db {
             let Some(existing) = existing else {
                 return Ok(SaveResult::NotFound);
             };
+            if let Some(id) = request_id {
+                let receipt: Option<(String, i64)> = conn.query_row(
+                    "SELECT fingerprint, revision FROM map_save_receipts WHERE map_id = ?1 AND request_id = ?2",
+                    params![map_id, id], |row| Ok((row.get(0)?, row.get(1)?)),
+                ).optional().map_err(|error| error.to_string())?;
+                if let Some((saved_fingerprint, revision)) = receipt {
+                    return Ok(if saved_fingerprint == fingerprint {
+                        SaveResult::Replayed {
+                            map_id: map_id.to_string(),
+                            revision,
+                        }
+                    } else {
+                        SaveResult::Conflict
+                    });
+                }
+            }
             if expected_revision.is_some_and(|revision| revision != existing.revision) {
                 let _ = load_map_document(&conn, map_id).map_err(|error| error.to_string())?;
                 return Ok(SaveResult::Conflict);
@@ -178,6 +292,12 @@ impl Db {
             let tx = conn.transaction().map_err(|error| error.to_string())?;
             let changed = save_map_tx(&tx, map_id, existing.revision, &document)
                 .map_err(|error| error.to_string())?;
+            if changed {
+                if let Some(id) = request_id {
+                    tx.execute("INSERT INTO map_save_receipts (map_id, request_id, fingerprint, revision) VALUES (?1, ?2, ?3, ?4)",
+                        params![map_id, id, fingerprint, existing.revision + 1]).map_err(|error| error.to_string())?;
+                }
+            }
             tx.commit().map_err(|error| error.to_string())?;
             changed
         };
@@ -394,8 +514,26 @@ fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
         CREATE UNIQUE INDEX IF NOT EXISTS "node_comments_node_id_local_id_key" ON "node_comments"("node_id", "local_id");
         CREATE INDEX IF NOT EXISTS "node_comments_deleted_at_idx" ON "node_comments"("deleted_at");
         INSERT OR IGNORE INTO "_mybrain_migrations" ("name") VALUES ('rust_final_schema');
+        CREATE TABLE IF NOT EXISTS map_save_receipts (
+            map_id TEXT NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+            request_id TEXT NOT NULL,
+            fingerprint TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            PRIMARY KEY (map_id, request_id)
+        );
         "#,
     )?;
+    if !conn
+        .prepare(
+            "SELECT 1 FROM pragma_table_info('node_comments') WHERE name = 'created_at_label'",
+        )?
+        .exists([])?
+    {
+        conn.execute(
+            "ALTER TABLE node_comments ADD COLUMN created_at_label TEXT",
+            [],
+        )?;
+    }
     drop_legacy_mode_column(conn)
 }
 
@@ -514,7 +652,7 @@ fn query_comments(conn: &Connection, map_id: &str) -> rusqlite::Result<Vec<Persi
     let mut stmt = conn.prepare(
         r#"SELECT node_comments.id, node_comments.local_id, node_comments.node_id, node_comments.body,
                   node_comments.commenter_label, node_comments.scope, node_comments.created_by,
-                  node_comments.created_at, node_comments.updated_at
+                  node_comments.created_at, node_comments.updated_at, node_comments.created_at_label
            FROM node_comments
            JOIN nodes ON nodes.id = node_comments.node_id
            WHERE node_comments.deleted_at IS NULL AND nodes.map_id = ?1
@@ -531,6 +669,7 @@ fn query_comments(conn: &Connection, map_id: &str) -> rusqlite::Result<Vec<Persi
             created_by: row.get(6)?,
             created_at: row.get(7)?,
             updated_at: row.get(8)?,
+            created_at_label: row.get(9)?,
         })
     })?;
     rows.collect()
@@ -750,14 +889,14 @@ fn insert_comments(
             .optional()?;
         if let Some(id) = existing {
             tx.execute(
-                "UPDATE node_comments SET body = ?1, commenter_label = ?2, scope = ?3, created_by = ?4, updated_at = ?5, deleted_at = NULL WHERE id = ?6",
-                params![comment.body, comment.commenter_label, comment.scope, comment.created_by, now, id],
+                "UPDATE node_comments SET body = ?1, commenter_label = ?2, scope = ?3, created_by = ?4, updated_at = ?5, deleted_at = NULL, created_at_label = ?7 WHERE id = ?6",
+                params![comment.body, comment.commenter_label, comment.scope, comment.created_by, now, id, comment.created_at_label],
             )?;
             continue;
         }
         tx.execute(
-            r#"INSERT INTO node_comments (id, node_id, local_id, body, commenter_label, scope, created_by, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)"#,
+            r#"INSERT INTO node_comments (id, node_id, local_id, body, commenter_label, scope, created_by, created_at, updated_at, created_at_label)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?8, ?10)"#,
             params![
                 Uuid::new_v4().to_string(),
                 node_id,
@@ -767,6 +906,8 @@ fn insert_comments(
                 comment.scope,
                 comment.created_by,
                 now,
+                comment.created_at.as_deref().unwrap_or(&now),
+                comment.created_at_label,
             ],
         )?;
     }

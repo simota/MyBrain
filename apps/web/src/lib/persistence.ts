@@ -7,6 +7,7 @@ import type {
 } from '../domain/types';
 import type { PromptActionId } from '../data/constants';
 import { getDesktopRuntimeConfig } from './desktopRuntime';
+import { draftFitsRequest, isNodePosition } from '../domain/draftValidation';
 
 const DEFAULT_BROWSER_API_BASE_URL = 'http://localhost:8787';
 const DEFAULT_LOCAL_SUBJECT = 'local|default';
@@ -26,7 +27,7 @@ export interface RemoteMapSummary {
 
 export type PersistenceListResult = { status: 'ok'; maps: RemoteMapSummary[] } | { status: 'unavailable' };
 export type PersistenceLoadResult = { status: 'ok'; draft: LocalIdeaMapDraft; remote: RemoteMapRef; updatedAt?: string } | { status: 'unavailable' };
-export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'conflict' } | { status: 'unavailable' };
+export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'conflict' | 'invalid' | 'too_large' | 'unavailable' };
 export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailable' };
 export type PersistenceCreateResult = { status: 'ok'; map: RemoteMapSummary } | { status: 'unavailable' };
 
@@ -68,7 +69,7 @@ export interface PersistenceClient {
   getMap(input: { mapId: string }): Promise<PersistenceLoadResult>;
   createMap(input: { title: string }): Promise<PersistenceCreateResult>;
   importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult>;
-  saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult>;
+  saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number; requestId?: string }): Promise<PersistenceSyncResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
   setCurrentMapContext(input: CurrentMapContextInput): Promise<PersistenceMutationResult>;
   clearCurrentMapContext?(input: { sessionId: string }): Promise<PersistenceMutationResult>;
@@ -90,6 +91,8 @@ export function getLocalPersistenceSubject(): string {
 }
 
 export async function getBrowserAuthToken(): Promise<string | null> {
+  const desktop = getDesktopRuntimeConfig();
+  if (desktop?.desktopMode) return desktop.apiToken ?? null;
   const configuredToken = (await configuredAuthTokenProvider?.())?.trim();
   if (configuredToken) return configuredToken;
 
@@ -201,7 +204,7 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
       ...uiMetadata,
       type: enumValue(node.type, nodeTypes, 'idea'),
       description: stringValue(node.description),
-      position: {
+      position: isRecord(node.rich_content_json) && isNodePosition(node.rich_content_json.position) ? node.rich_content_json.position : {
         left: percentPosition(node.position_x, 50),
         top: percentPosition(node.position_y, 10),
       },
@@ -244,7 +247,8 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
           nodeId,
           body: stringValue(comment.body),
           commenterLabel: stringValue(comment.commenter_label, 'MCP'),
-          createdAtLabel: stringValue(comment.created_at, new Date().toISOString()),
+          createdAtLabel: stringValue(comment.created_at_label, stringValue(comment.created_at, new Date().toISOString())),
+          createdAt: stringValue(comment.created_at, new Date().toISOString()),
           scope: stringValue(comment.scope, 'mcp'),
           createdBy: enumValue(comment.created_by, createdByValues, 'user'),
         }]
@@ -298,6 +302,7 @@ export class HttpPersistenceClient implements PersistenceClient {
   }
 
   async importLocalDraft(input: { draft: unknown; importId?: string }): Promise<PersistenceSyncResult> {
+    if (!draftFitsRequest(input.draft)) return { status: 'too_large' };
     const response = await this.request('/v1/maps:import-local-draft', {
       method: 'POST',
       body: JSON.stringify({
@@ -305,22 +310,23 @@ export class HttpPersistenceClient implements PersistenceClient {
         ...(input.importId ? { import_id: input.importId } : {}),
       }),
     });
-    if (!response?.ok) return { status: 'unavailable' };
+    if (!response?.ok) return syncFailure(response);
 
     const remote = importedMapRef(await response.json());
     return remote ? { status: 'ok', remote } : { status: 'unavailable' };
   }
 
-  async saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult> {
+  async saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number; requestId?: string }): Promise<PersistenceSyncResult> {
+    if (!draftFitsRequest(input.draft)) return { status: 'too_large' };
     const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}`, {
       method: 'PUT',
       body: JSON.stringify({
         draft: input.draft,
         ...(typeof input.expectedRevision === 'number' ? { expected_revision: input.expectedRevision } : {}),
+        ...(input.requestId ? { request_id: input.requestId } : {}),
       }),
     });
-    if (response?.status === 409) return { status: 'conflict' };
-    if (!response?.ok) return { status: 'unavailable' };
+    if (!response?.ok) return syncFailure(response);
 
     const remote = savedMapRef(await response.json());
     return remote ? { status: 'ok', remote } : { status: 'unavailable' };
@@ -414,6 +420,13 @@ export class HttpPersistenceClient implements PersistenceClient {
       return null;
     }
   }
+}
+
+function syncFailure(response: Response | null): PersistenceSyncResult {
+  if (response?.status === 409) return { status: 'conflict' };
+  if (response?.status === 413) return { status: 'too_large' };
+  if (response?.status === 400 || response?.status === 422) return { status: 'invalid' };
+  return { status: 'unavailable' };
 }
 
 function mapChangeEventFromMessage(event: Event): MapChangeEvent {

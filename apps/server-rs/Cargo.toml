@@ -26,5 +26,6 @@ tower-http = { version = "0.6", features = ["cors", "trace"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 
 [dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 jsonschema = { version = "0.55", default-features = false }
 tempfile = "3"

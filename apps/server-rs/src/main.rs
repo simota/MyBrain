@@ -7,8 +7,9 @@ mod models;
 use auth::AuthConfig;
 use axum::{
     body::Bytes,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, Path, Request, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+    middleware::{self, Next},
     response::{
         sse::{Event, KeepAlive, Sse},
         IntoResponse, Response,
@@ -87,6 +88,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         desktop_current_map_context: Arc::new(Mutex::new(None)),
         rate_limiter: Arc::new(Mutex::new(HashMap::new())),
     };
+    if state.auth.personal_subject.is_some() && state.auth.local_api_token.is_none() {
+        return Err(
+            "Personal mode requires IDEAMAP_LOCAL_API_TOKEN (at least 32 characters).".into(),
+        );
+    }
     let app = app(state);
     let listener = tokio::net::TcpListener::bind(format!("{host}:{port}")).await?;
     let addr = listener.local_addr()?;
@@ -122,22 +128,17 @@ fn app(state: AppState) -> Router {
         .route("/v1/account:delete-data", post(delete_account_data))
         .route("/mcp", get(mcp::get_mcp).post(mcp::post_mcp))
         .fallback(not_found)
+        .layer(DefaultBodyLimit::max(models::MAX_DRAFT_JSON_BYTES + 4096))
+        .layer(middleware::from_fn_with_state(
+            RequestPolicy::from_env(state.auth.clone()),
+            guard_request,
+        ))
         .layer(cors_layer())
         .with_state(state)
 }
 
 fn cors_layer() -> CorsLayer {
-    let mut origins = vec![
-        HeaderValue::from_static("http://localhost:5173"),
-        HeaderValue::from_static("http://127.0.0.1:5173"),
-    ];
-    if let Ok(configured) = env::var("IDEAMAP_CORS_ORIGINS") {
-        origins.extend(
-            configured
-                .split(',')
-                .filter_map(|origin| HeaderValue::from_str(origin.trim()).ok()),
-        );
-    }
+    let origins = allowed_origins();
     CorsLayer::new()
         .allow_origin(origins)
         .allow_methods([
@@ -154,6 +155,112 @@ fn cors_layer() -> CorsLayer {
             header::HeaderName::from_static("x-request-id"),
         ])
         .max_age(Duration::from_secs(600))
+}
+
+fn allowed_origins() -> Vec<HeaderValue> {
+    let mut origins = vec![
+        HeaderValue::from_static("http://localhost:5173"),
+        HeaderValue::from_static("http://127.0.0.1:5173"),
+    ];
+    if let Ok(configured) = env::var("IDEAMAP_CORS_ORIGINS") {
+        origins.extend(
+            configured
+                .split(',')
+                .filter_map(|origin| HeaderValue::from_str(origin.trim()).ok()),
+        );
+    }
+    origins
+}
+
+#[derive(Clone)]
+struct RequestPolicy {
+    origins: Vec<HeaderValue>,
+    hosts: Vec<String>,
+    auth: AuthConfig,
+}
+
+impl RequestPolicy {
+    fn from_env(auth: AuthConfig) -> Self {
+        Self {
+            auth,
+            origins: allowed_origins(),
+            hosts: env::var("IDEAMAP_ALLOWED_HOSTS")
+                .unwrap_or_else(|_| "localhost,127.0.0.1,[::1]".to_string())
+                .split(',')
+                .map(|host| host.trim().to_ascii_lowercase())
+                .collect(),
+        }
+    }
+}
+
+async fn guard_request(
+    State(policy): State<RequestPolicy>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let headers = request.headers();
+    let host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .and_then(|host| host.parse::<axum::http::uri::Authority>().ok());
+    if !host.is_some_and(|host| {
+        policy
+            .hosts
+            .iter()
+            .any(|allowed| host.host().eq_ignore_ascii_case(allowed))
+    }) || headers
+        .get(header::ORIGIN)
+        .is_some_and(|origin| !policy.origins.contains(origin))
+    {
+        return problem(
+            headers,
+            StatusCode::FORBIDDEN,
+            request.uri().path(),
+            "REQUEST_ORIGIN_REJECTED",
+            "Request Rejected",
+            "The request Host or Origin is not allowed.",
+        );
+    }
+    if request.uri().path().starts_with("/v1/")
+        && (matches!(*request.method(), Method::POST | Method::PUT)
+            || (*request.method() == Method::DELETE
+                && request.uri().path() == "/v1/desktop/current-map-context"))
+        && !headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| {
+                value
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .eq_ignore_ascii_case("application/json")
+            })
+    {
+        return problem(
+            headers,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            request.uri().path(),
+            "JSON_REQUIRED",
+            "JSON Required",
+            "Use Content-Type: application/json.",
+        );
+    }
+    if request.uri().path().starts_with("/v1/")
+        && request.uri().path() != "/v1/healthz"
+        && (policy.auth.local_api_token.is_some() || policy.auth.personal_subject.is_some())
+        && policy.auth.resolve(headers).is_none()
+    {
+        return problem(
+            headers,
+            StatusCode::UNAUTHORIZED,
+            request.uri().path(),
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A valid local API bearer token is required.",
+        );
+    }
+    next.run(request).await
 }
 
 async fn healthz() -> Json<Value> {
@@ -432,10 +539,13 @@ async fn save_map(
     let Ok(input) = parse_json::<SaveMapRequest>(&body) else {
         return invalid_input(&headers, &format!("/v1/maps/{map_id}"));
     };
-    match state
-        .db
-        .save_map(&subject, &map_id, &input.draft, input.expected_revision)
-    {
+    match state.db.save_map_idempotent(
+        &subject,
+        &map_id,
+        &input.draft,
+        input.expected_revision,
+        input.request_id.as_deref(),
+    ) {
         Ok(SaveResult::Ok(document)) => {
             state.events.publish(
                 "rest:save_map",
@@ -443,6 +553,9 @@ async fn save_map(
                 Some(document.map.summary.revision),
             );
             Json(document).into_response()
+        }
+        Ok(SaveResult::Replayed { map_id, revision }) => {
+            Json(json!({ "map": { "id": map_id, "revision": revision } })).into_response()
         }
         Ok(SaveResult::Conflict) => problem(
             &headers,
@@ -922,6 +1035,137 @@ async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tower::ServiceExt;
+
+    const TEST_TOKEN: &str = "test-only-local-token-00000000000000000000";
+
+    fn personal_test_state() -> AppState {
+        AppState {
+            db: Db::open("file::memory:", false).unwrap(),
+            auth: AuthConfig {
+                local_api_token: Some(TEST_TOKEN.to_string()),
+                token_secret: None,
+                allow_trusted_header: true,
+                personal_subject: Some("local|default".to_string()),
+            },
+            events: EventBus::new(),
+            mcp_runtime: None,
+            desktop_current_map_context: Arc::new(Mutex::new(None)),
+            rate_limiter: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    #[tokio::test]
+    async fn destructive_rest_requests_require_token_origin_host_and_json() {
+        let state = personal_test_state();
+        state.db.create_map("test", "retain").unwrap();
+        let router = app(state.clone());
+        for (token, origin, host, content_type, expected) in [
+            (
+                None,
+                "http://localhost:5173",
+                "localhost:8787",
+                "application/json",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Some("wrong"),
+                "http://localhost:5173",
+                "localhost:8787",
+                "application/json",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Some(TEST_TOKEN),
+                "https://external.test",
+                "localhost:8787",
+                "application/json",
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                Some(TEST_TOKEN),
+                "http://localhost:5173",
+                "rebound.test:8787",
+                "application/json",
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                Some(TEST_TOKEN),
+                "http://localhost:5173",
+                "localhost:8787",
+                "text/plain",
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ),
+        ] {
+            let mut request = axum::http::Request::builder()
+                .method("POST")
+                .uri("/v1/account:delete-data")
+                .header("host", host)
+                .header("origin", origin)
+                .header("content-type", content_type)
+                .header("x-ideamap-subject", "test");
+            if let Some(token) = token {
+                request = request.header("authorization", format!("Bearer {token}"));
+            }
+            let response = router
+                .clone()
+                .oneshot(
+                    request
+                        .body(axum::body::Body::from(
+                            r#"{"confirm":"delete-my-account-data"}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
+            assert_eq!(state.db.list_maps("test").unwrap().len(), 1);
+        }
+        let request = axum::http::Request::builder()
+            .method("POST")
+            .uri("/v1/account:delete-data")
+            .header("host", "localhost:8787")
+            .header("content-type", "application/json; charset=utf-8")
+            .header("authorization", format!("Bearer {TEST_TOKEN}"))
+            .body(axum::body::Body::from(
+                r#"{"confirm":"delete-my-account-data"}"#,
+            ))
+            .unwrap();
+        assert_eq!(
+            router.oneshot(request).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert!(state.db.list_maps("test").unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn large_valid_drafts_reach_the_handler_and_oversized_bodies_are_rejected() {
+        let state = personal_test_state();
+        let nodes: Vec<_> = (0..110).map(|i| json!({"id":format!("n-{i}"),"label":"text","createdBy":"user","position":{"left":"100px"},
+            "markdownContent":{"body":"a".repeat(20_000),"updatedAt":"2020-01-01T00:00:00Z"}})).collect();
+        let body = json!({"draft":{"version":1,"hasStarted":true,"theme":"large","nodes":nodes,"connections":[],"nodeComments":[],"selectedNodeId":"n-0","selectedPromptActionId":"customer_profile"}}).to_string();
+        assert!(body.len() > 2 * 1024 * 1024);
+        for (body, status) in [
+            (body, StatusCode::CREATED),
+            (
+                "x".repeat(models::MAX_DRAFT_JSON_BYTES + 4097),
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+        ] {
+            let request = axum::http::Request::builder()
+                .method("POST")
+                .uri("/v1/maps:import-local-draft")
+                .header("host", "localhost:8787")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {TEST_TOKEN}"))
+                .body(axum::body::Body::from(body))
+                .unwrap();
+            assert_eq!(
+                app(state.clone()).oneshot(request).await.unwrap().status(),
+                status
+            );
+        }
+    }
 
     #[test]
     fn mock_map_contains_ai_v1_schema() {
@@ -936,6 +1180,7 @@ mod tests {
         let state = AppState {
             db: Db::open("file::memory:", false).expect("test db"),
             auth: AuthConfig {
+                local_api_token: None,
                 token_secret: None,
                 allow_trusted_header: true,
                 personal_subject: None,

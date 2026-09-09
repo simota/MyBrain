@@ -8,6 +8,11 @@ STATIC_URL := http://localhost:8000/prototype/static_mockup.html
 DATABASE_URL ?= file:./.data/ideamap.dev.db
 SQLITE_DB_FILE ?= .data/ideamap.dev.db
 IDEAMAP_AUTH_PERSONAL_MODE ?= true
+# Personal REST mode requires a token of at least 32 characters. dev-all generates one per run.
+# Set IDEAMAP_LOCAL_API_TOKEN and VITE_IDEAMAP_DEV_AUTH_TOKEN to the same value for separate servers.
+export IDEAMAP_LOCAL_API_TOKEN
+IDEAMAP_ALLOWED_HOSTS ?= localhost,127.0.0.1,[::1]
+export IDEAMAP_ALLOWED_HOSTS
 VITE_API_BASE_URL ?= http://localhost:8787
 
 .DEFAULT_GOAL := help
@@ -26,6 +31,7 @@ dev-web: ## Start the Vite web dev server.
 	$(NPM) run dev
 
 dev-server: db-ensure ## Start the Rust API dev server; health: http://localhost:8787/v1/healthz.
+	@if [ '$(IDEAMAP_AUTH_PERSONAL_MODE)' = true ] && [ "$${#IDEAMAP_LOCAL_API_TOKEN}" -lt 32 ]; then echo 'Set IDEAMAP_LOCAL_API_TOKEN (at least 32 characters), or use make dev-all.'; exit 1; fi
 	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' cargo run --manifest-path apps/server-rs/Cargo.toml
 
 dev-desktop: ## Start the Tauri desktop app.
@@ -33,8 +39,9 @@ dev-desktop: ## Start the Tauri desktop app.
 
 dev-all: db-ensure ## Start web and API dev servers together.
 	@set -e; \
-	DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' cargo run --manifest-path apps/server-rs/Cargo.toml & server_pid=$$!; \
-	VITE_API_BASE_URL='$(VITE_API_BASE_URL)' $(NPM) --workspace apps/web run dev & web_pid=$$!; \
+	local_api_token="$${IDEAMAP_LOCAL_API_TOKEN:-$$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')}"; \
+	IDEAMAP_LOCAL_API_TOKEN="$$local_api_token" DATABASE_URL='$(DATABASE_URL)' IDEAMAP_AUTH_PERSONAL_MODE='$(IDEAMAP_AUTH_PERSONAL_MODE)' cargo run --manifest-path apps/server-rs/Cargo.toml & server_pid=$$!; \
+	VITE_IDEAMAP_DEV_AUTH_TOKEN="$$local_api_token" VITE_API_BASE_URL='$(VITE_API_BASE_URL)' $(NPM) --workspace apps/web run dev & web_pid=$$!; \
 	trap 'kill $$server_pid $$web_pid 2>/dev/null || true' INT TERM EXIT; \
 	wait $$server_pid $$web_pid
 

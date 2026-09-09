@@ -1,6 +1,7 @@
 import type { LocalIdeaMapDraft, PersistenceSyncResult, RemoteMapRef } from './persistence';
 
-export type MapSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
+export type MapSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured' | 'invalid' | 'too_large';
+export interface SaveAttempt { draft: LocalIdeaMapDraft; revision?: number; requestId: string }
 export const sameDraft = (a: LocalIdeaMapDraft | undefined, b: LocalIdeaMapDraft) => JSON.stringify(a) === JSON.stringify(b);
 
 // Owned by the library, so navigation never cancels an outstanding document save.
@@ -11,21 +12,26 @@ export class MapSaveQueue {
   private running: Promise<void> | undefined;
   private stopped = false;
   private blocked = false;
+  private rejected: LocalIdeaMapDraft | undefined;
+  private attempt: SaveAttempt | undefined;
   revision?: number;
 
   constructor(private readonly options: {
     revision?: number;
     confirmed?: LocalIdeaMapDraft;
-    save: (draft: LocalIdeaMapDraft, revision?: number) => Promise<PersistenceSyncResult>;
+    save: (draft: LocalIdeaMapDraft, revision?: number, requestId?: string) => Promise<PersistenceSyncResult>;
+    attempt?: SaveAttempt;
+    onAttempt?: (attempt: SaveAttempt | undefined) => void;
     onSaved: (draft: LocalIdeaMapDraft, remote: RemoteMapRef) => void;
     onStatus: (status: MapSaveStatus) => void;
   }) {
     this.revision = options.revision;
     this.confirmed = options.confirmed;
+    this.attempt = options.attempt;
   }
 
   get busy() { return Boolean(this.running); }
-  get dirty() { return Boolean(this.pending || this.running); }
+  get dirty() { return Boolean(this.pending || this.running || this.attempt); }
 
   acknowledge(draft: LocalIdeaMapDraft, revision?: number) {
     if (this.dirty || this.blocked) return;
@@ -35,6 +41,8 @@ export class MapSaveQueue {
 
   enqueue(draft: LocalIdeaMapDraft) {
     if (this.stopped) return;
+    if (sameDraft(this.rejected, draft)) return;
+    this.rejected = undefined;
     if (!this.dirty && sameDraft(this.confirmed, draft)) return;
     this.pending = draft;
     if (this.blocked) return;
@@ -47,19 +55,31 @@ export class MapSaveQueue {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     if (this.running) return this.running;
-    if (this.stopped || this.blocked || !this.pending) return Promise.resolve();
+    if (this.stopped || this.blocked || (!this.pending && !this.attempt)) return Promise.resolve();
     this.running = this.drain().finally(() => { this.running = undefined; });
     return this.running;
   }
 
   private async drain() {
-    while (this.pending && !this.stopped && !this.blocked) {
-      const draft = this.pending;
-      this.pending = undefined;
+    while ((this.pending || this.attempt) && !this.stopped && !this.blocked) {
+      if (!this.attempt) {
+        this.attempt = { draft: this.pending!, revision: this.revision, requestId: crypto.randomUUID() };
+        this.pending = undefined;
+        this.options.onAttempt?.(this.attempt);
+      }
+      const { draft, revision, requestId } = this.attempt;
       this.options.onStatus('saving');
-      const result = await this.options.save(draft, this.revision).catch(() => ({ status: 'unavailable' as const }));
+      const result = await this.options.save(draft, revision, requestId).catch(() => ({ status: 'unavailable' as const }));
       if (result.status !== 'ok') {
-        this.pending ??= draft;
+        if (result.status === 'invalid' || result.status === 'too_large') {
+          this.rejected = draft;
+          this.attempt = undefined;
+          this.options.onAttempt?.(undefined);
+          this.options.onStatus(result.status);
+          if (this.pending && !sameDraft(this.pending, draft)) continue;
+          this.pending = undefined;
+          break;
+        }
         this.blocked = result.status === 'conflict';
         this.options.onStatus(this.blocked ? 'conflict' : 'failed');
         break;
@@ -68,6 +88,8 @@ export class MapSaveQueue {
       this.confirmed = draft;
       // Even an older successful save owns the revision needed by the next write.
       this.options.onSaved(draft, result.remote);
+      this.attempt = undefined;
+      this.options.onAttempt?.(undefined);
       if (this.pending && sameDraft(this.pending, draft)) this.pending = undefined;
       if (!this.pending && !this.stopped) this.options.onStatus('synced');
     }

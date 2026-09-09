@@ -105,19 +105,28 @@ API確認URL:
 http://localhost:8787/v1/healthz
 ```
 
-web は既定で `http://localhost:8787` の API を使うため、ローカル SQLite の DB 同期は追加の API 設定なしで動作します。別の API ホストへ接続する場合だけ `VITE_API_BASE_URL` を指定してください。
+web は既定で `http://localhost:8787` の API を使います。`make dev-all` は起動ごとのREST用トークンを生成し、APIとVite開発サーバーに渡します。別の API ホストへ接続する場合は `VITE_API_BASE_URL` を指定してください。
 
 編集は端末内のドラフトに保存され、キャンバスごとのキューから700msの待機後に順番に同期されます。一覧へ戻ると保存待ちの内容を送信し、通信失敗時はドラフトを保持して接続復旧時・3秒ごとの確認・「更新」操作で再試行します。外部更新とのrevision競合では自動上書きを止めます。競合中の編集は「出力」からJSONとして保存できます。キャンバスのローカルIDは初回同期後も変わりません。
 
 JSONインポートは、ノード1〜200個、接続線・コメント各400個以下、要素の型・ID・参照・親子の循環を検証してから保存します。ラベル120文字・説明1000文字はUnicode文字数、Markdown本文20,000バイト・コメント本文4,000バイトはUTF-8バイト数で数えます。[不具合修正と検証記録](docs/24_persistence_bugfix_verification.md)に保存・MCP・入力操作の回帰検証を記載しています。
 
-DB persistence API の認証は `Authorization: Bearer <signed-token>` を優先します。個人利用のローカル SQLite 運用では、サーバーに `IDEAMAP_AUTH_PERSONAL_MODE=true` を設定すると既定のローカル subject `local|default` で保存できます。サーバー側で署名検証する場合は、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。ローカル開発で従来のブラウザ内 subject fallback を使う場合だけ、サーバーに `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` を設定します。
+個人利用では `IDEAMAP_AUTH_PERSONAL_MODE=true` と32文字以上の `IDEAMAP_LOCAL_API_TOKEN` を設定し、同じ値を `Authorization: Bearer <local-token>` で送ります。トークンなしの個人モード起動は拒否されます。デスクトップではTauriが起動ごとに生成し、IPC経由でWebクライアントに渡します。REST用とMCP用のトークンは別です。署名トークン方式を使う場合は個人モードを無効にし、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。`IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` は信頼できる開発環境専用で、個人モードのトークン検証を迂回できません。
 
 ```bash
-IDEAMAP_AUTH_PERSONAL_MODE=true npm run server:dev
+make dev-all
+# 個別起動時は、同じ開発用トークンをAPIとWebに渡す
+IDEAMAP_AUTH_PERSONAL_MODE=true IDEAMAP_LOCAL_API_TOKEN=<32文字以上の開発用トークン> npm run server:dev
+VITE_IDEAMAP_DEV_AUTH_TOKEN=<同じ開発用トークン> npm run dev
 IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm run server:dev
 VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 ```
+
+RESTは許可されたOriginとHostを検証し、POST／PUTと本文のあるコンテキスト削除に `Content-Type: application/json` を要求します。`IDEAMAP_ALLOWED_HOSTS` はホスト名のカンマ区切り（既定 `localhost,127.0.0.1,[::1]`）、`IDEAMAP_CORS_ORIGINS` は追加するOriginのカンマ区切りです。Host設定にはポートを含めません。
+
+保存JSONはドラフト全体で8 MiB、HTTP本文はその値＋4 KiBまでです。ドラフト内の未知のフィールドはインポート時に拒否します。Markdownは原文を保存し、表示時にHTMLをテキスト化し、危険なURLを制限します。座標の `px`／`%` とコメントの `createdAt`／`createdAtLabel` は保存・インポートで保持します。
+
+端末への書き込み失敗時もDB同期を続け、画面の「JSONを保存」からメモリ上の編集を退避できます。復元できないドラフトや別タブとの同時編集は自動で破棄せず、「確認・修正」から元のJSONを出力・修正し、別のキャンバスに復元できます。詳細と回帰検証は[保存とREST保護の修正記録](docs/25_persistence_hardening.md)を参照してください。
 
 本番の Auth provider 連携は後続実装対象です。現在の Rust API は local personal mode、trusted header fallback、内部 signed token をサポートします。OIDC/JWKS 連携は未実装です。
 

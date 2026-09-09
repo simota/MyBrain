@@ -60,6 +60,7 @@ export interface NodeComment {
   body: string;
   commenterLabel: string;
   createdAtLabel: string;
+  createdAt?: string;
   scope: string;
   createdBy?: CreatedBy;
 }

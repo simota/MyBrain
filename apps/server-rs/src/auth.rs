@@ -10,6 +10,7 @@ const DEFAULT_PERSONAL_SUBJECT: &str = "local|default";
 
 #[derive(Debug, Clone)]
 pub struct AuthConfig {
+    pub local_api_token: Option<String>,
     pub token_secret: Option<String>,
     pub allow_trusted_header: bool,
     pub personal_subject: Option<String>,
@@ -43,6 +44,9 @@ impl AuthConfig {
                 None
             };
         Self {
+            local_api_token: std::env::var("IDEAMAP_LOCAL_API_TOKEN")
+                .ok()
+                .filter(|value| value.len() >= 32),
             token_secret,
             allow_trusted_header,
             personal_subject,
@@ -50,6 +54,16 @@ impl AuthConfig {
     }
 
     pub fn resolve(&self, headers: &HeaderMap) -> Option<String> {
+        // Personal mode still requires proof that the caller is the local client.
+        if self.personal_subject.is_some() || self.local_api_token.is_some() {
+            let expected = self.local_api_token.as_ref()?;
+            let supplied = bearer_token(headers.get("authorization")?.to_str().ok()?)?;
+            return constant_time_eq(supplied.as_bytes(), expected.as_bytes()).then(|| {
+                self.personal_subject
+                    .clone()
+                    .unwrap_or_else(|| DEFAULT_PERSONAL_SUBJECT.to_string())
+            });
+        }
         if let Some(authorization) = headers
             .get("authorization")
             .and_then(|value| value.to_str().ok())
@@ -132,4 +146,21 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
         .zip(right)
         .fold(0u8, |acc, (a, b)| acc | (a ^ b))
         == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn personal_mode_cannot_fall_back_without_its_token() {
+        let config = AuthConfig {
+            local_api_token: None,
+            token_secret: None,
+            allow_trusted_header: true,
+            personal_subject: Some("local|default".to_string()),
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ideamap-subject", "caller".parse().unwrap());
+        assert!(config.resolve(&headers).is_none());
+    }
 }

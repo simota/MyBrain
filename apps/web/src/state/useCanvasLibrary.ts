@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseIdeaMapExport } from '../domain/exportContent';
 import { makeRootNode } from '../data/seed';
-import { isLocalIdeaMapDraft } from '../domain/draftValidation';
-import { MapSaveQueue, sameDraft } from '../lib/mapSaveQueue';
+import { isLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
+import { MapSaveQueue, sameDraft, type SaveAttempt } from '../lib/mapSaveQueue';
+import { CanvasStorage } from '../lib/canvasStorage';
+import { buildIdeaMapExport } from '../domain/exportContent';
+import { isRootNode } from '../domain/nodeContent';
 import {
   createPersistenceClient,
   type LocalIdeaMapDraft,
@@ -24,6 +27,9 @@ export interface CanvasIndexEntry {
   dirty?: boolean;
   deleted?: boolean;
   importDraft?: LocalIdeaMapDraft;
+  saveAttempt?: SaveAttempt;
+  recovery?: boolean;
+  deletionComplete?: boolean;
 }
 
 // Metadata reported by the active canvas's document whenever it autosaves, so the home screen can
@@ -34,7 +40,7 @@ export interface ActiveCanvasMeta {
   updatedAt: number;
 }
 
-export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'conflict' | 'unconfigured';
+export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'conflict' | 'unconfigured' | 'invalid' | 'too_large';
 export type CanvasImportResult =
   | { status: 'ok'; title: string }
   | { status: 'invalid'; reason: string }
@@ -43,82 +49,6 @@ export type CanvasImportResult =
 function updatedAtMs(value: string | undefined): number {
   const parsed = value ? Date.parse(value) : Number.NaN;
   return Number.isFinite(parsed) ? parsed : Date.now();
-}
-
-const CANVAS_INDEX_STORAGE_KEY = 'ideamap.canvas-index.v1';
-const canvasDocStorageKey = (id: string) => `ideamap.canvas.${id}.v1`;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function readStoredDraft(id: string): LocalIdeaMapDraft | null {
-  if (typeof localStorage === 'undefined') return null;
-
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(canvasDocStorageKey(id)) ?? '');
-    if (!isLocalIdeaMapDraft(parsed)) {
-      return null;
-    }
-    return parsed;
-  } catch (_error: unknown) {
-    return null;
-  }
-}
-
-function writeStoredDraft(id: string, draft: LocalIdeaMapDraft) {
-  if (typeof localStorage === 'undefined') return;
-  localStorage.setItem(canvasDocStorageKey(id), JSON.stringify(draft));
-}
-
-function removeStoredDraft(id: string) {
-  if (typeof localStorage === 'undefined') return;
-  localStorage.removeItem(canvasDocStorageKey(id));
-}
-
-function readStoredLibrary(): { entries: CanvasIndexEntry[]; drafts: Map<string, LocalIdeaMapDraft> } {
-  if (typeof localStorage === 'undefined') return { entries: [], drafts: new Map() };
-
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(CANVAS_INDEX_STORAGE_KEY) ?? '');
-    if (!isRecord(parsed) || !Array.isArray(parsed.canvases)) return { entries: [], drafts: new Map() };
-
-    const drafts = new Map<string, LocalIdeaMapDraft>();
-    const entries = parsed.canvases.flatMap((rawEntry): CanvasIndexEntry[] => {
-      if (!isRecord(rawEntry) || typeof rawEntry.id !== 'string' || typeof rawEntry.title !== 'string') return [];
-      const draft = readStoredDraft(rawEntry.id);
-      if (draft) drafts.set(rawEntry.id, draft);
-      return [{
-        id: rawEntry.id,
-        title: rawEntry.title,
-        nodeCount: typeof rawEntry.nodeCount === 'number' ? rawEntry.nodeCount : draft?.nodes.length ?? 0,
-        createdAt: typeof rawEntry.createdAt === 'number' ? rawEntry.createdAt : Date.now(),
-        updatedAt: typeof rawEntry.updatedAt === 'number' ? rawEntry.updatedAt : Date.now(),
-        ...(typeof rawEntry.remoteMapId === 'string' ? { remoteMapId: rawEntry.remoteMapId } : {}),
-        ...(typeof rawEntry.remoteRevision === 'number' ? { remoteRevision: rawEntry.remoteRevision } : {}),
-        ...(typeof rawEntry.syncedAt === 'number' ? { syncedAt: rawEntry.syncedAt } : {}),
-        dirty: rawEntry.dirty !== false && Boolean(draft),
-        deleted: rawEntry.deleted === true,
-        ...(isLocalIdeaMapDraft(rawEntry.importDraft) ? { importDraft: rawEntry.importDraft } : {}),
-      }];
-    });
-
-    return { entries, drafts };
-  } catch (_error: unknown) {
-    return { entries: [], drafts: new Map() };
-  }
-}
-
-function writeStoredIndex(entries: CanvasIndexEntry[]) {
-  if (typeof localStorage === 'undefined') return;
-  localStorage.setItem(
-    CANVAS_INDEX_STORAGE_KEY,
-    JSON.stringify({
-      version: 1,
-      activeId: null,
-      canvases: entries,
-    }),
-  );
 }
 
 function blankDraft(title = UNTITLED_CANVAS_TITLE): LocalIdeaMapDraft {
@@ -160,11 +90,21 @@ function entryFromDraft(mapId: string, draft: LocalIdeaMapDraft, revision?: numb
 
 export function useCanvasLibrary() {
   const client = useMemo(() => createPersistenceClient(), []);
-  const stored = useMemo(() => readStoredLibrary(), []);
+  const storage = useMemo(() => new CanvasStorage(), []);
+  const stored = useMemo(() => {
+    const loaded = storage.read();
+    for (const [id, key] of loaded.keys) storage.adopt(id, key);
+    return loaded;
+  }, [storage]);
+  const [storageError, setStorageError] = useState(storage.error);
+  const [recoveries, setRecoveries] = useState(stored.recoveries);
   const [canvases, setCanvases] = useState(stored.entries);
   const entriesRef = useRef(stored.entries);
   const drafts = useRef(stored.drafts);
   const queues = useRef(new Map<string, MapSaveQueue>());
+  // Live peer drafts stay owned by that tab until this user edits or explicitly syncs them.
+  // On restart all persisted pending work is eligible for recovery again.
+  const followingPeers = useRef(new Set<string>());
   const [activeCanvasId, setActiveCanvasId] = useState<string | null>(null);
   const activeId = useRef<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<LocalIdeaMapDraft | null>(null);
@@ -177,10 +117,18 @@ export function useCanvasLibrary() {
   const navigation = useRef(0);
 
   function updateEntries(change: (entries: CanvasIndexEntry[]) => CanvasIndexEntry[]) {
+    const before = entriesRef.current;
     const next = change(entriesRef.current);
     entriesRef.current = next;
-    writeStoredIndex(next);
     setCanvases(next);
+    for (const entry of next) {
+      if (before.find((item) => item.id === entry.id) !== entry) storage.write(entry, drafts.current.get(entry.id));
+    }
+    for (const entry of before) {
+      if (!next.some((item) => item.id === entry.id)) storage.write({ ...entry, deleted: true, deletionComplete: true }, undefined);
+    }
+    storage.mirrorIndex(next);
+    setStorageError(storage.error);
   }
 
   function setActive(id: string | null, draft: LocalIdeaMapDraft | null) {
@@ -192,7 +140,7 @@ export function useCanvasLibrary() {
   async function finishDeletion(id: string) {
     if (!client || deletionInFlight.current.has(id)) return;
     const entry = entriesRef.current.find((item) => item.id === id);
-    if (!entry?.deleted || queues.current.get(id)?.busy) return;
+    if (!entry?.deleted || entry.deletionComplete || queues.current.get(id)?.busy) return;
     deletionInFlight.current.add(id);
     try {
       // Retain a tombstone and its import id until even a lost import response is reconciled.
@@ -208,7 +156,6 @@ export function useCanvasLibrary() {
       if (deleted.status !== 'ok') return;
       updateEntries((items) => items.filter((item) => item.id !== id));
       drafts.current.delete(id);
-      removeStoredDraft(id);
       queues.current.delete(id);
     } catch {
       // The persisted tombstone is retried after connectivity returns.
@@ -222,30 +169,35 @@ export function useCanvasLibrary() {
     const existing = queues.current.get(id);
     if (existing) return existing;
     const entry = entriesRef.current.find((item) => item.id === id);
-    if (!entry || entry.deleted) return;
+    if (!entry || entry.deleted || entry.recovery) return;
     const queue = new MapSaveQueue({
       revision: entry.remoteRevision,
+      attempt: entry.saveAttempt,
+      onAttempt: (saveAttempt) => updateEntries((items) => items.map((item) => item.id === id ? { ...item, saveAttempt } : item)),
       confirmed: entry.dirty === false ? drafts.current.get(id) : undefined,
-      save: async (draft, revision) => {
+      save: async (draft, revision, requestId) => {
         const latest = entriesRef.current.find((item) => item.id === id);
         if (!latest || latest.deleted) return { status: 'unavailable' };
-        if (latest.remoteMapId) return client.saveMap({ mapId: latest.remoteMapId, expectedRevision: revision, draft });
+        if (latest.remoteMapId) return client.saveMap({ mapId: latest.remoteMapId, expectedRevision: revision ?? 1, requestId, draft });
         // Idempotent imports acknowledge the first payload, even when their first response was lost.
         const importedDraft = latest.importDraft ?? draft;
         updateEntries((items) => items.map((item) => item.id === id ? { ...item, importDraft: importedDraft } : item));
         const imported = await client.importLocalDraft({ draft: importedDraft, importId: id });
+        if (imported.status === 'invalid' || imported.status === 'too_large') {
+          updateEntries((items) => items.map((item) => item.id === id ? { ...item, importDraft: undefined } : item));
+        }
         if (imported.status !== 'ok') return imported;
         updateEntries((items) => items.map((item) => item.id === id ? { ...item, remoteMapId: imported.remote.mapId, remoteRevision: 1 } : item));
         if (entriesRef.current.find((item) => item.id === id)?.deleted) return imported;
         if (!sameDraft(importedDraft, draft) || (imported.remote.revision !== undefined && imported.remote.revision !== 1)) {
-          return client.saveMap({ mapId: imported.remote.mapId, expectedRevision: 1, draft });
+          return client.saveMap({ mapId: imported.remote.mapId, expectedRevision: 1, requestId, draft });
         }
         return imported;
       },
       onSaved: (savedDraft, remote) => {
         updateEntries((items) => items.map((item) => item.id === id ? {
           ...item, remoteMapId: remote.mapId, remoteRevision: remote.revision,
-          importDraft: undefined,
+          importDraft: undefined, saveAttempt: undefined,
           syncedAt: Date.now(), dirty: !sameDraft(drafts.current.get(id), savedDraft),
         } : item));
       },
@@ -259,15 +211,16 @@ export function useCanvasLibrary() {
     const entry = entriesRef.current.find((item) => item.id === id);
     if (!entry || entry.deleted) return;
     const changed = !sameDraft(drafts.current.get(id), draft);
+    if (!changed && followingPeers.current.has(id)) return;
+    if (changed) followingPeers.current.delete(id);
     drafts.current.set(id, draft);
-    writeStoredDraft(id, draft);
     updateEntries((items) => items.map((item) => item.id === id ? {
       ...item, title: draft.theme.trim() || UNTITLED_CANVAS_TITLE, nodeCount: draft.nodes.length,
       updatedAt: changed ? Date.now() : item.updatedAt, dirty: changed || item.dirty === true,
     } : item));
     if (activeId.current === id) setActiveDraft(draft);
     if (draft.hasStarted) setPendingCanvasId((current) => current === id ? null : current);
-    if (changed || entry.dirty || !entry.remoteMapId) queueFor(id)?.enqueue(draft);
+    if (!followingPeers.current.has(id) && (changed || entry.dirty || !entry.remoteMapId)) queueFor(id)?.enqueue(draft);
   }
 
   async function refreshRemoteMaps() {
@@ -279,7 +232,12 @@ export function useCanvasLibrary() {
     try {
       const listed = await client.listMaps();
       if (listed.status !== 'ok') return;
-      const loaded = await Promise.all(listed.maps.map(async (summary) => ({
+      const changed = listed.maps.filter((summary) => {
+        const entry = entriesRef.current.find((item) => item.remoteMapId === summary.id || item.id === summary.importId);
+        return !entry || (!entry.deleted && !entry.recovery && !entry.dirty && !queues.current.get(entry.id)?.dirty &&
+          (!drafts.current.has(entry.id) || entry.remoteRevision === undefined || summary.revision > entry.remoteRevision));
+      });
+      const loaded = await Promise.all(changed.map(async (summary) => ({
         summary, result: await client.getMap({ mapId: summary.id }).catch(() => null),
       })));
       for (const { summary, result } of loaded) {
@@ -294,7 +252,6 @@ export function useCanvasLibrary() {
         const revision = result.remote.revision ?? summary.revision;
         if (entry?.remoteRevision !== undefined && revision <= entry.remoteRevision) continue;
         drafts.current.set(id, result.draft);
-        writeStoredDraft(id, result.draft);
         queue?.acknowledge(result.draft, revision);
         updateEntries((items) => [
           ...items.filter((item) => item.id !== id),
@@ -321,7 +278,9 @@ export function useCanvasLibrary() {
     }
   }
 
-  async function syncCanvas(id: string) {
+  async function syncCanvas(id: string, claim = false) {
+    if (claim) followingPeers.current.delete(id);
+    if (followingPeers.current.has(id)) return;
     const entry = entriesRef.current.find((item) => item.id === id);
     if (!entry) return;
     if (entry.deleted) { await finishDeletion(id); return; }
@@ -346,14 +305,41 @@ export function useCanvasLibrary() {
     }) ?? (() => {});
     const timer = window.setInterval(() => { void retryPending(); }, 3000);
     const online = () => { void retryPending(); };
+    const readOtherTabs = () => {
+      const loaded = storage.read();
+      setRecoveries(loaded.recoveries);
+      setStorageError(storage.error);
+      const next = [...entriesRef.current];
+      for (const entry of loaded.entries) {
+        const index = next.findIndex((item) => item.id === entry.id);
+        const current = next[index];
+        if (!followingPeers.current.has(entry.id) && (current?.dirty || queues.current.get(entry.id)?.dirty)) continue;
+        followingPeers.current.add(entry.id);
+        if (index < 0) next.push(entry); else next[index] = entry;
+        const draft = loaded.drafts.get(entry.id);
+        const previousDraft = drafts.current.get(entry.id);
+        if (draft) drafts.current.set(entry.id, draft);
+        if (draft && !entry.dirty) queues.current.get(entry.id)?.acknowledge(draft, entry.remoteRevision);
+        storage.adopt(entry.id, loaded.keys.get(entry.id));
+        if (activeId.current === entry.id && entry.deleted) setActive(null, null);
+        else if (activeId.current === entry.id && draft && !sameDraft(previousDraft, draft)) {
+          setActiveDraft(draft);
+          setActiveDraftVersion((version) => version + 1);
+        }
+      }
+      entriesRef.current = next;
+      setCanvases(next);
+    };
     const flush = () => { for (const queue of queues.current.values()) void queue.flush(); };
     window.addEventListener('online', online);
     window.addEventListener('pagehide', flush);
+    window.addEventListener('storage', readOtherTabs);
     return () => {
       unsubscribe();
       window.clearInterval(timer);
       window.removeEventListener('online', online);
       window.removeEventListener('pagehide', flush);
+      window.removeEventListener('storage', readOtherTabs);
       flush();
     };
     // The client and ref-owned queues have one lifetime per library.
@@ -365,7 +351,6 @@ export function useCanvasLibrary() {
     navigation.current += 1;
     const id = crypto.randomUUID();
     drafts.current.set(id, draft);
-    writeStoredDraft(id, draft);
     updateEntries((items) => [{ ...entryFromDraft(id, draft), dirty: true }, ...items]);
     setActive(id, draft);
     setPendingCanvasId(pending ? id : null);
@@ -377,14 +362,15 @@ export function useCanvasLibrary() {
     const request = ++navigation.current;
     if (activeId.current) void queues.current.get(activeId.current)?.flush();
     const entry = entriesRef.current.find((item) => item.id === id && !item.deleted);
-    if (!entry) return;
+    if (!entry || entry.recovery || entry.deletionComplete) return;
     let draft = drafts.current.get(id);
     if (!draft && entry.remoteMapId && client) {
       const loaded = await client.getMap({ mapId: entry.remoteMapId }).catch(() => null);
       if (loaded?.status === 'ok') {
         draft = loaded.draft;
         drafts.current.set(id, draft);
-        writeStoredDraft(id, draft);
+        storage.write(entry, draft);
+        setStorageError(storage.error);
       }
     }
     if (!draft || request !== navigation.current || entriesRef.current.find((item) => item.id === id)?.deleted) return;
@@ -401,8 +387,8 @@ export function useCanvasLibrary() {
   }
 
   async function deleteCanvas(id: string) {
+    followingPeers.current.delete(id);
     updateEntries((items) => items.map((item) => item.id === id ? { ...item, deleted: true } : item));
-    removeStoredDraft(id);
     if (activeId.current === id) goHome();
     setPendingCanvasId((current) => current === id ? null : current);
     const queue = queues.current.get(id);
@@ -418,8 +404,11 @@ export function useCanvasLibrary() {
   async function renameCanvas(id: string, rawTitle: string) {
     const title = rawTitle.trim();
     const draft = drafts.current.get(id);
-    if (!title || !draft) return;
-    storeDraft(id, { ...draft, theme: title, nodes: draft.nodes.map((node) => node.id === 'root' ? { ...node, label: title } : node) });
+    if (!title || !draft || !withinTextLimit(title, DRAFT_LIMITS.label)) return;
+    const rootId = draft.nodes.find((node) => !node.parentId && isRootNode(node))?.id ?? draft.nodes.find((node) => !node.parentId)?.id;
+    const renamed = { ...draft, theme: title, nodes: draft.nodes.map((node) => node.id === rootId ? { ...node, label: title } : node) };
+    if (!isLocalIdeaMapDraft(renamed)) return;
+    storeDraft(id, renamed);
     await syncCanvas(id);
   }
 
@@ -436,12 +425,21 @@ export function useCanvasLibrary() {
   }
 
   function recordActiveMeta(meta: ActiveCanvasMeta) {
-    if (!activeCanvasId) return;
+    if (!activeCanvasId || followingPeers.current.has(activeCanvasId)) return;
     updateEntries((items) => items.map((item) => item.id === activeCanvasId ? { ...item, ...meta } : item));
   }
 
   const activeStatus = syncStatusById[activeCanvasId ?? ''];
   return {
+    storageError, recoveries,
+    recoveryBackups: storageError ? [...drafts.current].map(([id, draft]) => ({ id, title: draft.theme, raw: JSON.stringify(buildIdeaMapExport(draft), null, 2) })) : [],
+    recoverDraft: (raw: string): CanvasImportResult => {
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (isLocalIdeaMapDraft(parsed)) { addCanvas({ ...parsed, hasStarted: true }, false); return { status: 'ok', title: parsed.theme }; }
+        return importCanvasExport(parsed);
+      } catch { return { status: 'invalid', reason: 'JSONの形式を確認してください。' }; }
+    },
     canvases: [...canvases].filter((entry) => !entry.deleted).sort((a, b) => b.updatedAt - a.updatedAt),
     activeCanvasId,
     activeCanvasIsPending: Boolean(activeCanvasId && pendingCanvasId === activeCanvasId),
@@ -454,6 +452,6 @@ export function useCanvasLibrary() {
     markActiveCanvasStarted: () => setPendingCanvasId(null),
     renameCanvas, deleteCanvas, importCanvasExport, syncStatusById,
     recordActiveMeta, recordActiveDraft,
-    syncActiveCanvas: () => activeCanvasId ? syncCanvas(activeCanvasId) : Promise.resolve(),
+    syncActiveCanvas: () => activeCanvasId ? syncCanvas(activeCanvasId, true) : Promise.resolve(),
   };
 }

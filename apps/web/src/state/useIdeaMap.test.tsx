@@ -753,11 +753,12 @@ describe('useIdeaMap', () => {
 
     expect(result.current.connections).toHaveLength(1);
     expect(result.current.connections[0]).toMatchObject({ sourceNodeId: 'user-node-1', targetNodeId: 'user-node-2', kind: 'custom' });
-    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain('connection-user-node-1-user-node-2');
+    const connectionId = result.current.connections[0].id;
+    expect(localStorage.getItem('ideamap.local-draft.v1')).toContain(connectionId);
 
     act(() => {
-      expect(result.current.removeConnection('connection-user-node-1-user-node-2')).toBe(true);
-      expect(result.current.removeConnection('connection-user-node-1-user-node-2')).toBe(false);
+      expect(result.current.removeConnection(connectionId)).toBe(true);
+      expect(result.current.removeConnection(connectionId)).toBe(false);
     });
 
     expect(result.current.connections).toHaveLength(0);

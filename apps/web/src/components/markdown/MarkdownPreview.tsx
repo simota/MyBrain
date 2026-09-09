@@ -15,13 +15,14 @@ type MarkdownBlock =
   | { kind: 'table'; rows: string[][] }
   | { kind: 'break' };
 
-const blockedSchemePattern = /^(?:javascript|vbscript):/i;
+const allowedSchemePattern = /^(?:https?|mailto|tel):/i;
 
 // Browsers ignore embedded whitespace/control characters when resolving a URL scheme, so
 // `java\tscript:` still executes as javascript:. Strip those before testing the scheme.
 function isBlockedUrl(url: string): boolean {
   // eslint-disable-next-line no-control-regex -- strip C0 control chars + whitespace that browsers ignore in a scheme
-  return blockedSchemePattern.test(url.replace(/[\u0000-\u0020]+/g, ""));
+  const compact = url.replace(/[\u0000-\u0020]+/g, "");
+  return /^[a-z][a-z\d+.-]*:/i.test(compact) && !allowedSchemePattern.test(compact);
 }
 
 export function MarkdownPreview({ body, className, compact = false }: MarkdownPreviewProps) {

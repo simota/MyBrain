@@ -23,6 +23,7 @@ struct ApiState {
 struct LocalApiProcess {
     child: Child,
     base_url: String,
+    api_token: String,
     mcp: DesktopMcpConfig,
 }
 
@@ -38,6 +39,7 @@ impl Drop for LocalApiProcess {
 struct DesktopRuntimeConfig {
     desktop_mode: bool,
     api_base_url: Option<String>,
+    api_token: Option<String>,
     mcp: DesktopMcpConfig,
     startup_error: Option<String>,
     capabilities: DesktopCapabilities,
@@ -114,13 +116,19 @@ fn desktop_runtime_config(
     app: tauri::AppHandle,
     state: State<'_, ApiState>,
 ) -> Result<DesktopRuntimeConfig, String> {
-    let (api_base_url, mcp, startup_error) = match ensure_local_api(&app, &state) {
-        Ok(runtime) => (Some(runtime.base_url), runtime.mcp, None),
-        Err(error) => (None, disabled_mcp_config(), Some(error)),
+    let (api_base_url, api_token, mcp, startup_error) = match ensure_local_api(&app, &state) {
+        Ok(runtime) => (
+            Some(runtime.base_url),
+            Some(runtime.api_token),
+            runtime.mcp,
+            None,
+        ),
+        Err(error) => (None, None, disabled_mcp_config(), Some(error)),
     };
     Ok(DesktopRuntimeConfig {
         desktop_mode: true,
         api_base_url,
+        api_token,
         mcp,
         startup_error,
         capabilities: DesktopCapabilities {
@@ -170,6 +178,7 @@ fn sanitize_file_name(file_name: &str, extension: &str) -> String {
 #[derive(Clone)]
 struct LocalApiRuntime {
     base_url: String,
+    api_token: String,
     mcp: DesktopMcpConfig,
 }
 
@@ -190,6 +199,7 @@ fn ensure_local_api(
         {
             return Ok(LocalApiRuntime {
                 base_url: process.base_url.clone(),
+                api_token: process.api_token.clone(),
                 mcp: process.mcp.clone(),
             });
         }
@@ -207,6 +217,7 @@ fn ensure_local_api(
 
     let port = reserve_loopback_port(Some(desktop_api_port()))?;
     let base_url = format!("http://127.0.0.1:{port}");
+    let api_token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
     let mcp = desktop_mcp_config(&base_url);
     let mut command = local_api_command(app)?;
     command
@@ -214,6 +225,8 @@ fn ensure_local_api(
         .env("PORT", port.to_string())
         .env("IDEAMAP_DESKTOP_MODE", "true")
         .env("IDEAMAP_AUTH_PERSONAL_MODE", "true")
+        .env("IDEAMAP_LOCAL_API_TOKEN", &api_token)
+        .env("IDEAMAP_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]")
         .env(
             "DATABASE_URL",
             format!("file:{}", data_dir.join("ideamap.sqlite").display()),
@@ -246,9 +259,14 @@ fn ensure_local_api(
     *guard = Some(LocalApiProcess {
         child,
         base_url: base_url.clone(),
+        api_token: api_token.clone(),
         mcp: mcp.clone(),
     });
-    Ok(LocalApiRuntime { base_url, mcp })
+    Ok(LocalApiRuntime {
+        base_url,
+        api_token,
+        mcp,
+    })
 }
 
 fn desktop_mcp_config(base_url: &str) -> DesktopMcpConfig {

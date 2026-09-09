@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const DEFAULT_PROMPT_ACTION: &str = "customer_profile";
+pub const MAX_DRAFT_JSON_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProblemDetails {
@@ -71,6 +72,7 @@ pub struct PersistedComment {
     pub scope: Option<String>,
     pub created_by: String,
     pub created_at: String,
+    pub created_at_label: Option<String>,
     pub updated_at: String,
 }
 
@@ -100,6 +102,7 @@ pub struct ImportLocalDraftRequest {
 pub struct SaveMapRequest {
     pub draft: LocalIdeaMapDraft,
     pub expected_revision: Option<i64>,
+    pub request_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -130,28 +133,37 @@ pub struct LocalIdeaMapDraft {
 pub struct LocalNode {
     pub id: String,
     pub label: String,
-    #[serde(rename = "displayLabel")]
+    #[serde(rename = "displayLabel", skip_serializing_if = "Option::is_none")]
     pub display_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub position: LocalNodePosition,
-    #[serde(rename = "parentId")]
+    #[serde(rename = "parentId", skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
     #[serde(rename = "createdBy")]
     pub created_by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub subitems: Option<Vec<String>>,
-    #[serde(rename = "markdownContent")]
+    #[serde(rename = "markdownContent", skip_serializing_if = "Option::is_none")]
     pub markdown_content: Option<NodeMarkdownContent>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalNodePosition {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub left: Option<CssCoordinate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub right: Option<CssCoordinate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub top: Option<CssCoordinate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bottom: Option<CssCoordinate>,
 }
 
@@ -192,8 +204,10 @@ pub struct LocalNodeComment {
     pub commenter_label: String,
     #[serde(rename = "createdAtLabel")]
     pub created_at_label: String,
+    #[serde(rename = "createdAt", skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
     pub scope: String,
-    #[serde(rename = "createdBy")]
+    #[serde(rename = "createdBy", skip_serializing_if = "Option::is_none")]
     pub created_by: Option<String>,
 }
 
@@ -226,6 +240,8 @@ pub struct PersistenceCommentDraft {
     pub commenter_label: String,
     pub scope: String,
     pub created_by: String,
+    pub created_at: Option<String>,
+    pub created_at_label: String,
 }
 
 #[derive(Debug)]
@@ -239,6 +255,25 @@ pub struct PersistenceMapDocumentDraft {
 }
 
 pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
+    if serde_json::to_vec(draft)
+        .map_err(|_| "invalid draft JSON")?
+        .len()
+        > MAX_DRAFT_JSON_BYTES
+    {
+        return Err("invalid draft size".to_string());
+    }
+    enum_value(
+        &draft.selected_prompt_action_id,
+        &[
+            "customer_profile",
+            "problem_frame",
+            "solution_generation",
+            "revenue_model",
+            "competitor_scan",
+            "mvp_slice",
+            "pricing_angle",
+        ],
+    )?;
     if draft.version != 1 || validate_len(&draft.theme, 1, 200).is_err() {
         return Err("invalid draft metadata".to_string());
     }
@@ -258,6 +293,32 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
         }
         validate_len(&node.label, 1, 120)?;
         validate_len(node.description.as_deref().unwrap_or(""), 0, 1000)?;
+        validate_len(node.display_label.as_deref().unwrap_or(""), 0, 120)?;
+        validate_len(node.icon.as_deref().unwrap_or(""), 0, 40)?;
+        if let Some(tone) = &node.tone {
+            enum_value(
+                tone,
+                &["green", "purple", "amber", "blue", "danger", "default"],
+            )?;
+        }
+        if let Some(items) = &node.subitems {
+            if items.len() > 10 {
+                return Err("invalid subitems".to_string());
+            }
+            for item in items {
+                validate_len(item, 1, 120)?;
+            }
+        }
+        for value in [
+            &node.position.left,
+            &node.position.right,
+            &node.position.top,
+            &node.position.bottom,
+        ] {
+            if value.is_some() && coordinate_value(value).is_none() {
+                return Err("invalid coordinate".to_string());
+            }
+        }
         enum_value(
             node.r#type
                 .as_deref()
@@ -282,20 +343,35 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
         enum_value(&node.created_by, &["user", "ai"])?;
         if let Some(markdown) = &node.markdown_content {
             validate_markdown(&markdown.body)?;
+            validate_len(&markdown.updated_at, 1, 80)?;
         }
     }
     if !node_ids.contains(draft.selected_node_id.as_str()) {
         return Err("Selected node must exist in nodes.".to_string());
     }
     for node in &draft.nodes {
-        if let Some(parent_id) = &node.parent_id {
-            if !node_ids.contains(parent_id.as_str()) {
+        let mut visited = std::collections::HashSet::from([node.id.as_str()]);
+        let mut parent = node.parent_id.as_deref();
+        while let Some(parent_id) = parent {
+            if !node_ids.contains(parent_id) {
                 return Err(format!("Node parent does not exist: {parent_id}"));
             }
+            if !visited.insert(parent_id) {
+                return Err("invalid parent cycle".to_string());
+            }
+            parent = draft
+                .nodes
+                .iter()
+                .find(|node| node.id == parent_id)
+                .and_then(|node| node.parent_id.as_deref());
         }
     }
+    let mut edge_ids = std::collections::HashSet::new();
     for connection in &draft.connections {
         validate_local_id(&connection.id)?;
+        if !edge_ids.insert(&connection.id) {
+            return Err("Duplicate connection id".to_string());
+        }
         if connection.kind != "custom"
             || !node_ids.contains(connection.source_node_id.as_str())
             || !node_ids.contains(connection.target_node_id.as_str())
@@ -306,8 +382,22 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
             ));
         }
     }
+    let mut comment_ids = std::collections::HashSet::new();
     for comment in &draft.node_comments {
         validate_local_id(&comment.id)?;
+        if !comment_ids.insert(&comment.id) {
+            return Err("Duplicate comment id".to_string());
+        }
+        validate_len(&comment.commenter_label, 1, 120)?;
+        validate_len(&comment.created_at_label, 1, 80)?;
+        validate_len(&comment.scope, 1, 120)?;
+        if let Some(created_by) = &comment.created_by {
+            enum_value(created_by, &["user", "ai"])?;
+        }
+        if let Some(created_at) = &comment.created_at {
+            chrono::DateTime::parse_from_rfc3339(created_at)
+                .map_err(|_| "invalid comment timestamp")?;
+        }
         if !node_ids.contains(comment.node_id.as_str())
             || comment.body.trim().is_empty()
             || comment.body.len() > 4000
@@ -365,6 +455,12 @@ pub fn to_persistence_document(draft: &LocalIdeaMapDraft) -> PersistenceMapDocum
                 body: comment.body.clone(),
                 commenter_label: comment.commenter_label.clone(),
                 scope: comment.scope.clone(),
+                created_at: comment.created_at.clone().or_else(|| {
+                    chrono::DateTime::parse_from_rfc3339(&comment.created_at_label)
+                        .ok()
+                        .map(|_| comment.created_at_label.clone())
+                }),
+                created_at_label: comment.created_at_label.clone(),
                 created_by: comment
                     .created_by
                     .as_deref()
@@ -399,7 +495,13 @@ fn coordinate_value(value: &Option<CssCoordinate>) -> Option<f64> {
     match value {
         Some(CssCoordinate::Number(number)) if number.is_finite() => Some(*number),
         Some(CssCoordinate::String(raw)) => {
-            let trimmed = raw.trim().trim_end_matches('%');
+            static VALID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+                regex::Regex::new(r"^-?\d+(?:\.\d+)?(?:%|px)?$").expect("coordinate pattern")
+            });
+            if !VALID.is_match(raw) {
+                return None;
+            }
+            let trimmed = raw.trim_end_matches('%').trim_end_matches("px");
             trimmed
                 .parse::<f64>()
                 .ok()
@@ -411,6 +513,11 @@ fn coordinate_value(value: &Option<CssCoordinate>) -> Option<f64> {
 
 fn node_rich_content_json(node: &LocalNode) -> Option<Value> {
     let mut map = serde_json::Map::new();
+    // Keep units and end anchors: the numeric DB coordinates alone cannot represent CSS positions.
+    map.insert(
+        "position".to_string(),
+        serde_json::to_value(&node.position).expect("position JSON"),
+    );
     if let Some(markdown) = &node.markdown_content {
         map.insert("body".to_string(), Value::String(markdown.body.clone()));
         map.insert(
@@ -437,21 +544,9 @@ fn node_rich_content_json(node: &LocalNode) -> Option<Value> {
 
 pub fn validate_markdown(value: &str) -> Result<(), String> {
     if value.len() > 20_000 {
-        return Err("markdown too long".to_string());
+        return Err("invalid markdown length".to_string());
     }
-    let lowered = value.to_ascii_lowercase();
-    if lowered.contains("<script")
-        || lowered.contains("<iframe")
-        || lowered.contains("<embed")
-        || lowered.contains("<object")
-        || lowered.contains("javascript:")
-    {
-        return Err("unsafe markdown".to_string());
-    }
-    let on_attr = regex::Regex::new(r"[\s/]on[a-z]+\s*=").expect("valid regex");
-    if on_attr.is_match(&lowered) {
-        return Err("unsafe markdown".to_string());
-    }
+    // Markdown is source text. Rendering owns HTML escaping and URL restrictions.
     Ok(())
 }
 
@@ -487,19 +582,63 @@ mod tests {
     use super::{validate_len, validate_markdown};
 
     #[test]
-    fn validate_markdown_rejects_whitespace_delimited_handlers() {
-        assert!(validate_markdown("<img src=x onerror=alert(1)>").is_err());
+    fn validate_markdown_preserves_html_source() {
+        assert!(validate_markdown("<img src=x onerror=alert(1)>").is_ok());
     }
 
     #[test]
-    fn validate_markdown_rejects_slash_delimited_handlers() {
-        // Regression: `/`-delimited event handlers previously bypassed the blocklist.
-        assert!(validate_markdown("<svg/onload=alert(1)>").is_err());
-        assert!(validate_markdown("<img/src=x/onerror=alert(1)>").is_err());
+    fn validate_markdown_allows_code_samples() {
+        assert!(validate_markdown(
+            "```html\n<script src=\"app.js\"></script>\n<svg/onload=alert(1)>\n``` "
+        )
+        .is_ok());
     }
 
     #[test]
     fn validate_markdown_allows_plain_prose() {
         assert!(validate_markdown("# 見出し\n\n通常の本文です。onboarding の話。").is_ok());
+    }
+
+    #[test]
+    fn graph_ids_and_schema_are_validated_before_persistence() {
+        use super::*;
+        let original = serde_json::json!({
+            "version": 1, "hasStarted": true, "theme": "test", "selectedNodeId": "topic", "selectedPromptActionId": "customer_profile",
+            "nodes": [{"id":"topic","label":"test","createdBy":"user","position":{"left":"100px"}},
+                {"id":"child","parentId":"topic","label":"child","createdBy":"user","position":{}}],
+            "connections": [], "nodeComments": []
+        });
+        let valid: LocalIdeaMapDraft = serde_json::from_value(original.clone()).unwrap();
+        assert!(validate_draft(&valid).is_ok());
+        let mut cycle = valid.clone();
+        cycle.nodes[0].parent_id = Some("child".to_string());
+        assert!(validate_draft(&cycle).is_err());
+        let mut position = valid.clone();
+        position.nodes[0].position.left = Some(CssCoordinate::String("bogus".to_string()));
+        assert!(validate_draft(&position).is_err());
+        let mut extra = original.clone();
+        extra["nodes"][0]["extra"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<LocalIdeaMapDraft>(extra).is_err());
+        for (field, item) in [
+            (
+                "connections",
+                serde_json::json!({"id":"same","sourceNodeId":"topic","targetNodeId":"child","kind":"custom"}),
+            ),
+            (
+                "nodeComments",
+                serde_json::json!({"id":"same","nodeId":"topic","body":"text","commenterLabel":"user","createdAtLabel":"2020-01-01T00:00:00Z","scope":"local_note"}),
+            ),
+        ] {
+            let mut duplicate = original.clone();
+            duplicate[field] = serde_json::json!([item, item]);
+            assert!(validate_draft(&serde_json::from_value(duplicate).unwrap()).is_err());
+        }
+        assert_eq!(
+            to_persistence_document(&valid).nodes[0]
+                .rich_content_json
+                .as_ref()
+                .unwrap()["position"]["left"],
+            "100px"
+        );
     }
 }

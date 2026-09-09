@@ -615,6 +615,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-stream",
+ "tower",
  "tower-http",
  "uuid",
 ]

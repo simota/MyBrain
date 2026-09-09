@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import { deriveNodeDisplayMarker } from '../../domain/nodeContent';
+import { DRAFT_LIMITS, withinTextLimit, utf8Bytes } from '../../domain/draftValidation';
 import type { IdeaNode, NodeComment, NodeMarkdownContent } from '../../domain/types';
 
 interface MarkdownNodeEditorProps {
@@ -10,6 +11,7 @@ interface MarkdownNodeEditorProps {
 }
 
 function MarkdownNodeEditor({ nodeId, markdownContent, onUpdateMarkdown }: MarkdownNodeEditorProps) {
+  const [error, setError] = useState<string | null>(null);
   return (
     <section className="panel-section markdown-editor" aria-label="Markdown 本文">
       <h2>本文</h2>
@@ -20,8 +22,14 @@ function MarkdownNodeEditor({ nodeId, markdownContent, onUpdateMarkdown }: Markd
           rows={10}
           value={markdownContent.body}
           placeholder={'## 実験案\n- 顧客:\n- 課題:\n\n| 項目 | 内容 |\n| --- | --- |'}
-          onChange={(event) => onUpdateMarkdown(nodeId, event.target.value)}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (utf8Bytes(value) > DRAFT_LIMITS.markdownBytes) { setError('本文はUTF-8で20,000バイト以内にしてください。'); return; }
+            setError(null);
+            onUpdateMarkdown(nodeId, value);
+          }}
         />
+        {error && <p role="alert">{error}</p>}
       </div>
       <div className="markdown-preview-pane" aria-label="Markdown preview">
         {markdownContent.body.trim() ? <MarkdownPreview body={markdownContent.body} /> : <p className="panel-note">本文はまだありません。</p>}
@@ -64,6 +72,7 @@ export function ThinkingPanel({
   const [editNodeLabel, setEditNodeLabel] = useState(selectedNode.label);
   const [editDisplayLabel, setEditDisplayLabel] = useState(selectedNode.displayLabel ?? '');
   const [editDescription, setEditDescription] = useState(selectedNode.description ?? '');
+  const [inputError, setInputError] = useState<string | null>(null);
   const mcpComments = selectedNodeComments.filter((comment) => comment.scope === 'mcp');
 
   useEffect(() => {
@@ -73,18 +82,27 @@ export function ThinkingPanel({
   }, [selectedNode.description, selectedNode.displayLabel, selectedNode.id, selectedNode.label]);
 
   function handleTitleChange(value: string) {
+    if (!checkLength(value, DRAFT_LIMITS.label)) return;
     setEditNodeLabel(value);
     if (value.trim()) onEditNode(value);
   }
 
   function handleDisplayLabelChange(value: string) {
+    if (!checkLength(value, DRAFT_LIMITS.label)) return;
     setEditDisplayLabel(value);
     onEditNodeDisplayLabel(selectedNode.id, value);
   }
 
   function handleDescriptionChange(value: string) {
+    if (!checkLength(value, DRAFT_LIMITS.description)) return;
     setEditDescription(value);
     onEditNodeDescription(selectedNode.id, value);
+  }
+
+  function checkLength(value: string, max: number) {
+    const valid = withinTextLimit(value, max);
+    setInputError(valid ? null : `${max}文字以内で入力してください。`);
+    return valid;
   }
 
   if (panelState === 'mini') {
@@ -135,6 +153,7 @@ export function ThinkingPanel({
       </div>
       <section className="panel-section node-detail" aria-label="選択ノードの基本情報">
         <h2>基本情報</h2>
+        {inputError && <p role="alert">{inputError}</p>}
         <div className="node-detail-form">
           <label htmlFor="edit-node-title">タイトル</label>
           <input id="edit-node-title" value={editNodeLabel} onChange={(event) => handleTitleChange(event.target.value)} />

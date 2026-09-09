@@ -1,0 +1,148 @@
+import { isLocalIdeaMapDraft } from '../domain/draftValidation';
+import type { CanvasIndexEntry } from '../state/useCanvasLibrary';
+import type { LocalIdeaMapDraft } from './persistence';
+
+const INDEX = 'ideamap.canvas-index.v1';
+const PREFIX = 'ideamap.canvas-record.v2.';
+const legacyKey = (id: string) => `ideamap.canvas.${id}.v1`;
+const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+export interface RecoveryDraft { id: string; title: string; raw: string; reason: string }
+interface Snapshot { entry: CanvasIndexEntry; raw: string | null; previous?: string; writtenAt: number }
+
+// Each write is an atomic, self-contained record. Only the observed predecessor is retired.
+// Concurrent tabs therefore leave two recoverable branches instead of overwriting an index.
+export class CanvasStorage {
+  error: string | null = null;
+  private heads = new Map<string, string>();
+  private clock = 0;
+
+  private failed() {
+    this.error = '端末への保存に失敗しました。DBへの同期は継続します。閉じる前にJSONを保存してください。';
+  }
+
+  read() {
+    const entries = new Map<string, CanvasIndexEntry>();
+    const drafts = new Map<string, LocalIdeaMapDraft>();
+    const recoveries: RecoveryDraft[] = [];
+    const keys = new Map<string, string>();
+    const snapshots = new Map<string, Snapshot>();
+    const legacy = new Map<string, { entry: CanvasIndexEntry; raw: string | null }>();
+    try {
+      const indexRaw = localStorage.getItem(INDEX);
+      if (indexRaw) {
+        try {
+          const index: unknown = JSON.parse(indexRaw);
+          if (!record(index) || !Array.isArray(index.canvases)) throw new Error('index shape');
+          for (const value of index.canvases) {
+            const entry = readEntry(value);
+            if (entry) legacy.set(entry.id, { entry, raw: localStorage.getItem(legacyKey(entry.id)) });
+          }
+        } catch {
+          recoveries.push({ id: INDEX, title: '以前のキャンバス一覧', raw: indexRaw, reason: '一覧の形式を読み取れません。本文は個別に探索しました。' });
+        }
+      }
+      const storedKeys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)).filter((key): key is string => key !== null);
+      for (const key of storedKeys) {
+        const orphan = key.match(/^ideamap\.canvas\.(.+)\.v1$/);
+        if (orphan && !legacy.has(orphan[1])) {
+          // Without the index we cannot know whether an earlier import was acknowledged.
+          // Recover under a new id instead of treating an old import receipt as this payload's save.
+          const entry = readEntry({ id: orphan[1], title: '復元したキャンバス', dirty: true, recovery: true })!;
+          legacy.set(entry.id, { entry, raw: localStorage.getItem(key) });
+        }
+        if (!key.startsWith(PREFIX)) continue;
+        const raw = localStorage.getItem(key);
+        if (raw === null) continue;
+        try {
+          const value: unknown = JSON.parse(raw);
+          const entry = record(value) ? readEntry(value.entry) : null;
+          if (!record(value) || !entry || (value.raw !== null && typeof value.raw !== 'string') || typeof value.writtenAt !== 'number') throw new Error('record shape');
+          snapshots.set(key, { entry, raw: value.raw as string | null, writtenAt: value.writtenAt, ...(typeof value.previous === 'string' ? { previous: value.previous } : {}) });
+        } catch {
+          recoveries.push({ id: key, title: '読み取れない保存データ', raw, reason: '保存データの形式を確認してください。' });
+        }
+      }
+    } catch { this.failed(); }
+
+    const superseded = new Set([...snapshots.values()].flatMap((snapshot) => snapshot.previous ? [snapshot.previous] : []));
+    const groups = new Map<string, Array<[string, Snapshot]>>();
+    for (const item of snapshots) {
+      if (superseded.has(item[0])) continue;
+      const group = groups.get(item[1].entry.id) ?? [];
+      group.push(item);
+      groups.set(item[1].entry.id, group);
+    }
+    const accept = (entry: CanvasIndexEntry, raw: string | null) => {
+      if (entry.deleted) { entries.set(entry.id, entry); return; }
+      let draft: LocalIdeaMapDraft | undefined;
+      try { const parsed: unknown = JSON.parse(raw ?? ''); if (isLocalIdeaMapDraft(parsed)) draft = parsed; } catch { /* Preserve the raw value below. */ }
+      const recovery = entry.recovery === true || (!draft && (raw !== null || entry.dirty !== false));
+      entries.set(entry.id, { ...entry, nodeCount: draft?.nodes.length ?? entry.nodeCount, recovery, dirty: recovery || entry.dirty !== false });
+      if (draft) drafts.set(entry.id, draft);
+      if (recovery) recoveries.push({ id: entry.id, title: entry.title, raw: raw ?? '', reason: '未同期データを保護しています。JSONを修正して別のキャンバスとして復元できます。' });
+    };
+    for (const [id, { entry, raw }] of legacy) if (!groups.has(id)) accept(entry, raw);
+    for (const [id, group] of groups) {
+      group.sort((a, b) => b[1].writtenAt - a[1].writtenAt || b[0].localeCompare(a[0]));
+      const [key, primary] = group[0];
+      keys.set(id, key);
+      accept(primary.entry, primary.raw);
+      for (const [branchKey, branch] of group.slice(1)) {
+        if (branch.raw && branch.raw !== primary.raw && branch.entry.dirty !== false && !branch.entry.deleted) {
+          recoveries.push({ id: branchKey, title: `${branch.entry.title}（別タブの編集）`, raw: branch.raw, reason: '同時編集した内容を別に保護しています。必要な内容を別のキャンバスとして復元してください。' });
+        }
+      }
+    }
+    return { entries: [...entries.values()], drafts, recoveries, keys };
+  }
+
+  adopt(id: string, key: string | undefined) {
+    if (key) this.heads.set(id, key);
+  }
+
+  write(entry: CanvasIndexEntry, draft: LocalIdeaMapDraft | undefined) {
+    try {
+      const previous = this.heads.get(entry.id);
+      // Metadata updates must never replace an unreadable draft with an empty value.
+      let raw = draft ? JSON.stringify(draft) : null;
+      if (!draft && !entry.deletionComplete) {
+        if (previous) {
+          const stored: unknown = JSON.parse(localStorage.getItem(previous) ?? 'null');
+          if (record(stored) && typeof stored.raw === 'string') raw = stored.raw;
+        } else raw = localStorage.getItem(legacyKey(entry.id));
+      }
+      const key = `${PREFIX}${crypto.randomUUID()}`;
+      this.clock = Math.max(Date.now(), this.clock + 1);
+      const snapshot: Snapshot = { entry, raw, previous, writtenAt: this.clock };
+      localStorage.setItem(key, JSON.stringify(snapshot));
+      this.heads.set(entry.id, key);
+      if (previous) localStorage.removeItem(previous);
+      // Retain the v1 mirror for migration/downgrade. It is no longer the source of the index.
+      if (draft && !entry.deleted) localStorage.setItem(legacyKey(entry.id), JSON.stringify(draft));
+      if (entry.deleted) localStorage.removeItem(legacyKey(entry.id));
+      return true;
+    } catch { this.failed(); return false; }
+  }
+
+  mirrorIndex(entries: CanvasIndexEntry[]) {
+    try { localStorage.setItem(INDEX, JSON.stringify({ version: 1, activeId: null, canvases: entries })); }
+    catch { this.failed(); }
+  }
+}
+
+function readEntry(value: unknown): CanvasIndexEntry | null {
+  if (!record(value) || typeof value.id !== 'string' || typeof value.title !== 'string') return null;
+  return {
+    id: value.id, title: value.title,
+    nodeCount: typeof value.nodeCount === 'number' ? value.nodeCount : 0,
+    createdAt: typeof value.createdAt === 'number' ? value.createdAt : Date.now(),
+    updatedAt: typeof value.updatedAt === 'number' ? value.updatedAt : Date.now(),
+    dirty: value.dirty !== false, deleted: value.deleted === true, deletionComplete: value.deletionComplete === true, recovery: value.recovery === true,
+    ...(typeof value.remoteMapId === 'string' ? { remoteMapId: value.remoteMapId } : {}),
+    ...(typeof value.remoteRevision === 'number' ? { remoteRevision: value.remoteRevision } : {}),
+    ...(typeof value.syncedAt === 'number' ? { syncedAt: value.syncedAt } : {}),
+    ...(isLocalIdeaMapDraft(value.importDraft) ? { importDraft: value.importDraft } : {}),
+    ...(record(value.saveAttempt) && isLocalIdeaMapDraft(value.saveAttempt.draft) && typeof value.saveAttempt.requestId === 'string'
+      ? { saveAttempt: { draft: value.saveAttempt.draft, requestId: value.saveAttempt.requestId, ...(typeof value.saveAttempt.revision === 'number' ? { revision: value.saveAttempt.revision } : {}) } } : {}),
+  };
+}

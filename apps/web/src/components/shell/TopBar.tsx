@@ -3,6 +3,8 @@ import type { RemoteSaveStatus } from '../../state/useIdeaMap';
 
 // Japanese labels for each remote-sync state, shown beside the manual "更新" (sync now) button.
 const syncStatusLabels: Record<RemoteSaveStatus, string> = {
+  invalid: '入力の確認が必要',
+  too_large: '保存サイズ超過',
   idle: '未同期',
   saving: '同期中…',
   synced: '同期済み',

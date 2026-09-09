@@ -1,6 +1,7 @@
 export interface DesktopRuntimeConfig {
   desktopMode: boolean;
   apiBaseUrl?: string;
+  apiToken?: string;
   mcp?: {
     enabled: boolean;
     endpointUrl?: string;

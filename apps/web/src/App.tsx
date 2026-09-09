@@ -2,6 +2,7 @@ import { CanvasHome } from './components/home/CanvasHome';
 import { Workspace } from './components/shell/Workspace';
 import { useCanvasLibrary } from './state/useCanvasLibrary';
 import { useTheme } from './theme/useTheme';
+import { DataRecoveryPanel } from './components/shell/DataRecoveryPanel';
 
 // Top-level router between the canvas list (home) and a single open canvas (workspace). The TOP page
 // is always the list: on load no canvas is active (the persisted active id is ignored), so a refresh
@@ -10,10 +11,12 @@ import { useTheme } from './theme/useTheme';
 function App() {
   const { theme, setTheme } = useTheme();
   const library = useCanvasLibrary();
+  const recovery = <DataRecoveryPanel storageError={library.storageError} recoveries={library.recoveries}
+    backups={library.recoveryBackups} onRecover={library.recoverDraft} />;
 
   if (library.activeCanvasId && library.activeDraft) {
     return (
-      <Workspace
+      <>{recovery}<Workspace
         key={`${library.activeCanvasId}:${library.activeDraftVersion}`}
         initialDraft={library.activeDraft}
         remoteMapId={library.activeCanvas?.remoteMapId}
@@ -28,12 +31,12 @@ function App() {
         theme={theme}
         onChangeTheme={setTheme}
         onImportExport={library.importCanvasExport}
-      />
+      /></>
     );
   }
 
   return (
-    <CanvasHome
+    <>{recovery}<CanvasHome
       canvases={library.canvases}
       theme={theme}
       onChangeTheme={setTheme}
@@ -43,7 +46,7 @@ function App() {
       onDelete={library.deleteCanvas}
       syncStatusById={library.syncStatusById}
       canCreate={library.canCreateCanvas}
-    />
+    /></>
   );
 }
 

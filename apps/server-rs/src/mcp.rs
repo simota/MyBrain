@@ -563,6 +563,7 @@ fn call_tool(
                     .unwrap_or_else(|| "MCP AI".to_string()),
                 created_at_label: chrono::Utc::now()
                     .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                created_at: None,
                 scope: parsed.scope.unwrap_or_else(|| "mcp".to_string()),
                 created_by: Some("ai".to_string()),
             });
@@ -1025,6 +1026,7 @@ fn append_comments(
                 .unwrap_or_else(|| "MCP AI".to_string()),
             created_at_label: chrono::Utc::now()
                 .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            created_at: None,
             scope: input.scope.unwrap_or_else(|| "mcp".to_string()),
             created_by: Some("ai".to_string()),
         });
@@ -1057,12 +1059,15 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
                     .map(str::to_string),
                 r#type: Some(node.r#type.to_ascii_lowercase()),
                 description: Some(node.description.clone()),
-                position: LocalNodePosition {
-                    left: Some(crate::models::CssCoordinate::Number(node.position_x)),
-                    right: None,
-                    top: Some(crate::models::CssCoordinate::Number(node.position_y)),
-                    bottom: None,
-                },
+                position: rich
+                    .and_then(|value| value.get("position"))
+                    .and_then(|value| serde_json::from_value(value.clone()).ok())
+                    .unwrap_or(LocalNodePosition {
+                        left: Some(crate::models::CssCoordinate::Number(node.position_x)),
+                        right: None,
+                        top: Some(crate::models::CssCoordinate::Number(node.position_y)),
+                        bottom: None,
+                    }),
                 parent_id: node
                     .parent_id
                     .as_ref()
@@ -1166,7 +1171,11 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
                         .commenter_label
                         .clone()
                         .unwrap_or_else(|| "MCP".to_string()),
-                    created_at_label: comment.created_at.clone(),
+                    created_at_label: comment
+                        .created_at_label
+                        .clone()
+                        .unwrap_or_else(|| comment.created_at.clone()),
+                    created_at: Some(comment.created_at.clone()),
                     scope: comment.scope.clone().unwrap_or_else(|| "mcp".to_string()),
                     created_by: Some(comment.created_by.to_ascii_lowercase()),
                 })
@@ -1298,6 +1307,9 @@ fn save_result(saved: SaveResult, extra: Value) -> Result<Value, McpError> {
             Ok(result)
         }
         SaveResult::NotFound => Err(resource_not_found()),
+        SaveResult::Replayed { map_id, revision } => {
+            Ok(json!({ "status": "ok", "map_id": map_id, "revision": revision }))
+        }
     }
 }
 

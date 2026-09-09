@@ -31,6 +31,16 @@ describe('MarkdownPreview code blocks', () => {
 
 describe('MarkdownPreview link safety', () => {
   afterEach(cleanup);
+  test('renders HTML samples as inert text inside and outside fences', () => {
+    const source = '<script src="app.js"></script>\n<img/src=x/onerror=alert(1)>\n<svg/onload=alert(1)>';
+    const { container } = render(<MarkdownPreview body={`\`\`\`html\n${source}\n\`\`\`\n\n${source}`} />);
+    expect(container.querySelector('script, img, svg, iframe')).toBeNull();
+    expect(container.querySelector('code')?.textContent).toBe(source);
+  });
+  test('does not emit active data URLs', () => {
+    render(<MarkdownPreview body={'[x](data:text/html,test)'} />);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
 
   test('renders a plain http link as an anchor', () => {
     render(<MarkdownPreview body={'[docs](https://example.com)'} />);

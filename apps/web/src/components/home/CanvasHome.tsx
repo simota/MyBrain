@@ -197,6 +197,8 @@ function CanvasCard({
 
 function syncStatusLabel(status: CanvasSyncStatus) {
   switch (status) {
+    case 'invalid': return '入力の確認が必要';
+    case 'too_large': return '保存サイズ超過';
     case 'syncing':
       return '同期中';
     case 'synced':

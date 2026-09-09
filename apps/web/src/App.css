@@ -2817,3 +2817,23 @@ button {
   border: 1px solid var(--color-primary-border);
   border-radius: var(--radius-md);
 }
+/* Recovery stays reachable from both the canvas list and the editor. */
+.data-recovery {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 1000;
+  right: 16px;
+  bottom: 16px;
+  width: min(440px, calc(100vw - 32px));
+  max-height: 80vh;
+  overflow: auto;
+  padding: 16px;
+  border: 2px solid #b97514;
+  border-radius: 8px;
+  color: #27221a;
+  background: #fff9e9;
+  box-shadow: 0 4px 24px #0003;
+}
+.data-recovery summary { cursor: pointer; font-weight: 700; }
+.data-recovery textarea { display: block; width: 100%; box-sizing: border-box; }
+.data-recovery button { margin: 4px; min-height: 32px; }
