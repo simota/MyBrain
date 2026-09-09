@@ -48,6 +48,17 @@ function renderNode(overrides: Partial<IdeaNode> = {}) {
 describe('MindMapNode inline editing', () => {
   afterEach(cleanup);
 
+  test.each([{ isComposing: true }, { keyCode: 229 }])('keeps label editing open during IME confirmation %#', async (composition) => {
+    const user = userEvent.setup();
+    const { onCommitEdit } = renderNode();
+    await user.dblClick(screen.getByRole('button'));
+    const input = screen.getByLabelText('ノードのラベルを編集');
+    fireEvent.change(input, { target: { value: '変換中' } });
+    fireEvent.keyDown(input, { key: 'Enter', ...composition });
+    expect(input).toBeInTheDocument();
+    expect(onCommitEdit).not.toHaveBeenCalled();
+  });
+
   test('double-click enters edit mode, selects the node, and focuses the input', async () => {
     const user = userEvent.setup();
     const { onSelect } = renderNode();

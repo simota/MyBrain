@@ -26,6 +26,78 @@ pub enum SaveResult {
     NotFound,
 }
 
+#[cfg(test)]
+mod regression_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn draft(title: &str) -> LocalIdeaMapDraft {
+        serde_json::from_value(json!({
+            "version": 1, "hasStarted": true, "theme": title,
+            "nodes": [{"id": "root", "label": title, "position": {"left": "50%", "top": "10%"}, "createdBy": "user"}],
+            "connections": [], "nodeComments": [{"id": "comment-1", "nodeId": "root", "body": "本文", "commenterLabel": "自分", "createdAtLabel": "2020-01-01T00:00:00Z", "scope": "local_note"}],
+            "selectedNodeId": "root", "selectedPromptActionId": "customer_profile"
+        })).unwrap()
+    }
+
+    #[test]
+    fn saves_preserve_existing_comment_identity_and_creation_time() {
+        let db = Db::open("file::memory:", false).unwrap();
+        let map = db.create_map("test", "theme").unwrap();
+        let SaveResult::Ok(first) = db
+            .save_map("test", &map.id, &draft("first"), Some(1))
+            .unwrap()
+        else {
+            panic!("save failed")
+        };
+        db.lock()
+            .unwrap()
+            .execute(
+                "UPDATE node_comments SET created_at = '2020-01-01T00:00:00Z'",
+                [],
+            )
+            .unwrap();
+        let SaveResult::Ok(second) = db
+            .save_map("test", &map.id, &draft("moved"), Some(2))
+            .unwrap()
+        else {
+            panic!("save failed")
+        };
+        assert_eq!(second.node_comments[0].id, first.node_comments[0].id);
+        assert_eq!(second.node_comments[0].created_at, "2020-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn concurrent_save_responses_belong_to_their_own_writes() {
+        let db = Db::open("file::memory:", false).unwrap();
+        let map = db.create_map("test", "theme").unwrap();
+        let barrier = Arc::new(std::sync::Barrier::new(8));
+        let handles: Vec<_> = (0..8)
+            .map(|worker| {
+                let db = db.clone();
+                let map_id = map.id.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    for step in 0..50 {
+                        let title = format!("writer-{worker}-{step}");
+                        let SaveResult::Ok(saved) =
+                            db.save_map("test", &map_id, &draft(&title), None).unwrap()
+                        else {
+                            panic!("save failed")
+                        };
+                        assert_eq!(saved.map.summary.title, title);
+                        assert_eq!(saved.nodes[0].label, title);
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+    }
+}
+
 impl Db {
     pub fn open(database_url: &str, desktop_mode: bool) -> Result<Self, String> {
         let path = sqlite_path(database_url, desktop_mode)?;
@@ -48,7 +120,7 @@ impl Db {
     pub fn list_maps(&self, _subject: &str) -> Result<Vec<MapSummary>, String> {
         let conn = self.lock()?;
         let mut stmt = conn.prepare(
-            r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at
+            r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at, import_client_id
                FROM maps WHERE deleted_at IS NULL ORDER BY updated_at DESC"#,
         ).map_err(|error| error.to_string())?;
         let rows = stmt
@@ -83,15 +155,15 @@ impl Db {
 
     pub fn save_map(
         &self,
-        subject: &str,
+        _subject: &str,
         map_id: &str,
         draft: &LocalIdeaMapDraft,
         expected_revision: Option<i64>,
     ) -> Result<SaveResult, String> {
         validate_draft(draft)?;
         let document = to_persistence_document(draft);
+        let mut conn = self.lock()?;
         let changed = {
-            let mut conn = self.lock()?;
             let existing = self
                 .map_summary_locked(&conn, map_id)
                 .map_err(|error| error.to_string())?;
@@ -112,7 +184,7 @@ impl Db {
         if !changed {
             return Ok(SaveResult::Conflict);
         }
-        match self.get_map(subject, map_id)? {
+        match load_map_document(&conn, map_id).map_err(|error| error.to_string())? {
             Some(document) => Ok(SaveResult::Ok(document)),
             None => Ok(SaveResult::NotFound),
         }
@@ -200,7 +272,7 @@ impl Db {
         map_id: &str,
     ) -> Result<Option<MapSummary>, rusqlite::Error> {
         conn.query_row(
-            r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at
+            r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at, import_client_id
                FROM maps WHERE id = ?1 AND deleted_at IS NULL"#,
             [map_id],
             map_summary_row,
@@ -350,6 +422,7 @@ fn map_summary_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MapSummary> {
         revision: row.get(4)?,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
+        import_client_id: row.get(7)?,
     })
 }
 
@@ -358,7 +431,7 @@ fn load_map_document(
     map_id: &str,
 ) -> rusqlite::Result<Option<PersistedMapDocument>> {
     let map = conn.query_row(
-        r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at, viewport_json
+        r#"SELECT id, title, selected_node_id, selected_prompt_action_id, revision, created_at, updated_at, viewport_json, import_client_id
            FROM maps WHERE id = ?1 AND deleted_at IS NULL"#,
         [map_id],
         |row| {
@@ -371,6 +444,7 @@ fn load_map_document(
                     revision: row.get(4)?,
                     created_at: row.get(5)?,
                     updated_at: row.get(6)?,
+                    import_client_id: row.get(8)?,
                 },
                 viewport_json: json_column(row.get::<_, Option<String>>(7)?),
             })
@@ -497,10 +571,7 @@ fn save_map_tx(
         );
     }
 
-    tx.execute(
-        "DELETE FROM node_comments WHERE node_id IN (SELECT id FROM nodes WHERE map_id = ?1)",
-        [map_id],
-    )?;
+    delete_removed_comments(tx, map_id, document)?;
     tx.execute("DELETE FROM edges WHERE map_id = ?1", [map_id])?;
     upsert_nodes(tx, map_id, document, &node_ids)?;
     set_parent_ids(tx, document, &node_ids)?;
@@ -669,12 +740,27 @@ fn insert_comments(
 ) -> rusqlite::Result<()> {
     let now = now();
     for comment in &document.node_comments {
+        let node_id = required_node_id(node_ids, &comment.node_local_id)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT id FROM node_comments WHERE node_id = ?1 AND local_id = ?2",
+                params![node_id, comment.local_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(id) = existing {
+            tx.execute(
+                "UPDATE node_comments SET body = ?1, commenter_label = ?2, scope = ?3, created_by = ?4, updated_at = ?5, deleted_at = NULL WHERE id = ?6",
+                params![comment.body, comment.commenter_label, comment.scope, comment.created_by, now, id],
+            )?;
+            continue;
+        }
         tx.execute(
             r#"INSERT INTO node_comments (id, node_id, local_id, body, commenter_label, scope, created_by, created_at, updated_at)
                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)"#,
             params![
                 Uuid::new_v4().to_string(),
-                required_node_id(node_ids, &comment.node_local_id)?,
+                node_id,
                 comment.local_id,
                 comment.body,
                 comment.commenter_label,
@@ -683,6 +769,32 @@ fn insert_comments(
                 now,
             ],
         )?;
+    }
+    Ok(())
+}
+
+fn delete_removed_comments(
+    tx: &Transaction<'_>,
+    map_id: &str,
+    document: &PersistenceMapDocumentDraft,
+) -> rusqlite::Result<()> {
+    let mut statement = tx.prepare("SELECT c.id, c.local_id, n.local_id FROM node_comments c JOIN nodes n ON c.node_id = n.id WHERE n.map_id = ?1")?;
+    let comments = statement
+        .query_map([map_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, local_id, node_id) in comments {
+        if !document.node_comments.iter().any(|comment| {
+            Some(comment.local_id.as_str()) == local_id.as_deref()
+                && Some(comment.node_local_id.as_str()) == node_id.as_deref()
+        }) {
+            tx.execute("DELETE FROM node_comments WHERE id = ?1", [id])?;
+        }
     }
     Ok(())
 }

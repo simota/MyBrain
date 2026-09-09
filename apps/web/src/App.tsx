@@ -21,7 +21,8 @@ function App() {
         mcpMapChange={library.lastMcpMapChange}
         onPersist={library.recordActiveMeta}
         onDraftPersist={library.recordActiveDraft}
-        onRemotePersist={library.recordActiveRemote}
+        onSync={library.syncActiveCanvas}
+        saveStatus={library.activeSaveStatus}
         onBackToHome={library.activeCanvasIsPending ? library.cancelActiveCanvasCreation : library.goHome}
         onThemeStarted={library.markActiveCanvasStarted}
         theme={theme}

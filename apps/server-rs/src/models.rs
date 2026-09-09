@@ -17,6 +17,7 @@ pub struct ProblemDetails {
 #[derive(Debug, Clone, Serialize)]
 pub struct MapSummary {
     pub id: String,
+    pub import_client_id: Option<String>,
     pub title: String,
     pub selected_node_id: Option<String>,
     pub selected_prompt_action_id: String,
@@ -238,7 +239,7 @@ pub struct PersistenceMapDocumentDraft {
 }
 
 pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
-    if draft.version != 1 || draft.theme.trim().is_empty() || draft.theme.trim().len() > 200 {
+    if draft.version != 1 || validate_len(&draft.theme, 1, 200).is_err() {
         return Err("invalid draft metadata".to_string());
     }
     if draft.nodes.is_empty()
@@ -459,8 +460,8 @@ pub fn validate_local_id(value: &str) -> Result<(), String> {
 }
 
 pub fn validate_len(value: &str, min: usize, max: usize) -> Result<(), String> {
-    let len = value.trim().len();
-    if len < min || value.len() > max {
+    let len = value.trim().chars().count();
+    if len < min || value.chars().count() > max {
         Err("invalid string length".to_string())
     } else {
         Ok(())
@@ -476,7 +477,14 @@ pub fn enum_value(value: &str, allowed: &[&str]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_markdown;
+    #[test]
+    fn text_limits_count_unicode_characters_but_markdown_limits_count_bytes() {
+        assert!(validate_len(&"あ".repeat(120), 1, 120).is_ok());
+        assert!(validate_len(&"😀".repeat(120), 1, 120).is_ok());
+        assert!(validate_len(&"あ".repeat(121), 1, 120).is_err());
+        assert!(validate_markdown(&"あ".repeat(6667)).is_err());
+    }
+    use super::{validate_len, validate_markdown};
 
     #[test]
     fn validate_markdown_rejects_whitespace_delimited_handlers() {

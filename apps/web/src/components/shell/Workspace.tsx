@@ -6,14 +6,14 @@ import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
 import { ExportDrawer, type ImportExportResult } from './ExportDrawer';
 import type { DisplayFilterId } from '../../data/constants';
-import { type PersistedCanvasMeta, useIdeaMap } from '../../state/useIdeaMap';
+import { type PersistedCanvasMeta, type RemoteSaveStatus, useIdeaMap } from '../../state/useIdeaMap';
 import type { LocalIdeaMapDraft, MapChangeEvent, RemoteMapRef } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 
 function isEditableTarget(target: EventTarget | null) {
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+  return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]'));
 }
 
 // Plain arrow keys navigate the selection across the tree (↑ parent, ↓ child, ←→ siblings).
@@ -31,7 +31,9 @@ interface WorkspaceProps {
   mcpMapChange?: MapChangeEvent | null;
   onPersist: (meta: PersistedCanvasMeta) => void;
   onDraftPersist: (draft: LocalIdeaMapDraft) => void;
-  onRemotePersist: (remote: RemoteMapRef) => void;
+  onRemotePersist?: (remote: RemoteMapRef) => void;
+  onSync?: () => void;
+  saveStatus?: RemoteSaveStatus;
   onBackToHome: () => void;
   onThemeStarted?: () => void;
   theme: ThemeId;
@@ -39,8 +41,8 @@ interface WorkspaceProps {
   onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
 }
 
-export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
-  const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist });
+export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+  const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is
@@ -130,7 +132,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
   }
 
   function handleThemeKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== 'Enter' || event.shiftKey) return;
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
 
     event.preventDefault();
     if (ideaMap.startTheme(themeInput)) onThemeStarted?.();
@@ -140,7 +142,10 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
     if (!ideaMap.hasStarted) return undefined;
 
     async function handleShortcut(event: globalThis.KeyboardEvent) {
-      if (isEditableTarget(event.target)) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || isEditableTarget(event.target)) return;
+      const active = document.activeElement;
+      const insideCanvas = !active || active === document.body || active.classList.contains('map-node') || active.classList.contains('canvas');
+      if (!insideCanvas) return;
 
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
         // ⌘/Ctrl+Z undoes; adding Shift (or ⌘/Ctrl+Y) redoes.
@@ -270,11 +275,13 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
           onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
           onOpenExport={ideaMap.hasStarted ? () => setExportOpen(true) : undefined}
           workspaceControlsVisible={ideaMap.hasStarted}
-          onSyncNow={ideaMap.hasStarted && remoteMapId ? ideaMap.syncNow : undefined}
-          syncStatus={remoteMapId ? ideaMap.remoteSaveStatus : undefined}
+          onSyncNow={ideaMap.hasStarted ? ideaMap.syncNow : undefined}
+          syncStatus={ideaMap.remoteSaveStatus}
         />
       )}
 
+      {ideaMap.editingError && <p role="alert">{ideaMap.editingError}</p>}
+      {ideaMap.remoteSaveStatus === 'conflict' && <p role="alert">別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>}
       {ideaMap.hasStarted ? (
         <main
           className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}

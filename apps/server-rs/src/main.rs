@@ -112,7 +112,7 @@ fn app(state: AppState) -> Router {
         .route("/v1/maps:import-local-draft", post(import_local_draft))
         .route(
             "/v1/desktop/current-map-context",
-            put(update_desktop_current_map_context),
+            put(update_desktop_current_map_context).delete(clear_desktop_current_map_context),
         )
         .route(
             "/v1/maps/{map_id}",
@@ -267,6 +267,7 @@ async fn import_local_draft(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DesktopCurrentMapContextRequest {
+    session_id: Option<String>,
     map_id: String,
     revision: Option<i64>,
     title: String,
@@ -298,7 +299,8 @@ async fn update_desktop_current_map_context(
     let Ok(input) = parse_json::<DesktopCurrentMapContextRequest>(&body) else {
         return invalid_input(&headers, path);
     };
-    if !is_uuid(&input.map_id)
+    if input.session_id.as_deref().is_some_and(|id| !is_uuid(id))
+        || !is_uuid(&input.map_id)
         || models::validate_len(&input.title, 1, 200).is_err()
         || models::validate_len(&input.selected_node_id, 1, 120).is_err()
         || models::validate_len(&input.selected_node_label, 1, 120).is_err()
@@ -318,6 +320,8 @@ async fn update_desktop_current_map_context(
     }
 
     let context = json!({
+        "sessionId": input.session_id,
+        "receivedAt": chrono::Utc::now().timestamp_millis(),
         "mapId": input.map_id,
         "revision": input.revision,
         "title": input.title,
@@ -333,6 +337,49 @@ async fn update_desktop_current_map_context(
         Ok(mut current) => {
             *current = Some(context);
             Json(json!({ "status": "ok" })).into_response()
+        }
+        Err(error) => internal(&headers, path, error),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ClearDesktopContextRequest {
+    session_id: String,
+}
+
+async fn clear_desktop_current_map_context(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let path = "/v1/desktop/current-map-context";
+    if state.auth.resolve(&headers).is_none() {
+        return problem(
+            &headers,
+            StatusCode::UNAUTHORIZED,
+            path,
+            "AUTH_REQUIRED",
+            "Authentication Required",
+            "A stable subject is required for persistence APIs.",
+        );
+    }
+    let Ok(input) = parse_json::<ClearDesktopContextRequest>(&body) else {
+        return invalid_input(&headers, path);
+    };
+    if !is_uuid(&input.session_id) {
+        return invalid_input(&headers, path);
+    }
+    match state.desktop_current_map_context.lock() {
+        Ok(mut current) => {
+            if current
+                .as_ref()
+                .and_then(|value| value["sessionId"].as_str())
+                == Some(input.session_id.as_str())
+            {
+                *current = None;
+            }
+            Json(json!({"status": "ok"})).into_response()
         }
         Err(error) => internal(&headers, path, error),
     }
@@ -932,5 +979,31 @@ mod tests {
         );
         assert_eq!(stored["selectedNodeId"], json!("customer-1"));
         assert_eq!(stored["selectedNodePosition"]["left"], json!("75%"));
+        let session_id = "55555555-5555-4555-8555-555555555555";
+        state
+            .desktop_current_map_context
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()["sessionId"] = json!(session_id);
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ideamap-subject", HeaderValue::from_static("subject-1"));
+        let stale_clear =
+            Bytes::from(json!({"sessionId": "66666666-6666-4666-8666-666666666666"}).to_string());
+        assert_eq!(
+            clear_desktop_current_map_context(State(state.clone()), headers.clone(), stale_clear)
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        assert!(state.desktop_current_map_context.lock().unwrap().is_some());
+        let clear = Bytes::from(json!({"sessionId": session_id}).to_string());
+        assert_eq!(
+            clear_desktop_current_map_context(State(state.clone()), headers, clear)
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        assert!(state.desktop_current_map_context.lock().unwrap().is_none());
     }
 }

@@ -28,6 +28,33 @@ function sampleDraft(overrides: Partial<LocalIdeaMapDraft> = {}): LocalIdeaMapDr
 }
 
 describe('exportContent', () => {
+  test.each([
+    { nodes: [] },
+    { nodes: [null] },
+    { nodes: [{ ...initialNodes[0], label: 42 }] },
+    { nodes: [initialNodes[0], initialNodes[0]] },
+    { nodes: [{ ...initialNodes[0], parentId: 'missing' }] },
+    { nodes: [{ ...initialNodes[0], parentId: initialNodes[0]!.id }] },
+    { selectedNodeId: 'missing' },
+    { selectedPromptActionId: 'missing' },
+    { connections: [{ id: 'edge', sourceNodeId: 'missing', targetNodeId: 'root', kind: 'custom' }] },
+    { nodeComments: [{ id: 'comment', nodeId: 'missing', body: 'text' }] },
+    { nodes: Array.from({ length: 201 }, (_, index) => ({ ...initialNodes[0], id: `n-${index}` })) },
+  ])('rejects invalid document shape %# before import', (invalid) => {
+    const exported = buildIdeaMapExport(sampleDraft());
+    Object.assign(exported.canvas.document, invalid);
+    expect(parseIdeaMapExport(exported).status).toBe('invalid');
+  });
+
+  test('copies hint styles before removing preceding canvas controls', () => {
+    const canvas = document.createElement('section');
+    canvas.innerHTML = '<div class="canvas-zoom-controls" style="color: rgb(255, 0, 0)">+</div><div class="connection-hint" style="color: rgb(0, 0, 255)">接続先</div>';
+    document.body.append(canvas);
+    const svg = captureVisibleCanvasSvg(canvas);
+    const parsed = new DOMParser().parseFromString(svg, 'text/html');
+    expect(parsed.querySelector('.connection-hint')?.getAttribute('style')).toContain('rgb(0, 0, 255)');
+    canvas.remove();
+  });
   test('builds an importable JSON export with a stable schema version', () => {
     const draft = sampleDraft();
     const exportData = buildIdeaMapExport(draft, '2026-06-25T00:00:00.000Z');

@@ -18,6 +18,7 @@ export interface RemoteMapRef {
 
 export interface RemoteMapSummary {
   id: string;
+  importId?: string;
   title: string;
   revision: number;
   updatedAt: string;
@@ -30,6 +31,7 @@ export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailabl
 export type PersistenceCreateResult = { status: 'ok'; map: RemoteMapSummary } | { status: 'unavailable' };
 
 export interface CurrentMapContextInput {
+  sessionId?: string;
   mapId: string;
   revision?: number;
   title: string;
@@ -69,11 +71,15 @@ export interface PersistenceClient {
   saveMap(input: { mapId: string; draft: unknown; expectedRevision?: number }): Promise<PersistenceSyncResult>;
   deleteMap(input: { mapId: string }): Promise<PersistenceMutationResult>;
   setCurrentMapContext(input: CurrentMapContextInput): Promise<PersistenceMutationResult>;
+  clearCurrentMapContext?(input: { sessionId: string }): Promise<PersistenceMutationResult>;
   subscribeMapChanges(onChange: (event: MapChangeEvent) => void): () => void;
 }
 
 export type AuthTokenProvider = () => string | null | Promise<string | null>;
 let configuredAuthTokenProvider: AuthTokenProvider | null = null;
+// Workspace instances share ordering, including an old workspace's exit and the next one's entry.
+let desktopContextWrites: Promise<unknown> = Promise.resolve();
+let desktopContextGeneration = 0;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -119,6 +125,7 @@ function remoteMapSummary(value: unknown): RemoteMapSummary | null {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.title !== 'string') return null;
   return {
     id: value.id,
+    ...(typeof value.import_client_id === 'string' ? { importId: value.import_client_id } : {}),
     title: value.title,
     revision: typeof value.revision === 'number' ? value.revision : 0,
     updatedAt: typeof value.updated_at === 'string' ? value.updated_at : new Date().toISOString(),
@@ -323,28 +330,74 @@ export class HttpPersistenceClient implements PersistenceClient {
     const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}`, {
       method: 'DELETE',
     });
-    return response?.ok ? { status: 'ok' } : { status: 'unavailable' };
+    return response?.ok || response?.status === 404 ? { status: 'ok' } : { status: 'unavailable' };
   }
 
   async setCurrentMapContext(input: CurrentMapContextInput): Promise<PersistenceMutationResult> {
-    const response = await this.request('/v1/desktop/current-map-context', {
-      method: 'PUT',
-      body: JSON.stringify(input),
+    return this.writeCurrentMapContext('PUT', input);
+  }
+
+  async clearCurrentMapContext(input: { sessionId: string }): Promise<PersistenceMutationResult> {
+    return this.writeCurrentMapContext('DELETE', input);
+  }
+
+  private writeCurrentMapContext(method: string, input: unknown): Promise<PersistenceMutationResult> {
+    const generation = ++desktopContextGeneration;
+    const write = desktopContextWrites.catch(() => {}).then(async (): Promise<PersistenceMutationResult> => {
+      if (generation !== desktopContextGeneration) return { status: 'ok' };
+      const response = await this.request('/v1/desktop/current-map-context', { method, body: JSON.stringify(input) });
+      return response?.ok ? { status: 'ok' } : { status: 'unavailable' };
     });
-    return response?.ok ? { status: 'ok' } : { status: 'unavailable' };
+    desktopContextWrites = write;
+    return write;
   }
 
   subscribeMapChanges(onChange: (event: MapChangeEvent) => void): () => void {
-    if (typeof EventSource === 'undefined') return () => {};
-
-    const source = new EventSource(`${this.baseUrl.replace(/\/$/, '')}/v1/maps/events`);
-    source.addEventListener('maps_changed', (event) => onChange(mapChangeEventFromMessage(event)));
-    return () => source.close();
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    const connect = async () => {
+      try {
+        const response = await this.request('/v1/maps/events', { method: 'GET', signal: controller.signal, headers: { Accept: 'text/event-stream' } });
+        if (!response?.ok || !response.body || controller.signal.aborted || !response.headers.get('Content-Type')?.includes('text/event-stream')) return;
+        reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '', name = '', data: string[] = [];
+        while (!controller.signal.aborted) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buffer += decoder.decode(chunk.value, { stream: true });
+          if (buffer.length > 262_144) break;
+          let newline: number;
+          while ((newline = buffer.indexOf('\n')) !== -1) {
+            const line = buffer.slice(0, newline).replace(/\r$/, '');
+            buffer = buffer.slice(newline + 1);
+            if (!line) {
+              if (name === 'maps_changed' && data.length) onChange(mapChangeEventFromMessage(new MessageEvent(name, { data: data.join('\n') })));
+              name = ''; data = [];
+            } else if (line.startsWith('event:')) name = line.slice(6).trim();
+            else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+          }
+        }
+      } catch {
+        // Reconnect with freshly resolved authentication after a dropped stream.
+      } finally {
+        await reader?.cancel().catch(() => {});
+        reader = undefined;
+        if (!controller.signal.aborted) timer = setTimeout(() => { void connect(); }, 3000);
+      }
+    };
+    void connect();
+    return () => {
+      controller.abort();
+      if (timer) clearTimeout(timer);
+      void reader?.cancel().catch(() => {});
+    };
   }
 
   private async request(path: string, init: RequestInit) {
     const token = (await this.tokenProvider())?.trim();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', ...Object.fromEntries(new Headers(init.headers)) };
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     } else {
@@ -354,6 +407,7 @@ export class HttpPersistenceClient implements PersistenceClient {
     try {
       return await fetch(`${this.baseUrl.replace(/\/$/, '')}${path}`, {
         ...init,
+        signal: init.signal ?? AbortSignal.timeout(15_000),
         headers,
       });
     } catch (_error: unknown) {

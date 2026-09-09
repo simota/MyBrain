@@ -363,12 +363,25 @@ fn call_tool(
                 .lock()
                 .map_err(McpError::internal)?
                 .clone();
-            Ok(match context {
-                Some(context) => json!({ "status": "ok", "context": context }),
-                None => {
-                    json!({ "status": "unavailable", "reason": "Desktop current map context has not been reported by the UI yet." })
+            if let Some(mut context) = context {
+                let fresh = context["receivedAt"].as_i64().is_some_and(|received| {
+                    chrono::Utc::now().timestamp_millis() - received < 30_000
+                });
+                if fresh {
+                    if let Some(map_id) = context["mapId"].as_str() {
+                        if let Some(document) = db
+                            .get_map(&runtime.subject, map_id)
+                            .map_err(McpError::internal)?
+                        {
+                            context["revision"] = json!(document.map.summary.revision);
+                            return Ok(json!({"status": "ok", "context": context}));
+                        }
+                    }
                 }
-            })
+            }
+            Ok(
+                json!({ "status": "unavailable", "reason": "No active desktop map context is available." }),
+            )
         }
         "export_map_markdown" => {
             let parsed: MapIdArgs = parse_args(args)?;
@@ -615,19 +628,19 @@ fn tools() -> Vec<ToolDef> {
             "create_map_from_ai_session",
             "Create a map from structured AI wall-chat output.",
             "maps:write",
-            object_schema(vec!["title"]),
+            write_tool_schema("create_map_from_ai_session"),
         ),
         tool(
             "add_nodes_from_ai_session",
             "Add AI-created nodes and edges to an existing map.",
             "nodes:write",
-            object_schema(vec!["mapId", "expectedRevision", "nodes"]),
+            write_tool_schema("add_nodes_from_ai_session"),
         ),
         tool(
             "upsert_node_markdown",
             "Create or update one node Markdown body.",
             "nodes:write",
-            object_schema(vec!["mapId", "nodeId", "expectedRevision", "markdownBody"]),
+            write_tool_schema("upsert_node_markdown"),
         ),
         tool(
             "update_node_fields",
@@ -645,7 +658,7 @@ fn tools() -> Vec<ToolDef> {
             "add_node_comment",
             "Add one AI-created node comment.",
             "comments:write",
-            object_schema(vec!["mapId", "nodeId", "expectedRevision", "body"]),
+            write_tool_schema("add_node_comment"),
         ),
     ]
 }
@@ -665,7 +678,60 @@ fn tool(
 }
 
 fn object_schema(required: Vec<&str>) -> Value {
-    json!({ "type": "object", "additionalProperties": false, "required": required })
+    json!({ "type": "object", "additionalProperties": false, "required": required, "properties": {} })
+}
+
+fn write_tool_schema(name: &str) -> Value {
+    let id = json!({"type": "string", "minLength": 1, "maxLength": 120});
+    let label = json!({"type": "string", "minLength": 1, "maxLength": 120});
+    let markdown = json!({"type": "string", "maxLength": 20000, "description": "Markdown body; at most 20,000 UTF-8 bytes."});
+    let body = json!({"type": "string", "minLength": 1, "maxLength": 4000, "description": "Comment body; at most 4,000 UTF-8 bytes."});
+    let nodes = json!({"type": "array", "maxItems": 30, "items": {
+        "type": "object", "additionalProperties": false, "required": ["label"], "properties": {
+            "id": id, "parentId": id, "label": label,
+            "type": {"type": "string", "enum": ["root", "idea", "customer", "problem", "solution", "revenue", "competitor", "risk", "mvp", "learning"]},
+            "description": {"type": "string", "maxLength": 1000}, "markdownBody": markdown
+        }
+    }});
+    let edges = json!({"type": "array", "maxItems": 60, "items": {
+        "type": "object", "additionalProperties": false, "required": ["sourceNodeId", "targetNodeId"],
+        "properties": {"id": id, "sourceNodeId": id, "targetNodeId": id}
+    }});
+    let comments = json!({"type": "array", "maxItems": 30, "items": {
+        "type": "object", "additionalProperties": false, "required": ["nodeId", "body"],
+        "properties": {"id": id, "nodeId": id, "body": body, "commenterLabel": label, "scope": id}
+    }});
+    let (required, properties) = match name {
+        "create_map_from_ai_session" => (
+            vec!["title"],
+            json!({
+                "title": {"type": "string", "minLength": 1, "maxLength": 200},
+                "root": {"type": "object", "additionalProperties": false, "required": ["label"], "properties": {"label": label, "markdownBody": markdown}},
+                "nodes": nodes, "edges": edges, "comments": comments, "selectedNodeId": id,
+                "selectedPromptActionId": {"type": "string", "enum": ["customer_profile", "problem_frame", "solution_generation", "revenue_model", "competitor_scan", "mvp_slice", "pricing_angle"]}
+            }),
+        ),
+        "add_nodes_from_ai_session" => (
+            vec!["mapId", "expectedRevision", "nodes"],
+            json!({
+                "mapId": {"type": "string", "format": "uuid"}, "expectedRevision": {"type": "integer", "minimum": 1}, "nodes": nodes, "edges": edges
+            }),
+        ),
+        "upsert_node_markdown" => (
+            vec!["mapId", "nodeId", "expectedRevision", "markdownBody"],
+            json!({
+                "mapId": {"type": "string", "format": "uuid"}, "nodeId": id, "expectedRevision": {"type": "integer", "minimum": 1}, "markdownBody": markdown
+            }),
+        ),
+        "add_node_comment" => (
+            vec!["mapId", "nodeId", "expectedRevision", "body"],
+            json!({
+                "mapId": {"type": "string", "format": "uuid"}, "nodeId": id, "expectedRevision": {"type": "integer", "minimum": 1}, "body": body, "commenterLabel": label, "scope": id
+            }),
+        ),
+        _ => unreachable!("unknown write tool"),
+    };
+    json!({"type": "object", "additionalProperties": false, "required": required, "properties": properties})
 }
 
 fn map_id_schema() -> Value {
@@ -878,10 +944,7 @@ fn append_nodes_and_edges(
     nodes: Vec<NodeInput>,
     edges: Vec<EdgeInput>,
 ) -> Result<HashMap<String, String>, McpError> {
-    if nodes.is_empty() || nodes.len() > 30 || edges.len() > 60 {
-        if nodes.is_empty() {
-            return Ok(HashMap::new());
-        }
+    if nodes.len() > 30 || edges.len() > 60 {
         return Err(McpError::schema());
     }
     let mut id_map = HashMap::new();
@@ -1155,11 +1218,11 @@ fn validate_node_field_args(input: &UpdateNodeFieldsArgs) -> Result<(), McpError
     if input
         .tone
         .as_deref()
-        .is_some_and(|value| value.trim().len() > 40 || value.len() > 40)
+        .is_some_and(|value| validate_len(value, 0, 40).is_err())
         || input
             .icon
             .as_deref()
-            .is_some_and(|value| value.trim().len() > 40 || value.len() > 40)
+            .is_some_and(|value| validate_len(value, 0, 40).is_err())
     {
         return Err(McpError::schema());
     }
@@ -1389,6 +1452,103 @@ fn json_error_response(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn current_context_expires_checks_map_existence_and_returns_current_revision() {
+        let db = Db::open("file::memory:", false).unwrap();
+        let runtime = test_runtime();
+        let map = db.create_map(&runtime.subject, "theme").unwrap();
+        let context = Arc::new(Mutex::new(Some(
+            json!({"mapId": map.id, "revision": 0, "receivedAt": chrono::Utc::now().timestamp_millis()}),
+        )));
+        let current = || {
+            call_tool(
+                &db,
+                &EventBus::new(),
+                &context,
+                &runtime,
+                "get_current_map_context",
+                json!({}),
+            )
+            .unwrap()
+        };
+        assert_eq!(current()["context"]["revision"], 1);
+        context.lock().unwrap().as_mut().unwrap()["receivedAt"] = json!(0);
+        assert_eq!(current()["status"], "unavailable");
+        context.lock().unwrap().as_mut().unwrap()["receivedAt"] =
+            json!(chrono::Utc::now().timestamp_millis());
+        db.delete_map(&runtime.subject, &map.id).unwrap();
+        assert_eq!(current()["status"], "unavailable");
+    }
+    #[test]
+    fn write_tool_schemas_accept_representative_arguments() {
+        let db = Db::open("file::memory:", false).unwrap();
+        let request: JsonRpcRequest =
+            serde_json::from_value(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
+                .unwrap();
+        let listed = dispatch(
+            &db,
+            &EventBus::new(),
+            &Arc::new(Mutex::new(None)),
+            &test_runtime(),
+            &request,
+        )
+        .unwrap()
+        .unwrap();
+        for (name, args) in [
+            (
+                "create_map_from_ai_session",
+                json!({"title": "検証", "root": {"label": "テーマ"}, "nodes": [{"id": "n1", "label": "案", "description": "説明", "markdownBody": "本文"}], "edges": [{"sourceNodeId": "root", "targetNodeId": "n1"}], "comments": [{"nodeId": "n1", "body": "確認"}], "selectedNodeId": "n1", "selectedPromptActionId": "customer_profile"}),
+            ),
+            (
+                "add_nodes_from_ai_session",
+                json!({"mapId": "fd0df854-29ef-45a7-a03f-6ad519198ea7", "expectedRevision": 1, "nodes": [{"label": "案"}], "edges": []}),
+            ),
+            (
+                "upsert_node_markdown",
+                json!({"mapId": "fd0df854-29ef-45a7-a03f-6ad519198ea7", "nodeId": "root", "expectedRevision": 1, "markdownBody": "本文"}),
+            ),
+            (
+                "add_node_comment",
+                json!({"mapId": "fd0df854-29ef-45a7-a03f-6ad519198ea7", "nodeId": "root", "expectedRevision": 1, "body": "確認", "commenterLabel": "AI", "scope": "mcp"}),
+            ),
+        ] {
+            let tool = listed["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|tool| tool["name"] == name)
+                .unwrap();
+            let schema = &tool["inputSchema"];
+            assert!(jsonschema::is_valid(schema, &args), "{name}");
+            assert!(
+                !jsonschema::is_valid(schema, &json!({})),
+                "required: {name}"
+            );
+            let mut unknown = args.clone();
+            unknown["unsupported"] = json!(true);
+            assert!(
+                !jsonschema::is_valid(schema, &unknown),
+                "additional properties: {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn empty_node_batches_still_add_edges_and_enforce_edge_limits() {
+        let mut draft = create_draft(
+            parse_args(json!({"title": "theme", "nodes": [{"id": "n1", "label": "child"}]}))
+                .unwrap(),
+        )
+        .unwrap();
+        let edge = || {
+            parse_args::<EdgeInput>(json!({"sourceNodeId": "root", "targetNodeId": "n1"})).unwrap()
+        };
+        append_nodes_and_edges(&mut draft, vec![], vec![edge()]).unwrap();
+        assert_eq!(draft.connections.len(), 1);
+        assert!(
+            append_nodes_and_edges(&mut draft, vec![], (0..61).map(|_| edge()).collect()).is_err()
+        );
+    }
     use super::*;
 
     fn test_runtime() -> McpRuntime {

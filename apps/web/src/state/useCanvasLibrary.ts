@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseIdeaMapExport } from '../domain/exportContent';
 import { makeRootNode } from '../data/seed';
+import { isLocalIdeaMapDraft } from '../domain/draftValidation';
+import { MapSaveQueue, sameDraft } from '../lib/mapSaveQueue';
 import {
   createPersistenceClient,
   type LocalIdeaMapDraft,
   type MapChangeEvent,
-  type PersistenceClient,
-  type RemoteMapRef,
   type RemoteMapSummary,
 } from '../lib/persistence';
 
@@ -21,6 +21,9 @@ export interface CanvasIndexEntry {
   remoteMapId?: string;
   remoteRevision?: number;
   syncedAt?: number;
+  dirty?: boolean;
+  deleted?: boolean;
+  importDraft?: LocalIdeaMapDraft;
 }
 
 // Metadata reported by the active canvas's document whenever it autosaves, so the home screen can
@@ -54,10 +57,10 @@ function readStoredDraft(id: string): LocalIdeaMapDraft | null {
 
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(canvasDocStorageKey(id)) ?? '');
-    if (!isRecord(parsed) || parsed.version !== 1 || typeof parsed.theme !== 'string' || !Array.isArray(parsed.nodes)) {
+    if (!isLocalIdeaMapDraft(parsed)) {
       return null;
     }
-      return parsed as unknown as LocalIdeaMapDraft;
+    return parsed;
   } catch (_error: unknown) {
     return null;
   }
@@ -94,6 +97,9 @@ function readStoredLibrary(): { entries: CanvasIndexEntry[]; drafts: Map<string,
         ...(typeof rawEntry.remoteMapId === 'string' ? { remoteMapId: rawEntry.remoteMapId } : {}),
         ...(typeof rawEntry.remoteRevision === 'number' ? { remoteRevision: rawEntry.remoteRevision } : {}),
         ...(typeof rawEntry.syncedAt === 'number' ? { syncedAt: rawEntry.syncedAt } : {}),
+        dirty: rawEntry.dirty !== false && Boolean(draft),
+        deleted: rawEntry.deleted === true,
+        ...(isLocalIdeaMapDraft(rawEntry.importDraft) ? { importDraft: rawEntry.importDraft } : {}),
       }];
     });
 
@@ -154,377 +160,300 @@ function entryFromDraft(mapId: string, draft: LocalIdeaMapDraft, revision?: numb
 
 export function useCanvasLibrary() {
   const client = useMemo(() => createPersistenceClient(), []);
-  const storedLibrary = useMemo(() => readStoredLibrary(), []);
-  const [canvases, setCanvases] = useState<CanvasIndexEntry[]>(storedLibrary.entries);
+  const stored = useMemo(() => readStoredLibrary(), []);
+  const [canvases, setCanvases] = useState(stored.entries);
+  const entriesRef = useRef(stored.entries);
+  const drafts = useRef(stored.drafts);
+  const queues = useRef(new Map<string, MapSaveQueue>());
   const [activeCanvasId, setActiveCanvasId] = useState<string | null>(null);
+  const activeId = useRef<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<LocalIdeaMapDraft | null>(null);
   const [activeDraftVersion, setActiveDraftVersion] = useState(0);
   const [pendingCanvasId, setPendingCanvasId] = useState<string | null>(null);
   const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
   const [lastMcpMapChange, setLastMcpMapChange] = useState<MapChangeEvent | null>(null);
-  const draftsByMapId = useRef<Map<string, LocalIdeaMapDraft>>(storedLibrary.drafts);
-  const canvasesRef = useRef<CanvasIndexEntry[]>(storedLibrary.entries);
   const refreshInFlight = useRef(false);
-  const activeCanvasIdRef = useRef<string | null>(null);
-  const activeRemoteRevisionRef = useRef<number | undefined>(undefined);
+  const deletionInFlight = useRef(new Set<string>());
+  const navigation = useRef(0);
 
-  const sortedCanvases = useMemo(
-    () => [...canvases].sort((a, b) => b.updatedAt - a.updatedAt),
-    [canvases],
-  );
-  const activeCanvas = activeCanvasId ? canvases.find((entry) => entry.id === activeCanvasId) ?? null : null;
+  function updateEntries(change: (entries: CanvasIndexEntry[]) => CanvasIndexEntry[]) {
+    const next = change(entriesRef.current);
+    entriesRef.current = next;
+    writeStoredIndex(next);
+    setCanvases(next);
+  }
 
-  useEffect(() => {
-    activeCanvasIdRef.current = activeCanvasId;
-  }, [activeCanvasId]);
+  function setActive(id: string | null, draft: LocalIdeaMapDraft | null) {
+    activeId.current = id;
+    setActiveCanvasId(id);
+    setActiveDraft(draft);
+  }
 
-  useEffect(() => {
-    canvasesRef.current = canvases;
-  }, [canvases]);
+  async function finishDeletion(id: string) {
+    if (!client || deletionInFlight.current.has(id)) return;
+    const entry = entriesRef.current.find((item) => item.id === id);
+    if (!entry?.deleted || queues.current.get(id)?.busy) return;
+    deletionInFlight.current.add(id);
+    try {
+      // Retain a tombstone and its import id until even a lost import response is reconciled.
+      let remoteMapId = entry.remoteMapId;
+      if (!remoteMapId) {
+        const draft = entry.importDraft ?? drafts.current.get(id) ?? blankDraft(entry.title);
+        const imported = await client.importLocalDraft({ draft, importId: id });
+        if (imported.status !== 'ok') return;
+        remoteMapId = imported.remote.mapId;
+        updateEntries((items) => items.map((item) => item.id === id ? { ...item, remoteMapId } : item));
+      }
+      const deleted = await client.deleteMap({ mapId: remoteMapId });
+      if (deleted.status !== 'ok') return;
+      updateEntries((items) => items.filter((item) => item.id !== id));
+      drafts.current.delete(id);
+      removeStoredDraft(id);
+      queues.current.delete(id);
+    } catch {
+      // The persisted tombstone is retried after connectivity returns.
+    } finally {
+      deletionInFlight.current.delete(id);
+    }
+  }
 
-  useEffect(() => {
-    activeRemoteRevisionRef.current = activeCanvas?.remoteRevision;
-  }, [activeCanvas?.remoteRevision]);
+  function queueFor(id: string): MapSaveQueue | undefined {
+    if (!client) return;
+    const existing = queues.current.get(id);
+    if (existing) return existing;
+    const entry = entriesRef.current.find((item) => item.id === id);
+    if (!entry || entry.deleted) return;
+    const queue = new MapSaveQueue({
+      revision: entry.remoteRevision,
+      confirmed: entry.dirty === false ? drafts.current.get(id) : undefined,
+      save: async (draft, revision) => {
+        const latest = entriesRef.current.find((item) => item.id === id);
+        if (!latest || latest.deleted) return { status: 'unavailable' };
+        if (latest.remoteMapId) return client.saveMap({ mapId: latest.remoteMapId, expectedRevision: revision, draft });
+        // Idempotent imports acknowledge the first payload, even when their first response was lost.
+        const importedDraft = latest.importDraft ?? draft;
+        updateEntries((items) => items.map((item) => item.id === id ? { ...item, importDraft: importedDraft } : item));
+        const imported = await client.importLocalDraft({ draft: importedDraft, importId: id });
+        if (imported.status !== 'ok') return imported;
+        updateEntries((items) => items.map((item) => item.id === id ? { ...item, remoteMapId: imported.remote.mapId, remoteRevision: 1 } : item));
+        if (entriesRef.current.find((item) => item.id === id)?.deleted) return imported;
+        if (!sameDraft(importedDraft, draft) || (imported.remote.revision !== undefined && imported.remote.revision !== 1)) {
+          return client.saveMap({ mapId: imported.remote.mapId, expectedRevision: 1, draft });
+        }
+        return imported;
+      },
+      onSaved: (savedDraft, remote) => {
+        updateEntries((items) => items.map((item) => item.id === id ? {
+          ...item, remoteMapId: remote.mapId, remoteRevision: remote.revision,
+          importDraft: undefined,
+          syncedAt: Date.now(), dirty: !sameDraft(drafts.current.get(id), savedDraft),
+        } : item));
+      },
+      onStatus: (status) => setSyncStatusById((current) => ({ ...current, [id]: status === 'saving' ? 'syncing' : status })),
+    });
+    queues.current.set(id, queue);
+    return queue;
+  }
 
-  async function loadMapDraft(mapId: string) {
-    if (!client) return null;
-    const result = await client.getMap({ mapId }).catch(() => null);
-    if (!result) return null;
-    if (result.status !== 'ok') return null;
-    draftsByMapId.current.set(mapId, result.draft);
-    return result;
+  function storeDraft(id: string, draft: LocalIdeaMapDraft) {
+    const entry = entriesRef.current.find((item) => item.id === id);
+    if (!entry || entry.deleted) return;
+    const changed = !sameDraft(drafts.current.get(id), draft);
+    drafts.current.set(id, draft);
+    writeStoredDraft(id, draft);
+    updateEntries((items) => items.map((item) => item.id === id ? {
+      ...item, title: draft.theme.trim() || UNTITLED_CANVAS_TITLE, nodeCount: draft.nodes.length,
+      updatedAt: changed ? Date.now() : item.updatedAt, dirty: changed || item.dirty === true,
+    } : item));
+    if (activeId.current === id) setActiveDraft(draft);
+    if (draft.hasStarted) setPendingCanvasId((current) => current === id ? null : current);
+    if (changed || entry.dirty || !entry.remoteMapId) queueFor(id)?.enqueue(draft);
   }
 
   async function refreshRemoteMaps() {
     if (!client || refreshInFlight.current) return;
+    // A create event can arrive before its import response gives us the remote id.
+    if (entriesRef.current.some((entry) => !entry.remoteMapId && queues.current.get(entry.id)?.busy)) return;
     refreshInFlight.current = true;
+    const requestedEntries = new Map(entriesRef.current.map((entry) => [entry.id, entry]));
     try {
       const listed = await client.listMaps();
-      if (listed.status !== 'ok') {
-        setSyncStatusById((current) => ({ ...current, __library: 'unconfigured' }));
-        return;
-      }
-
-      const entries = await Promise.all(listed.maps.map(async (summary) => {
-        const loaded = await loadMapDraft(summary.id);
-        return entryFromRemote(summary, loaded?.draft);
-      }));
-
-      setCanvases((current) => {
-        const remoteIds = new Set(entries.map((entry) => entry.id));
-        const localOnly = current.filter((entry) => !entry.remoteMapId && !remoteIds.has(entry.id));
-        const next = [...entries, ...localOnly];
-        writeStoredIndex(next);
-        return next;
-      });
-      const currentActiveCanvasId = activeCanvasIdRef.current;
-      if (currentActiveCanvasId) {
-        const refreshedEntry = entries.find((entry) => entry.id === currentActiveCanvasId);
-        const refreshedDraft = draftsByMapId.current.get(currentActiveCanvasId) ?? null;
-        const revisionChanged = refreshedEntry?.remoteRevision !== activeRemoteRevisionRef.current;
-        const currentEntryIsLocal = canvasesRef.current.find((entry) => entry.id === currentActiveCanvasId && !entry.remoteMapId);
-        if (!refreshedEntry && !currentEntryIsLocal) {
-          setActiveCanvasId(null);
-          setActiveDraft(null);
-        } else if (refreshedEntry && refreshedDraft && revisionChanged) {
-          setActiveDraft(refreshedDraft);
+      if (listed.status !== 'ok') return;
+      const loaded = await Promise.all(listed.maps.map(async (summary) => ({
+        summary, result: await client.getMap({ mapId: summary.id }).catch(() => null),
+      })));
+      for (const { summary, result } of loaded) {
+        if (result?.status !== 'ok') continue;
+        const entry = entriesRef.current.find((item) => item.remoteMapId === summary.id || item.id === summary.importId);
+        if (entry?.deleted) continue;
+        if (!entry && entriesRef.current.some((item) => !item.remoteMapId && (queues.current.get(item.id)?.busy || deletionInFlight.current.has(item.id)))) continue;
+        const id = entry?.id ?? summary.id;
+        const queue = queues.current.get(id);
+        // The GET may have started before a local edit or before an acknowledged PUT.
+        if (entry?.dirty || queue?.dirty) continue;
+        const revision = result.remote.revision ?? summary.revision;
+        if (entry?.remoteRevision !== undefined && revision <= entry.remoteRevision) continue;
+        drafts.current.set(id, result.draft);
+        writeStoredDraft(id, result.draft);
+        queue?.acknowledge(result.draft, revision);
+        updateEntries((items) => [
+          ...items.filter((item) => item.id !== id),
+          { ...entryFromRemote(summary, result.draft), ...entry, id,
+            title: result.draft.theme, nodeCount: result.draft.nodes.length,
+            remoteMapId: summary.id, remoteRevision: revision, dirty: false,
+            updatedAt: updatedAtMs(result.updatedAt ?? summary.updatedAt), syncedAt: Date.now() },
+        ]);
+        if (activeId.current === id) {
+          setActiveDraft(result.draft);
           setActiveDraftVersion((version) => version + 1);
         }
       }
-      setSyncStatusById((current) => {
-        const next: Record<string, CanvasSyncStatus> = {};
-        for (const entry of entries) next[entry.id] = current[entry.id] ?? 'synced';
-        for (const entry of canvasesRef.current) {
-          if (!entry.remoteMapId) next[entry.id] = current[entry.id] ?? 'idle';
-        }
-        return next;
-      });
+      const remoteIds = new Set(listed.maps.map((summary) => summary.id));
+      updateEntries((items) => items.filter((entry) =>
+        entry.deleted || !entry.remoteMapId || remoteIds.has(entry.remoteMapId) ||
+        entry.dirty || queues.current.get(entry.id)?.dirty || requestedEntries.get(entry.id) !== entry,
+      ));
+      if (activeId.current && !entriesRef.current.some((entry) => entry.id === activeId.current)) setActive(null, null);
+    } catch {
+      setSyncStatusById((current) => ({ ...current, __library: 'failed' }));
     } finally {
       refreshInFlight.current = false;
     }
   }
 
-  async function syncLocalCanvas(entry: CanvasIndexEntry, draft: LocalIdeaMapDraft) {
-    if (!client || entry.remoteMapId) return;
-
-    setSyncStatusById((current) => ({ ...current, [entry.id]: 'syncing' }));
-    const synced = await client.importLocalDraft({ draft, importId: entry.id }).catch(() => null);
-    if (!synced || synced.status !== 'ok') {
-      setSyncStatusById((current) => ({ ...current, [entry.id]: 'failed' }));
-      return;
+  async function syncCanvas(id: string) {
+    const entry = entriesRef.current.find((item) => item.id === id);
+    if (!entry) return;
+    if (entry.deleted) { await finishDeletion(id); return; }
+    const draft = drafts.current.get(id);
+    if (draft && (entry.dirty || !entry.remoteMapId)) {
+      const queue = queueFor(id);
+      queue?.enqueue(draft);
+      await queue?.flush();
     }
-
-    const remoteId = synced.remote.mapId;
-    draftsByMapId.current.delete(entry.id);
-    draftsByMapId.current.set(remoteId, draft);
-    writeStoredDraft(remoteId, draft);
-    if (remoteId !== entry.id) removeStoredDraft(entry.id);
-
-    setCanvases((current) => {
-      const next = current.map((item) =>
-        item.id === entry.id
-          ? { ...item, id: remoteId, remoteMapId: remoteId, remoteRevision: synced.remote.revision, syncedAt: Date.now() }
-          : item,
-      );
-      writeStoredIndex(next);
-      return next;
-    });
-    if (activeCanvasIdRef.current === entry.id) setActiveCanvasId(remoteId);
-    setPendingCanvasId((current) => (current === entry.id ? remoteId : current));
-    setSyncStatusById((current) => {
-      const { [entry.id]: _removed, ...rest } = current;
-      return { ...rest, [remoteId]: 'synced' };
-    });
   }
 
-  async function syncLocalCanvases() {
-    const pending = canvasesRef.current.filter((entry) => !entry.remoteMapId);
-    await Promise.all(pending.map(async (entry) => {
-      const draft = draftsByMapId.current.get(entry.id) ?? readStoredDraft(entry.id);
-      if (draft) await syncLocalCanvas(entry, draft);
-    }));
+  async function retryPending() {
+    await Promise.all(entriesRef.current.map((entry) => syncCanvas(entry.id)));
+    await refreshRemoteMaps();
   }
 
   useEffect(() => {
-    void (async () => {
-      if (canvasesRef.current.some((entry) => !entry.remoteMapId)) {
-        await syncLocalCanvases();
-        return;
-      }
-      await refreshRemoteMaps();
-    })();
+    void retryPending();
     const unsubscribe = client?.subscribeMapChanges((event) => {
       if (event.reason.startsWith('mcp:')) setLastMcpMapChange(event);
       void refreshRemoteMaps();
     }) ?? (() => {});
-    const timer = window.setInterval(() => void refreshRemoteMaps(), 3000);
+    const timer = window.setInterval(() => { void retryPending(); }, 3000);
+    const online = () => { void retryPending(); };
+    const flush = () => { for (const queue of queues.current.values()) void queue.flush(); };
+    window.addEventListener('online', online);
+    window.addEventListener('pagehide', flush);
     return () => {
       unsubscribe();
       window.clearInterval(timer);
+      window.removeEventListener('online', online);
+      window.removeEventListener('pagehide', flush);
+      flush();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- client is stable for the app lifetime.
+    // The client and ref-owned queues have one lifetime per library.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function createCanvas(): string {
+  function addCanvas(draft: LocalIdeaMapDraft, pending: boolean) {
+    if (activeId.current) void queues.current.get(activeId.current)?.flush();
+    navigation.current += 1;
     const id = crypto.randomUUID();
-    const draft = blankDraft();
-    const entry = entryFromDraft(id, draft);
-
-    draftsByMapId.current.set(id, draft);
+    drafts.current.set(id, draft);
     writeStoredDraft(id, draft);
-    setCanvases((current) => {
-      const next = [entry, ...current.filter((item) => item.id !== entry.id)];
-      writeStoredIndex(next);
-      return next;
-    });
-    setActiveCanvasId(id);
-    setActiveDraft(draft);
-    setPendingCanvasId(id);
-    setSyncStatusById((current) => ({ ...current, [id]: 'idle' }));
-    void syncLocalCanvas(entry, draft);
+    updateEntries((items) => [{ ...entryFromDraft(id, draft), dirty: true }, ...items]);
+    setActive(id, draft);
+    setPendingCanvasId(pending ? id : null);
+    void syncCanvas(id);
     return id;
   }
 
   async function openCanvas(id: string) {
-    const cached = draftsByMapId.current.get(id);
-    if (cached) {
-      setActiveCanvasId(id);
-      setActiveDraft(cached);
-      setPendingCanvasId(null);
-      return;
+    const request = ++navigation.current;
+    if (activeId.current) void queues.current.get(activeId.current)?.flush();
+    const entry = entriesRef.current.find((item) => item.id === id && !item.deleted);
+    if (!entry) return;
+    let draft = drafts.current.get(id);
+    if (!draft && entry.remoteMapId && client) {
+      const loaded = await client.getMap({ mapId: entry.remoteMapId }).catch(() => null);
+      if (loaded?.status === 'ok') {
+        draft = loaded.draft;
+        drafts.current.set(id, draft);
+        writeStoredDraft(id, draft);
+      }
     }
-
-    const loaded = await loadMapDraft(id);
-    if (!loaded) {
-      setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
-      return;
-    }
-    setActiveCanvasId(id);
-    setActiveDraft(loaded.draft);
+    if (!draft || request !== navigation.current || entriesRef.current.find((item) => item.id === id)?.deleted) return;
+    setActive(id, draft);
     setPendingCanvasId(null);
   }
 
   function goHome() {
-    setActiveCanvasId(null);
-    setActiveDraft(null);
+    navigation.current += 1;
+    const id = activeId.current;
+    setActive(null, null);
+    if (id) void queues.current.get(id)?.flush();
     void refreshRemoteMaps();
   }
 
-  async function cancelActiveCanvasCreation() {
-    const id = activeCanvasIdRef.current;
-    if (!id || pendingCanvasId !== id) {
-      goHome();
-      return;
-    }
-
-    setPendingCanvasId(null);
-    await deleteCanvas(id);
+  async function deleteCanvas(id: string) {
+    updateEntries((items) => items.map((item) => item.id === id ? { ...item, deleted: true } : item));
+    removeStoredDraft(id);
+    if (activeId.current === id) goHome();
+    setPendingCanvasId((current) => current === id ? null : current);
+    const queue = queues.current.get(id);
+    // Do not wait for a slow import to return before closing the workspace.
+    void (queue?.stop() ?? Promise.resolve()).then(() => finishDeletion(id));
   }
 
-  function markActiveCanvasStarted() {
-    const id = activeCanvasIdRef.current;
-    if (!id) return;
-    setPendingCanvasId((current) => (current === id ? null : current));
+  async function cancelActiveCanvasCreation() {
+    if (activeId.current && activeId.current === pendingCanvasId) await deleteCanvas(activeId.current);
+    else goHome();
   }
 
   async function renameCanvas(id: string, rawTitle: string) {
     const title = rawTitle.trim();
-    if (!title) return;
-
-    const loaded = draftsByMapId.current.get(id) ? null : await loadMapDraft(id);
-    const draft = draftsByMapId.current.get(id) ?? loaded?.draft;
-    if (!draft) {
-      setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
-      return;
-    }
-
-    const renamedDraft: LocalIdeaMapDraft = {
-      ...draft,
-      theme: title,
-      nodes: draft.nodes.map((node) => (node.id === 'root' ? { ...node, label: title } : node)),
-    };
-    const entry = canvases.find((item) => item.id === id);
-
-    draftsByMapId.current.set(id, renamedDraft);
-    writeStoredDraft(id, renamedDraft);
-    setCanvases((current) =>
-      {
-        const next = current.map((item) =>
-        item.id === id
-          ? { ...item, title, updatedAt: Date.now() }
-          : item,
-        );
-        writeStoredIndex(next);
-        return next;
-      },
-    );
-    if (activeCanvasId === id) setActiveDraft(renamedDraft);
-
-    if (!client || !entry?.remoteMapId) {
-      setSyncStatusById((current) => ({ ...current, [id]: entry?.remoteMapId ? 'failed' : 'idle' }));
-      return;
-    }
-
-    setSyncStatusById((current) => ({ ...current, [id]: 'syncing' }));
-    const saved = await client.saveMap({ mapId: entry.remoteMapId, expectedRevision: entry.remoteRevision, draft: renamedDraft });
-    if (saved.status !== 'ok') {
-      setSyncStatusById((current) => ({ ...current, [id]: saved.status === 'conflict' ? 'conflict' : 'failed' }));
-      return;
-    }
-
-    setCanvases((current) => {
-      const next = current.map((item) =>
-        item.id === id
-          ? { ...item, remoteRevision: saved.remote.revision, syncedAt: Date.now() }
-          : item,
-      );
-      writeStoredIndex(next);
-      return next;
-    });
-    setSyncStatusById((current) => ({ ...current, [id]: 'synced' }));
+    const draft = drafts.current.get(id);
+    if (!title || !draft) return;
+    storeDraft(id, { ...draft, theme: title, nodes: draft.nodes.map((node) => node.id === 'root' ? { ...node, label: title } : node) });
+    await syncCanvas(id);
   }
 
-  async function deleteCanvas(id: string) {
-    const entry = canvasesRef.current.find((item) => item.id === id);
-    setCanvases((current) => {
-      const next = current.filter((item) => item.id !== id);
-      writeStoredIndex(next);
-      canvasesRef.current = next;
-      return next;
-    });
-    draftsByMapId.current.delete(id);
-    removeStoredDraft(id);
-    if (activeCanvasId === id) {
-      setActiveCanvasId(null);
-      setActiveDraft(null);
-    }
-    setPendingCanvasId((current) => (current === id ? null : current));
-
-    const result = entry?.remoteMapId ? await client?.deleteMap({ mapId: entry.remoteMapId }) : { status: 'ok' as const };
-    if (result?.status !== 'ok') setSyncStatusById((current) => ({ ...current, [id]: 'failed' }));
-  }
-
-  async function importCanvasExport(value: unknown): Promise<CanvasImportResult> {
+  function importCanvasExport(value: unknown): CanvasImportResult {
     const parsed = parseIdeaMapExport(value);
     if (parsed.status !== 'ok') return { status: 'invalid', reason: parsed.reason };
-
     const draft = { ...parsed.exportData.canvas.document, hasStarted: true };
-    const id = crypto.randomUUID();
-    draftsByMapId.current.set(id, draft);
-    writeStoredDraft(id, draft);
-    const entry = entryFromDraft(id, draft);
-    setCanvases((current) => {
-      const next = [entry, ...current.filter((item) => item.id !== entry.id)];
-      writeStoredIndex(next);
-      return next;
-    });
-    setActiveCanvasId(entry.id);
-    setActiveDraft(draft);
-    setPendingCanvasId(null);
-    setSyncStatusById((current) => ({ ...current, [entry.id]: 'idle' }));
-
-    void syncLocalCanvas(entry, draft);
-    return { status: 'ok', title: entry.title };
-  }
-
-  function recordActiveMeta(meta: ActiveCanvasMeta) {
-    const id = activeCanvasId;
-    if (!id) return;
-
-    setCanvases((current) => {
-      const next = current.map((entry) =>
-        entry.id === id
-          ? { ...entry, title: meta.title, nodeCount: meta.nodeCount, updatedAt: meta.updatedAt }
-          : entry,
-      );
-      writeStoredIndex(next);
-      return next;
-    });
-  }
-
-  function recordActiveRemote(remote: RemoteMapRef) {
-    const id = activeCanvasId;
-    if (!id) return;
-
-    setCanvases((current) => {
-      const next = current.map((entry) =>
-        entry.id === id
-          ? { ...entry, remoteMapId: remote.mapId, remoteRevision: remote.revision, syncedAt: Date.now() }
-          : entry,
-      );
-      writeStoredIndex(next);
-      return next;
-    });
+    addCanvas(draft, false);
+    return { status: 'ok', title: draft.theme };
   }
 
   function recordActiveDraft(draft: LocalIdeaMapDraft) {
-    const id = activeCanvasId;
-    if (!id) return;
-    draftsByMapId.current.set(id, draft);
-    writeStoredDraft(id, draft);
-    if (draft.hasStarted) setPendingCanvasId((current) => (current === id ? null : current));
+    if (activeCanvasId) storeDraft(activeCanvasId, draft);
   }
 
+  function recordActiveMeta(meta: ActiveCanvasMeta) {
+    if (!activeCanvasId) return;
+    updateEntries((items) => items.map((item) => item.id === activeCanvasId ? { ...item, ...meta } : item));
+  }
+
+  const activeStatus = syncStatusById[activeCanvasId ?? ''];
   return {
-    canvases: sortedCanvases,
+    canvases: [...canvases].filter((entry) => !entry.deleted).sort((a, b) => b.updatedAt - a.updatedAt),
     activeCanvasId,
     activeCanvasIsPending: Boolean(activeCanvasId && pendingCanvasId === activeCanvasId),
-    activeCanvas,
-    activeDraft,
-    activeDraftVersion,
-    lastMcpMapChange,
-    canCreateCanvas: Boolean(client),
-    createCanvas,
-    openCanvas,
-    goHome,
-    cancelActiveCanvasCreation,
-    markActiveCanvasStarted,
-    renameCanvas,
-    deleteCanvas,
-    importCanvasExport,
-    syncStatusById,
-    recordActiveMeta,
-    recordActiveRemote,
-    recordActiveDraft,
+    activeCanvas: canvases.find((entry) => entry.id === activeCanvasId) ?? null,
+    activeDraft, activeDraftVersion, lastMcpMapChange,
+    activeSaveStatus: activeStatus === 'syncing' ? 'saving' as const : activeStatus,
+    canCreateCanvas: true,
+    createCanvas: () => addCanvas(blankDraft(), true),
+    openCanvas, goHome, cancelActiveCanvasCreation,
+    markActiveCanvasStarted: () => setPendingCanvasId(null),
+    renameCanvas, deleteCanvas, importCanvasExport, syncStatusById,
+    recordActiveMeta, recordActiveDraft,
+    syncActiveCanvas: () => activeCanvasId ? syncCanvas(activeCanvasId) : Promise.resolve(),
   };
 }

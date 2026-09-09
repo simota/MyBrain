@@ -59,6 +59,25 @@ async function renderNewCanvas() {
 }
 
 describe('App behavior', () => {
+  test('does not submit a theme while confirming IME composition', async () => {
+    await renderNewCanvas();
+    const input = screen.getByLabelText('思考テーマ');
+    fireEvent.change(input, { target: { value: '日本語のテーマ' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 });
+    expect(screen.getByLabelText('思考テーマ')).toBeInTheDocument();
+    expect(screen.queryByLabelText('思考キャンバス領域')).not.toBeInTheDocument();
+  });
+
+  test('honors toolbar Enter and ignores canvas deletion keys outside the canvas', async () => {
+    const user = await renderStartedApp();
+    const count = document.querySelectorAll('.map-node').length;
+    const button = screen.getByRole('button', { name: /出力/ });
+    button.focus();
+    await user.keyboard('{Delete}{Backspace}{Enter}');
+    expect(document.querySelectorAll('.map-node')).toHaveLength(count);
+    expect(screen.getByRole('heading', { name: /出力/ })).toBeInTheDocument();
+  });
+
   beforeEach(() => {
     localStorage.clear();
     vi.unstubAllEnvs();
@@ -377,7 +396,7 @@ describe('App behavior', () => {
 
     fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
     await user.click(screen.getByRole('menuitem', { name: 'ここから接続開始' }));
-    expect(screen.getByRole('status')).toHaveTextContent('接続元: 営業支援');
+    expect(within(screen.getByLabelText('思考キャンバス領域')).getByRole('status')).toHaveTextContent('接続元: 営業支援');
 
     const nodeCount = document.querySelectorAll('[data-node-id]').length;
     await user.keyboard('{Delete}');
@@ -464,7 +483,7 @@ describe('App behavior', () => {
     fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
     await user.click(screen.getByRole('menuitem', { name: 'ここから接続開始' }));
 
-    expect(screen.getByRole('status')).toHaveTextContent('接続元: 営業支援');
+    expect(within(screen.getByLabelText('思考キャンバス領域')).getByRole('status')).toHaveTextContent('接続元: 営業支援');
 
     fireEvent.contextMenu(reportsNode, { clientX: 720, clientY: 120 });
     await user.click(screen.getByRole('menuitem', { name: 'このノードへ接続' }));
@@ -487,7 +506,7 @@ describe('App behavior', () => {
     await user.click(screen.getByRole('menuitem', { name: 'ここから接続開始' }));
     await user.click(screen.getByRole('button', { name: 'キャンセル (Esc)' }));
 
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('思考キャンバス領域')).queryByRole('status')).not.toBeInTheDocument();
     expect(canvas.querySelector('.map-link.custom-link')).not.toBeInTheDocument();
   });
 
@@ -608,6 +627,7 @@ describe('App behavior', () => {
 
     await user.keyboard('{Tab}');
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.map-node[data-node-id="sales"]')).toHaveFocus());
 
     await user.keyboard('{Enter}');
     expect(screen.getByRole('heading', { level: 1, name: '新規ノード' })).toBeInTheDocument();

@@ -107,6 +107,10 @@ http://localhost:8787/v1/healthz
 
 web は既定で `http://localhost:8787` の API を使うため、ローカル SQLite の DB 同期は追加の API 設定なしで動作します。別の API ホストへ接続する場合だけ `VITE_API_BASE_URL` を指定してください。
 
+編集は端末内のドラフトに保存され、キャンバスごとのキューから700msの待機後に順番に同期されます。一覧へ戻ると保存待ちの内容を送信し、通信失敗時はドラフトを保持して接続復旧時・3秒ごとの確認・「更新」操作で再試行します。外部更新とのrevision競合では自動上書きを止めます。競合中の編集は「出力」からJSONとして保存できます。キャンバスのローカルIDは初回同期後も変わりません。
+
+JSONインポートは、ノード1〜200個、接続線・コメント各400個以下、要素の型・ID・参照・親子の循環を検証してから保存します。ラベル120文字・説明1000文字はUnicode文字数、Markdown本文20,000バイト・コメント本文4,000バイトはUTF-8バイト数で数えます。[不具合修正と検証記録](docs/24_persistence_bugfix_verification.md)に保存・MCP・入力操作の回帰検証を記載しています。
+
 DB persistence API の認証は `Authorization: Bearer <signed-token>` を優先します。個人利用のローカル SQLite 運用では、サーバーに `IDEAMAP_AUTH_PERSONAL_MODE=true` を設定すると既定のローカル subject `local|default` で保存できます。サーバー側で署名検証する場合は、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。ローカル開発で従来のブラウザ内 subject fallback を使う場合だけ、サーバーに `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` を設定します。
 
 ```bash
@@ -116,6 +120,8 @@ VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 ```
 
 本番の Auth provider 連携は後続実装対象です。現在の Rust API は local personal mode、trusted header fallback、内部 signed token をサポートします。OIDC/JWKS 連携は未実装です。
+
+SSE更新通知も通常APIと同じBearerまたはtrusted subjectヘッダーで購読し、切断後は認証情報を再取得して接続します。desktopの現在マップ情報は画面のセッションID付きで報告・退出時にクリアし、10秒ごとの更新が30秒以上途絶えた場合やマップ削除後はMCPに返しません。
 
 `VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では `configurePersistenceAuthTokenProvider(() => getSessionToken())` のように auth provider/session getter から token を渡す構成にしてください。
 

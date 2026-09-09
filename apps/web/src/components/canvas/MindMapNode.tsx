@@ -129,8 +129,15 @@ export const MindMapNode = memo(function MindMapNode({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
-    // F2/Enter start label editing on a focused node — a keyboard path that mirrors double-click.
-    if ((event.key === 'F2' || event.key === 'Enter') && !isEditing) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    if (event.key === 'Enter' && (isConnectionSource || isConnectionTarget)) {
+      event.preventDefault();
+      event.stopPropagation();
+      onSelect(node.id);
+      return;
+    }
+    // Enter belongs to the canvas's child-creation shortcut; F2 mirrors double-click.
+    if (event.key === 'F2' && !isEditing) {
       event.preventDefault();
       beginEditLabel();
       return;
@@ -153,6 +160,7 @@ export const MindMapNode = memo(function MindMapNode({
   // (incl. arrows) must not bubble up to nudge/contextMenu/global shortcuts.
   function handleLabelKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     event.stopPropagation();
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       commitLabel();

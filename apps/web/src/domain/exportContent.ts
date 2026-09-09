@@ -1,4 +1,5 @@
 import { buildHypothesis } from './hypothesis';
+import { isLocalIdeaMapDraft } from './draftValidation';
 import { normalizeMarkdownContent } from './markdownContent';
 import { deriveNodeDisplayMarker } from './nodeContent';
 import type { IdeaNode, MindMapConnection, NodeComment } from './types';
@@ -156,13 +157,13 @@ export function captureVisibleCanvasSvg(canvasElement: HTMLElement): string {
   const width = Math.max(1, Math.round(rect.width || canvasElement.clientWidth));
   const height = Math.max(1, Math.round(rect.height || canvasElement.clientHeight));
   const clone = canvasElement.cloneNode(true) as HTMLElement;
+  inlineComputedStyles(canvasElement, clone);
 
   clone
     .querySelectorAll(
       '.canvas-history-controls, .canvas-zoom-controls, .shortcut-help-overlay, .node-context-menu, .add-child-handle, .connect-handle',
     )
     .forEach((node) => node.remove());
-  inlineComputedStyles(canvasElement, clone);
   removeBlurEffects(clone);
   clone.style.position = 'relative';
   clone.style.width = `${width}px`;
@@ -315,11 +316,6 @@ function markdownNodeLine(node: IdeaNode, depth: number): string {
   return `${prefix} ${node.label}${marker.label ? ` [${marker.label}]` : ''}${node.description ? `: ${node.description}` : ''}`;
 }
 
-function isLocalIdeaMapDraft(value: unknown): value is LocalIdeaMapDraft {
-  if (!isRecord(value) || value.version !== 1 || typeof value.theme !== 'string') return false;
-  if (!Array.isArray(value.nodes) || !Array.isArray(value.connections) || !Array.isArray(value.nodeComments)) return false;
-  return typeof value.hasStarted === 'boolean' && typeof value.selectedNodeId === 'string' && typeof value.selectedPromptActionId === 'string';
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;

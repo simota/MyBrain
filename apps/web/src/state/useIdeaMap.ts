@@ -22,6 +22,8 @@ import {
 } from '../lib/persistence';
 import { copyText } from '../lib/clipboard';
 import { getDesktopRuntimeConfig } from '../lib/desktopRuntime';
+import { MapSaveQueue } from '../lib/mapSaveQueue';
+import { isLocalIdeaMapDraft, MAX_NODES } from '../domain/draftValidation';
 
 export type RemoteSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured';
 
@@ -41,6 +43,8 @@ interface UseIdeaMapOptions {
   remoteRevision?: number;
   persistenceClient?: PersistenceClient | null;
   onRemotePersist?: (remote: RemoteMapRef) => void;
+  onSync?: () => void;
+  saveStatus?: RemoteSaveStatus;
 }
 
 // A point-in-time copy of the whole editable document, used by the undo/redo stack. Selection is
@@ -60,19 +64,15 @@ interface DocumentSnapshot {
 const MAX_HISTORY_DEPTH = 60;
 const LEGACY_LOCAL_DRAFT_KEY = 'ideamap.local-draft.v1';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
 function readLegacyLocalDraft(): LocalIdeaMapDraft | undefined {
   if (typeof localStorage === 'undefined') return undefined;
 
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(LEGACY_LOCAL_DRAFT_KEY) ?? '');
-    if (!isRecord(parsed) || parsed.version !== 1 || typeof parsed.theme !== 'string' || !Array.isArray(parsed.nodes)) {
+    if (!isLocalIdeaMapDraft(parsed)) {
       return undefined;
     }
-    return parsed as unknown as LocalIdeaMapDraft;
+    return parsed;
   } catch (_error: unknown) {
     return undefined;
   }
@@ -144,7 +144,10 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   const restoredDraft = options.initialDraft ?? (!options.remoteMapId ? readLegacyLocalDraft() : undefined);
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
   const [theme, setTheme] = useState(restoredDraft?.theme ?? 'BtoB SaaS');
-  const [nodes, setNodes] = useState<IdeaNode[]>((restoredDraft?.nodes ?? initialNodes).map((node) => ({ ...node, markdownContent: normalizeNodeMarkdownContent(node) })));
+  const [nodes, setNodes] = useState<IdeaNode[]>((restoredDraft?.nodes.length === 0 ? [makeRootNode(restoredDraft.theme)] : restoredDraft?.nodes ?? initialNodes).map((node) => ({ ...node, markdownContent: normalizeNodeMarkdownContent(node) })));
+  const nodeCountRef = useRef(nodes.length);
+  nodeCountRef.current = nodes.length;
+  const [editingError, setEditingError] = useState<string | null>(null);
   const [connections, setConnections] = useState<MindMapConnection[]>(restoredDraft?.connections ?? []);
   const connectionsRef = useRef(restoredDraft?.connections ?? []);
   const [nodeComments, setNodeComments] = useState<NodeComment[]>(restoredDraft?.nodeComments ?? []);
@@ -157,13 +160,32 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   );
   const manualNodeSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).map((node) => node.id), 'user-node-'));
   const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
-  const remoteSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const remoteSaveSequence = useRef(0);
   const remoteRevisionRef = useRef(options.remoteRevision);
+  const [savedRevision, setSavedRevision] = useState(options.remoteRevision);
+  const contextSessionId = useMemo(() => crypto.randomUUID(), [options.remoteMapId]);
+  const saveQueue = useMemo(() => !options.onSync && options.remoteMapId && persistenceClient ? new MapSaveQueue({
+    revision: options.remoteRevision,
+    save: (draft, revision) => persistenceClient.saveMap({ mapId: options.remoteMapId!, expectedRevision: revision, draft }),
+    onSaved: (_draft, remote) => {
+      remoteRevisionRef.current = remote.revision;
+      setSavedRevision(remote.revision);
+      onRemotePersistRef.current?.(remote);
+    },
+    onStatus: setRemoteSaveStatus,
+  }) : null, [options.remoteMapId, Boolean(options.onSync), persistenceClient]);
 
   useEffect(() => {
     remoteRevisionRef.current = options.remoteRevision;
+    setSavedRevision(options.remoteRevision);
   }, [options.remoteRevision]);
+
+  useEffect(() => () => { void saveQueue?.flush(); }, [saveQueue]);
+
+  useEffect(() => () => {
+    if (options.remoteMapId && getDesktopRuntimeConfig()?.desktopMode) {
+      void persistenceClient?.clearCurrentMapContext?.({ sessionId: contextSessionId }).catch(() => {});
+    }
+  }, [contextSessionId, options.remoteMapId, persistenceClient]);
 
   useEffect(() => {
     if (!options.remoteMapId) {
@@ -223,36 +245,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   // `historyVersion` is read so React treats canUndo/canRedo as depending on history mutations.
   void historyVersion;
 
-  // Push a draft to the remote map immediately (no debounce). Shared by the debounced autosave
-  // effect and the manual syncNow() trigger. A monotonically increasing sequence guard ensures only
-  // the latest in-flight save wins, so a slow earlier request can't clobber a newer status.
-  function saveDraftToRemote(draft: LocalIdeaMapDraft) {
-    const mapId = options.remoteMapId;
-    const client = persistenceClient;
-    if (!mapId || !client) return;
-
-    const sequence = remoteSaveSequence.current + 1;
-    remoteSaveSequence.current = sequence;
-    setRemoteSaveStatus('saving');
-    void client
-      .saveMap({ mapId, expectedRevision: remoteRevisionRef.current, draft })
-      .then((result) => {
-        if (sequence !== remoteSaveSequence.current) return;
-        if (result.status === 'ok') {
-          remoteRevisionRef.current = result.remote.revision;
-          setRemoteSaveStatus('synced');
-          onRemotePersistRef.current?.(result.remote);
-        } else if (result.status === 'conflict') {
-          setRemoteSaveStatus('conflict');
-        } else {
-          setRemoteSaveStatus('failed');
-        }
-      })
-      .catch((_error: unknown) => {
-        if (sequence === remoteSaveSequence.current) setRemoteSaveStatus('failed');
-        // Remote save is best-effort; DB refresh/retry remains the source of continuity.
-      });
-  }
 
   useEffect(() => {
     // Skip the autosave flush on every intermediate drag frame; commitMove clears isDragging
@@ -271,26 +263,14 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     onDraftPersistRef.current?.(draft);
     if (!options.initialDraft && !options.remoteMapId) writeLegacyLocalDraft(draft);
 
-    if (!options.remoteMapId || !persistenceClient) return;
-
-    if (remoteSaveTimer.current) clearTimeout(remoteSaveTimer.current);
-    // Reflect the pending change at once; the actual PUT is debounced 700ms and shares the
-    // saveDraftToRemote code path with the manual "更新" sync trigger.
-    setRemoteSaveStatus('saving');
-    remoteSaveTimer.current = setTimeout(() => {
-      remoteSaveTimer.current = null;
-      saveDraftToRemote(draft);
-    }, 700);
-
-    return () => {
-      if (remoteSaveTimer.current) clearTimeout(remoteSaveTimer.current);
-    };
+    saveQueue?.enqueue(draft);
   }, [
     connections,
     hasStarted,
     nodeComments,
     nodes,
     options.remoteMapId,
+    saveQueue,
     persistenceClient,
     selectedNode.id,
     selectedPromptActionId,
@@ -298,11 +278,13 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   ]);
 
   useEffect(() => {
-    if (!hasStarted || !options.remoteMapId || !persistenceClient) return;
+    const mapId = options.remoteMapId;
+    if (!hasStarted || !mapId || !persistenceClient) return;
     if (!getDesktopRuntimeConfig()?.desktopMode) return;
 
-    void persistenceClient.setCurrentMapContext({
-      mapId: options.remoteMapId,
+    const report = () => persistenceClient.setCurrentMapContext({
+      sessionId: contextSessionId,
+      mapId,
       ...(typeof remoteRevisionRef.current === 'number' ? { revision: remoteRevisionRef.current } : {}),
       title: theme.trim() || UNTITLED_CANVAS_TITLE,
       selectedNodeId: selectedNode.id,
@@ -315,7 +297,12 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     }).catch((_error: unknown) => {
       // Desktop context is best-effort; map saves and reloads remain the durable path.
     });
+    void report();
+    const timer = window.setInterval(() => { void report(); }, 10_000);
+    return () => window.clearInterval(timer);
   }, [
+    contextSessionId,
+    savedRevision,
     hasStarted,
     nodes.length,
     options.remoteMapId,
@@ -475,12 +462,23 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return true;
   }
 
+  function reserveNode() {
+    if (nodeCountRef.current >= MAX_NODES) {
+      setEditingError(`ノードは最大${MAX_NODES}個です。不要なノードを削除してから追加してください。`);
+      return false;
+    }
+    nodeCountRef.current += 1;
+    setEditingError(null);
+    return true;
+  }
+
   function addChildNodeFor(parentNodeId: string, rawLabel = '') {
     const label = rawLabel.trim();
     if (!label) return false;
 
     const parentNode = nodes.find((node) => node.id === parentNodeId);
     if (!parentNode) return false;
+    if (!reserveNode()) return false;
 
     const childCount = nodes.filter((node) => node.parentId === parentNode.id).length;
     manualNodeSequence.current += 1;
@@ -515,6 +513,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   function addNode(rawLabel: string, position: NodePosition) {
     const label = rawLabel.trim();
     if (!label) return false;
+    if (!reserveNode()) return false;
 
     manualNodeSequence.current += 1;
     // Standalone top-level node (no parentId): no parent link, the user can connect it later via
@@ -773,20 +772,17 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return copyText(markdownDraft);
   }
 
-  // Manually flush the current draft to the remote map right now, bypassing the autosave debounce.
-  // No-op (returns false) for local-only maps that have no remote backing.
+  // The library also handles first-time imports; standalone hooks require a remote map.
   function syncNow() {
+    if (options.onSync) { options.onSync(); return true; }
     if (!options.remoteMapId || !persistenceClient) return false;
-
-    if (remoteSaveTimer.current) {
-      clearTimeout(remoteSaveTimer.current);
-      remoteSaveTimer.current = null;
-    }
-    saveDraftToRemote(currentDraft);
+    saveQueue?.enqueue(currentDraft);
+    void saveQueue?.flush();
     return true;
   }
 
   return {
+    editingError,
     nodes,
     connections,
     theme,
@@ -797,7 +793,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     selectedNodeMarkdownContent,
     acceptedCount: acceptedNodes.length,
     hypothesis,
-    remoteSaveStatus,
+    remoteSaveStatus: options.saveStatus ?? remoteSaveStatus,
     syncNow,
     currentDraft,
     markdownDraft,
