@@ -11,7 +11,7 @@ import {
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import { normalizeMarkdownContent } from '../../domain/markdownContent';
 import type { IdeaNode } from '../../domain/types';
-import { deriveNodeDisplayMarker, isRootNode } from '../../domain/nodeContent';
+import { deriveNodeDisplayMarker, effectiveTone, isRootNode } from '../../domain/nodeContent';
 import { depthNodeVars } from '../../theme/depthStyle';
 import { nodeSizingVars } from './MindMapCanvas.geometry';
 
@@ -95,12 +95,13 @@ export const MindMapNode = memo(function MindMapNode({
   const markdownBody = normalizeMarkdownContent(node.markdownContent).body.trim();
   const description = node.description?.trim();
   const sizingVars = nodeSizingVars(node, rendersAsFocus, { showDetails });
-  // Colour is driven by tree depth (not the semantic `tone`): each level gets a distinct accent,
-  // applied via the inline --node-* custom properties below.
+  // Colour carries meaning — the user's tone, else the type's default tone — via the tone class;
+  // depth only scales the type (inline --depth-font).
+  const tone = effectiveTone(node);
   const classes = [
     'map-node',
     variant,
-    node.tone && node.tone !== 'default' ? node.tone : '',
+    tone !== 'default' ? tone : '',
     isRelated ? 'related' : 'dimmed',
     isConnectionSource ? 'connection-source' : '',
     isConnectionTarget ? 'connection-target' : '',

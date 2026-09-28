@@ -499,7 +499,8 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     const childNode = makeNode(
       `user-node-${manualNodeSequence.current}`,
       label,
-      isRootNode(parentNode) ? 'idea' : 'learning',
+      // The user never picked a type here, so the node claims none; a typed marker would mislabel it.
+      'idea',
       childSlotPosition(nodes, parentNode),
       {
         parentId: parentNode.id,

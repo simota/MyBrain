@@ -1,14 +1,6 @@
 {
   "product": "MyBrain",
   "version": "mvp-design-v0.1",
-  "depthRamp": [
-    "#2563EB",
-    "#0D9488",
-    "#8B5CF6",
-    "#F59E0B",
-    "#F43F5E",
-    "#0EA5E9"
-  ],
   "colors": {
     "background": "#F8FAFC",
     "surface": "#FFFFFF",

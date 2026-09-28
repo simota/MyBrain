@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import type { DisplayFilterId } from '../../data/constants';
 import { computeNodeDepths } from '../../domain/depth';
-import { isRootNode } from '../../domain/nodeContent';
+import { effectiveTone, isRootNode } from '../../domain/nodeContent';
 import type { IdeaNode, MindMapConnection } from '../../domain/types';
-import { depthLinkStroke } from '../../theme/depthStyle';
+import { toneLinkStroke } from '../../theme/depthStyle';
 import {
   addChildHandleTransform,
   baseCenterToViewBox,
@@ -217,11 +217,11 @@ export function MindMapCanvas({
           id: `${parent.id}-${node.id}`,
           isActive,
           isCustom: false,
-          accent: depthLinkStroke(depthOf(node.id)),
+          accent: toneLinkStroke(effectiveTone(node)),
         });
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween/depthOf are stable derivations of (centers, nodeLookup, nodeDepths); listing the inputs they read keeps this correct without re-creating the closures.
-    [visibleNodes, centers, nodeLookup, nodeDepths, selectedNode.id],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween is a stable derivation of (centers, nodeLookup); listing the inputs it reads keeps this correct without re-creating the closure.
+    [visibleNodes, centers, nodeLookup, selectedNode.id],
   );
   const customLinks = useMemo(
     () =>

@@ -270,6 +270,8 @@ describe('useIdeaMap', () => {
     });
     // The edge already says where it came from; no boilerplate description crowds the label.
     expect(result.current.selectedNode.description).toBeUndefined();
+    // A grandchild the user added has no chosen type, so it must not be labelled as one.
+    expect(result.current.selectedNode.type).toBe('idea');
 
     act(() => {
       expect(result.current.deleteSelectedNode()).toBe(true);

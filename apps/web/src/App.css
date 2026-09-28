@@ -991,8 +991,7 @@ button {
   font-size: calc(var(--text-sm) * var(--depth-font, 1));
   font-weight: var(--weight-bold);
   line-height: var(--leading-snug);
-  /* Topmost layer is the depth tint wash (--node-tint fades with depth → deeper = lighter card);
-     falls back to transparent when no depth vars are set. */
+  /* Rail and wash come from the tone class (.green/.danger/…); a default-tone card has neither. */
   background:
     linear-gradient(90deg, var(--node-accent-rail, transparent) 0 3px, transparent 3px),
     linear-gradient(180deg, var(--node-tint, transparent), var(--node-tint, transparent)),
