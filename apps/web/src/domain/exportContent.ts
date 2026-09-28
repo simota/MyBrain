@@ -198,22 +198,37 @@ export function captureCanvasSvg(canvasElement: HTMLElement): string {
   clone.style.background = 'none';
   clone.removeAttribute('aria-label');
 
+  // The stage holds the map at its on-screen (zoomed) size and is scaled back to zoom 1 inside the
+  // HTML itself: an SVG viewBox does not reliably scale foreignObject content when it is rasterised.
   const canvasStyle = window.getComputedStyle(canvasElement);
+  const stage = document.createElement('div');
+  stage.style.position = 'absolute';
+  stage.style.left = '0';
+  stage.style.top = '0';
+  stage.style.width = `${width}px`;
+  stage.style.height = `${height}px`;
+  stage.style.overflow = 'hidden';
+  stage.style.transform = `scale(${1 / scale})`;
+  stage.style.transformOrigin = '0 0';
+  stage.style.backgroundColor = canvasStyle.backgroundColor;
+  stage.style.backgroundImage = canvasStyle.backgroundImage;
+  stage.append(clone);
+
+  const outputWidth = Math.ceil(width / scale);
+  const outputHeight = Math.ceil(height / scale);
   const wrapper = document.createElement('div');
   wrapper.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
   wrapper.style.position = 'relative';
-  wrapper.style.width = `${width}px`;
-  wrapper.style.height = `${height}px`;
+  wrapper.style.width = `${outputWidth}px`;
+  wrapper.style.height = `${outputHeight}px`;
   wrapper.style.margin = '0';
   wrapper.style.overflow = 'hidden';
-  wrapper.style.backgroundColor = canvasStyle.backgroundColor;
-  wrapper.style.backgroundImage = canvasStyle.backgroundImage;
-  wrapper.append(clone);
+  wrapper.append(stage);
 
   const body = new XMLSerializer().serializeToString(wrapper);
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width / scale)}" height="${Math.ceil(height / scale)}" viewBox="0 0 ${width} ${height}" role="img" aria-label="canvas export">`,
-    `<foreignObject width="${width}" height="${height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${outputWidth}" height="${outputHeight}" viewBox="0 0 ${outputWidth} ${outputHeight}" role="img" aria-label="canvas export">`,
+    `<foreignObject width="${outputWidth}" height="${outputHeight}">`,
     body,
     '</foreignObject>',
     '</svg>',

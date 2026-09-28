@@ -188,8 +188,9 @@ describe('exportContent', () => {
     const svg = captureCanvasSvg(canvas);
 
     // Content spans x -300..1600, y 250..930 (canvas-local); 48px padding at zoom 0.5 is 24px.
-    expect(svg).toContain('viewBox="0 0 1948 728"');
-    expect(svg).toContain('width="3896" height="1456"');
+    // Captured at 1948×728 on-screen px, scaled back up to zoom 1 inside the HTML.
+    expect(svg).toContain('width="3896" height="1456" viewBox="0 0 3896 1456"');
+    expect(svg).toContain('scale(2)');
     expect(svg).toContain('画面外');
     canvas.remove();
   });
