@@ -901,7 +901,7 @@ describe('App behavior', () => {
 
     await user.click(screen.getByRole('button', { name: /ショートカットを表示/ }));
     const dialog = screen.getByRole('dialog', { name: 'キーボードショートカット一覧' });
-    expect(within(dialog).getByText('ゴースト候補を作成')).toBeInTheDocument();
+    expect(within(dialog).getByText('全体をウィンドウに合わせて表示')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'ヘルプを閉じる' }));
     expect(screen.queryByRole('dialog', { name: 'キーボードショートカット一覧' })).not.toBeInTheDocument();

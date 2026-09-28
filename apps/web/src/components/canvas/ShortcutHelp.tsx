@@ -35,9 +35,8 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
     ],
   },
   {
-    title: '候補・編集履歴',
+    title: '編集履歴・その他',
     items: [
-      { keys: 'Space', label: 'ゴースト候補を作成' },
       { keys: '⌘/Ctrl + Z', label: '元に戻す' },
       { keys: '⌘/Ctrl + Shift + Z', label: 'やり直し' },
       { keys: '⌘/Ctrl + K', label: 'コマンドバーへ移動' },

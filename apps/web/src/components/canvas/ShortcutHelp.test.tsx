@@ -13,6 +13,14 @@ describe('ShortcutHelp', () => {
     expect(within(dialog).getByText('全体をウィンドウに合わせて表示')).toBeInTheDocument();
   });
 
+  test('does not advertise the removed ghost-candidate shortcut', () => {
+    render(<ShortcutHelp onClose={vi.fn()} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'キーボードショートカット一覧' });
+    expect(within(dialog).queryByText('Space')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/ゴースト/)).not.toBeInTheDocument();
+  });
+
   test('closes with Escape', () => {
     const onClose = vi.fn();
     render(<ShortcutHelp onClose={onClose} />);
