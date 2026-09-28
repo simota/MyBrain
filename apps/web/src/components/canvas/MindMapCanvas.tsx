@@ -21,6 +21,7 @@ import {
   type Viewport,
 } from './MindMapCanvas.geometry';
 import { MindMapNode } from './MindMapNode';
+import { CanvasControlIcon } from './CanvasControlIcon';
 import { ShortcutHelp } from './ShortcutHelp';
 import { useCanvasCenters } from './useCanvasCenters';
 import { useCanvasViewport } from './useCanvasViewport';
@@ -745,7 +746,7 @@ export function MindMapCanvas({
       ) : null}
       <div className="canvas-zoom-controls" role="group" aria-label="表示倍率">
         <button type="button" aria-label="縮小" onClick={() => handleZoomButton(1 / ZOOM_BUTTON_STEP)}>
-          −
+          <CanvasControlIcon id="zoom-out" />
         </button>
         <button
           type="button"
@@ -757,15 +758,15 @@ export function MindMapCanvas({
           {Math.round(viewport.zoom * 100)}%
         </button>
         <button type="button" aria-label="拡大" onClick={() => handleZoomButton(ZOOM_BUTTON_STEP)}>
-          ＋
+          <CanvasControlIcon id="zoom-in" />
         </button>
       </div>
       <div className="canvas-history-controls" role="group" aria-label="編集履歴">
         <button type="button" aria-label="元に戻す (⌘/Ctrl+Z)" title="元に戻す (⌘/Ctrl+Z)" disabled={!canUndo} onClick={() => onUndo()}>
-          ↶
+          <CanvasControlIcon id="undo" />
         </button>
         <button type="button" aria-label="やり直し (⌘/Ctrl+Shift+Z)" title="やり直し (⌘/Ctrl+Shift+Z)" disabled={!canRedo} onClick={() => onRedo()}>
-          ↷
+          <CanvasControlIcon id="redo" />
         </button>
         <button
           type="button"
@@ -774,10 +775,10 @@ export function MindMapCanvas({
           disabled={nodes.length <= 1}
           onClick={handleAutoLayout}
         >
-          ⊞
+          <CanvasControlIcon id="layout" />
         </button>
         <button type="button" className="help-trigger" aria-label="ショートカットを表示 (?)" title="ショートカットを表示 (?)" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>
-          ?
+          <CanvasControlIcon id="help" />
         </button>
       </div>
       {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} /> : null}
@@ -826,7 +827,8 @@ export function MindMapCanvas({
               任意接続を削除
             </button>
           ))}
-          <button type="button" role="menuitem" disabled={contextNode.id === 'root'} onClick={() => deleteContextNode(contextNode.id)}>
+          <hr className="node-context-menu-separator" />
+          <button type="button" role="menuitem" className="danger" disabled={contextNode.id === 'root'} onClick={() => deleteContextNode(contextNode.id)}>
             ノードを削除
           </button>
         </div>
