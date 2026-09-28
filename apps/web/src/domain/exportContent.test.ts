@@ -6,12 +6,16 @@ import {
   buildExportMarkdown,
   buildExportSvg,
   buildIdeaMapExport,
-  captureVisibleCanvasSvg,
+  captureCanvasSvg,
   parseIdeaMapExport,
   pngExportSize,
   safeExportFileName,
   svgToPngBlob,
 } from './exportContent';
+
+function stubBBox(element: Element, box: { x: number; y: number; width: number; height: number }) {
+  Object.defineProperty(element, 'getBBox', { value: () => box });
+}
 
 function sampleDraft(overrides: Partial<LocalIdeaMapDraft> = {}): LocalIdeaMapDraft {
   return {
@@ -50,7 +54,7 @@ describe('exportContent', () => {
     const canvas = document.createElement('section');
     canvas.innerHTML = '<div class="canvas-zoom-controls" style="color: rgb(255, 0, 0)">+</div><div class="connection-hint" style="color: rgb(0, 0, 255)">接続先</div>';
     document.body.append(canvas);
-    const svg = captureVisibleCanvasSvg(canvas);
+    const svg = captureCanvasSvg(canvas);
     const parsed = new DOMParser().parseFromString(svg, 'text/html');
     expect(parsed.querySelector('.connection-hint')?.getAttribute('style')).toContain('rgb(0, 0, 255)');
     canvas.remove();
@@ -148,8 +152,10 @@ describe('exportContent', () => {
       height: 540,
       toJSON: () => undefined,
     });
+    // jsdom has no SVG geometry; an empty box leaves the frame at the canvas size.
+    stubBBox(canvas.querySelector('.map-links path')!, { x: 0, y: 0, width: 0, height: 0 });
 
-    const svg = captureVisibleCanvasSvg(canvas);
+    const svg = captureCanvasSvg(canvas);
 
     expect(svg).toContain('viewBox="0 0 960 540"');
     expect(svg).toContain('<foreignObject');
@@ -158,6 +164,34 @@ describe('exportContent', () => {
     expect(svg).not.toContain('canvas-zoom-controls');
     expect(svg).not.toContain('blur(');
     expect(svg).not.toContain('0 0 12px');
+  });
+
+  test('frames every card and link, including off-screen ones, at zoom 1', () => {
+    const canvas = document.createElement('section');
+    canvas.className = 'canvas';
+    canvas.dataset.zoom = '0.5';
+    canvas.innerHTML = `
+      <svg class="map-links"><path class="map-link" d="M 0 0 L 10 10"></path></svg>
+      <div class="canvas-viewport">
+        <div data-node-id="root">中央</div>
+        <div data-node-id="far">画面外</div>
+      </div>
+    `;
+    document.body.append(canvas);
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({ x: left, y: top, left, top, width, height, right: left + width, bottom: top + height, toJSON: () => undefined }) as DOMRect;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(rect(100, 50, 960, 540));
+    vi.spyOn(canvas.querySelector('[data-node-id="root"]')!, 'getBoundingClientRect').mockReturnValue(rect(400, 300, 200, 80));
+    vi.spyOn(canvas.querySelector('[data-node-id="far"]')!, 'getBoundingClientRect').mockReturnValue(rect(1500, 900, 200, 80));
+    stubBBox(canvas.querySelector('.map-links path')!, { x: -300, y: 270, width: 600, height: 10 });
+
+    const svg = captureCanvasSvg(canvas);
+
+    // Content spans x -300..1600, y 250..930 (canvas-local); 48px padding at zoom 0.5 is 24px.
+    expect(svg).toContain('viewBox="0 0 1948 728"');
+    expect(svg).toContain('width="3896" height="1456"');
+    expect(svg).toContain('画面外');
+    canvas.remove();
   });
 
   test('uses a high-density raster size for PNG exports without changing the SVG viewBox', () => {

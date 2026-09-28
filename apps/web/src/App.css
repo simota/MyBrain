@@ -871,7 +871,9 @@ button {
 
 .canvas {
   position: relative;
-  overflow: hidden;
+  /* clip, not hidden: a hidden box is still a scroll container, so focusing an off-screen card's
+     editor would scroll the canvas and misalign cards against the links and the pan/zoom math. */
+  overflow: clip;
   /* A flat, near-uniform wash (no centre spotlight) so the surface reads as one endless plane
      rather than a lit, bounded card. Built from the theme's background and primary so each theme's
      canvas carries its own hue. */

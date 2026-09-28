@@ -4,7 +4,7 @@ import {
   buildIdeaMapExport,
   buildExportMarkdown,
   buildExportSvg,
-  captureVisibleCanvasSvg,
+  captureCanvasSvg,
   safeExportFileName,
   svgToPngBlob,
 } from '../../domain/exportContent';
@@ -49,7 +49,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
 
   function buildCurrentCanvasSvg() {
     const canvasElement = getCanvasElement?.();
-    return canvasElement ? captureVisibleCanvasSvg(canvasElement) : buildExportSvg(draft);
+    return canvasElement ? captureCanvasSvg(canvasElement) : buildExportSvg(draft);
   }
 
   async function saveText(body: string, extension: string, type: string) {

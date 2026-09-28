@@ -152,10 +152,29 @@ export function buildExportSvg(draft: LocalIdeaMapDraft): string {
   ].join('\n');
 }
 
-export function captureVisibleCanvasSvg(canvasElement: HTMLElement): string {
+// Padding (in zoom-1 px) kept around the outermost card or link in a canvas image export.
+const CANVAS_EXPORT_PADDING = 48;
+// Browsers refuse to rasterise canvases beyond these limits, so a very large map lowers the PNG density instead.
+const MAX_PNG_SIDE = 16384;
+const MAX_PNG_AREA = 1 << 28;
+
+// Snapshot the whole map — every card and link, including those panned or zoomed out of view — as a
+// WYSIWYG SVG. The live canvas is cloned, shifted so the content bounds sit inside the frame, and the
+// result is sized at zoom 1 so the export does not depend on the current zoom level.
+export function captureCanvasSvg(canvasElement: HTMLElement): string {
   const rect = canvasElement.getBoundingClientRect();
-  const width = Math.max(1, Math.round(rect.width || canvasElement.clientWidth));
-  const height = Math.max(1, Math.round(rect.height || canvasElement.clientHeight));
+  const canvasWidth = Math.max(1, Math.round(rect.width || canvasElement.clientWidth));
+  const canvasHeight = Math.max(1, Math.round(rect.height || canvasElement.clientHeight));
+  const zoom = Number.parseFloat(canvasElement.dataset.zoom ?? '');
+  const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  const content = canvasContentBounds(canvasElement, rect);
+  const padding = content ? CANVAS_EXPORT_PADDING * scale : 0;
+  const bounds = content ?? { left: 0, top: 0, right: canvasWidth, bottom: canvasHeight };
+  const left = Math.floor(bounds.left - padding);
+  const top = Math.floor(bounds.top - padding);
+  const width = Math.max(1, Math.ceil(bounds.right + padding) - left);
+  const height = Math.max(1, Math.ceil(bounds.bottom + padding) - top);
+
   const clone = canvasElement.cloneNode(true) as HTMLElement;
   inlineComputedStyles(canvasElement, clone);
 
@@ -165,23 +184,35 @@ export function captureVisibleCanvasSvg(canvasElement: HTMLElement): string {
     )
     .forEach((node) => node.remove());
   removeBlurEffects(clone);
-  clone.style.position = 'relative';
-  clone.style.width = `${width}px`;
-  clone.style.height = `${height}px`;
+  const sourceGrid = canvasElement.querySelector<HTMLElement>('.canvas-grid');
+  const cloneGrid = clone.querySelector<HTMLElement>('.canvas-grid');
+  if (sourceGrid && cloneGrid) {
+    // Stretch the grid over the exported area, keeping its pattern where it sits on screen.
+    placeBox(cloneGrid, left, top, width, height);
+    cloneGrid.style.backgroundPosition = shiftBackgroundPosition(window.getComputedStyle(sourceGrid).backgroundPosition, -left, -top);
+  }
+  clone.style.position = 'absolute';
+  placeBox(clone, -left, -top, canvasWidth, canvasHeight);
   clone.style.margin = '0';
-  clone.style.overflow = 'hidden';
+  clone.style.overflow = 'visible';
+  clone.style.background = 'none';
   clone.removeAttribute('aria-label');
 
+  const canvasStyle = window.getComputedStyle(canvasElement);
   const wrapper = document.createElement('div');
   wrapper.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  wrapper.style.position = 'relative';
   wrapper.style.width = `${width}px`;
   wrapper.style.height = `${height}px`;
   wrapper.style.margin = '0';
+  wrapper.style.overflow = 'hidden';
+  wrapper.style.backgroundColor = canvasStyle.backgroundColor;
+  wrapper.style.backgroundImage = canvasStyle.backgroundImage;
   wrapper.append(clone);
 
   const body = new XMLSerializer().serializeToString(wrapper);
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="visible canvas export">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width / scale)}" height="${Math.ceil(height / scale)}" viewBox="0 0 ${width} ${height}" role="img" aria-label="canvas export">`,
     `<foreignObject width="${width}" height="${height}">`,
     body,
     '</foreignObject>',
@@ -229,10 +260,15 @@ export interface PngExportSize {
 }
 
 export function pngExportSize(svg: string, options: SvgToPngOptions = {}): PngExportSize {
-  const size = svgViewBoxSize(svg);
+  const size = svgDisplaySize(svg);
   const baseWidth = Math.ceil(options.width ?? size.width);
   const baseHeight = Math.ceil(options.height ?? size.height);
-  const scale = positiveScale(options.scale ?? DEFAULT_PNG_EXPORT_SCALE);
+  const scale = Math.min(
+    positiveScale(options.scale ?? DEFAULT_PNG_EXPORT_SCALE),
+    MAX_PNG_SIDE / baseWidth,
+    MAX_PNG_SIDE / baseHeight,
+    Math.sqrt(MAX_PNG_AREA / (baseWidth * baseHeight)),
+  );
   return {
     width: Math.ceil(baseWidth * scale),
     height: Math.ceil(baseHeight * scale),
@@ -341,6 +377,61 @@ function copyComputedStyle(source: Element, target: Element) {
     const property = computed.item(index);
     targetStyle.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
   }
+}
+
+// Union of every card and link box, in px relative to the canvas's top-left corner. Links are read
+// with getBBox(): the link layer's viewBox maps 1:1 to canvas px, so path geometry is already canvas-local.
+function canvasContentBounds(canvasElement: HTMLElement, origin: DOMRect) {
+  const boxes: Array<{ left: number; top: number; width: number; height: number }> = [];
+  canvasElement.querySelectorAll('.canvas-viewport [data-node-id]').forEach((element) => {
+    const box = element.getBoundingClientRect();
+    boxes.push({ left: box.left - origin.left, top: box.top - origin.top, width: box.width, height: box.height });
+  });
+  canvasElement.querySelectorAll<SVGGraphicsElement>('.map-links path').forEach((path) => {
+    const box = path.getBBox();
+    boxes.push({ left: box.x, top: box.y, width: box.width, height: box.height });
+  });
+
+  let bounds: { left: number; top: number; right: number; bottom: number } | null = null;
+  for (const box of boxes) {
+    if (box.width === 0 && box.height === 0) continue;
+    const right = box.left + box.width;
+    const bottom = box.top + box.height;
+    bounds = bounds
+      ? {
+          left: Math.min(bounds.left, box.left),
+          top: Math.min(bounds.top, box.top),
+          right: Math.max(bounds.right, right),
+          bottom: Math.max(bounds.bottom, bottom),
+        }
+      : { left: box.left, top: box.top, right, bottom };
+  }
+  return bounds;
+}
+
+// Position an element whose computed styles were inlined. The inlined logical insets and sizes
+// (inset-block-start, block-size, …) would otherwise override a later top/left/width/height.
+function placeBox(element: HTMLElement, left: number, top: number, width: number, height: number) {
+  for (const property of ['inset', 'inset-block', 'inset-inline', 'inset-block-start', 'inset-block-end', 'inset-inline-start', 'inset-inline-end', 'block-size', 'inline-size']) {
+    element.style.removeProperty(property);
+  }
+  element.style.left = `${left}px`;
+  element.style.top = `${top}px`;
+  element.style.right = 'auto';
+  element.style.bottom = 'auto';
+  element.style.width = `${width}px`;
+  element.style.height = `${height}px`;
+}
+
+// Offset every layer of a computed `background-position` (e.g. "12px 34px, 12px 34px") by dx/dy px.
+function shiftBackgroundPosition(value: string, dx: number, dy: number): string {
+  return value
+    .split(',')
+    .map((layer) => {
+      const [x = '0px', y = '0px'] = layer.trim().split(/\s+/);
+      return `${Number.parseFloat(x) + dx}px ${Number.parseFloat(y) + dy}px`;
+    })
+    .join(', ');
 }
 
 function removeBlurEffects(root: HTMLElement) {
@@ -467,6 +558,14 @@ function round(value: number): number {
 
 function positiveScale(value: number): number {
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_PNG_EXPORT_SCALE;
+}
+
+// The SVG's intended display size: its width/height attributes, falling back to the viewBox.
+function svgDisplaySize(svg: string): { width: number; height: number } {
+  const root = svg.match(/<svg\b[^>]*>/)?.[0] ?? '';
+  const width = Number.parseFloat(root.match(/\swidth="([\d.]+)"/)?.[1] ?? '');
+  const height = Number.parseFloat(root.match(/\sheight="([\d.]+)"/)?.[1] ?? '');
+  return width > 0 && height > 0 ? { width, height } : svgViewBoxSize(svg);
 }
 
 function svgViewBoxSize(svg: string): { width: number; height: number } {

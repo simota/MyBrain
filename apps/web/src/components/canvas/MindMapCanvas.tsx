@@ -641,6 +641,7 @@ export function MindMapCanvas({
       data-dragging={dragState ? 'true' : undefined}
       data-laying-out={isLayingOut ? 'true' : undefined}
       data-panning={isPanning ? 'true' : undefined}
+      data-zoom={viewport.zoom}
       onContextMenu={handleCanvasContextMenu}
       onDoubleClick={handleCanvasDoubleClick}
       onPointerDown={handleCanvasPointerDown}
