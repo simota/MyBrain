@@ -606,6 +606,32 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return true;
   }
 
+  // Subitems are edited as a whole list: blank entries are dropped, and an empty list removes the
+  // property. An edit that leaves the list unchanged (e.g. a trailing newline) is a no-op.
+  function editNodeSubitems(nodeId: string, rawItems: string[]) {
+    const target = nodes.find((node) => node.id === nodeId);
+    if (!target) return false;
+
+    const subitems = rawItems.map((item) => item.trim()).filter(Boolean);
+    if (!acceptEdit(subitems.length <= DRAFT_LIMITS.subitems, `詳細項目は${DRAFT_LIMITS.subitems}項目以内で入力してください。`)) return false;
+    if (!subitems.every((item) => acceptText(item, DRAFT_LIMITS.label, '詳細項目'))) return false;
+    if (subitems.join('\n') === (target.subitems ?? []).join('\n')) return true;
+    if (!acceptNodes(nodes.map((node) => node.id === nodeId ? { ...node, subitems } : node))) return false;
+
+    invalidatePendingAiRequest();
+    setNodes((current) =>
+      current.map((node) => {
+        if (node.id !== nodeId) return node;
+        if (subitems.length === 0) {
+          const { subitems: _removed, ...rest } = node;
+          return rest;
+        }
+        return { ...node, subitems };
+      }),
+    );
+    return true;
+  }
+
   function updateNodeMarkdown(nodeId: string, body: string) {
     if (!nodes.some((node) => node.id === nodeId)) return false;
     if (!acceptEdit(utf8Bytes(body) <= DRAFT_LIMITS.markdownBytes, '本文はUTF-8で20,000バイト以内にしてください。')) return false;
@@ -841,6 +867,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     editSelectedNode,
     editNodeDisplayLabel,
     editNodeDescription,
+    editNodeSubitems,
     updateNodeMarkdown,
     deleteSelectedNode,
     deleteNode,

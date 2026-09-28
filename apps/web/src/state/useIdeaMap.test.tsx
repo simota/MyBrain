@@ -128,6 +128,25 @@ describe('useIdeaMap', () => {
     expect(result.current.nodes.find((node) => node.id === 'sales')?.description).toBe('営業向けの詳細');
   });
 
+  test('editNodeSubitems replaces, trims, and clears the subitem list', () => {
+    const { result } = renderHook(() => useIdeaMap());
+
+    act(() => {
+      expect(result.current.editNodeSubitems('sales', ['  トイ ', '', 'バックストリート'])).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.subitems).toEqual(['トイ', 'バックストリート']);
+
+    act(() => {
+      expect(result.current.editNodeSubitems('sales', Array.from({ length: 11 }, (_, i) => `項目${i}`))).toBe(false);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.subitems).toEqual(['トイ', 'バックストリート']);
+
+    act(() => {
+      expect(result.current.editNodeSubitems('sales', ['  '])).toBe(true);
+    });
+    expect(result.current.nodes.find((node) => node.id === 'sales')?.subitems).toBeUndefined();
+  });
+
   test('editNodeDisplayLabel updates and clears the optional node label', () => {
     const { result } = renderHook(() => useIdeaMap());
 

@@ -3,7 +3,7 @@ import type { LocalIdeaMapDraft } from '../lib/persistence';
 
 export const MAX_NODES = 200;
 export const MAX_DRAFT_JSON_BYTES = 8 * 1024 * 1024;
-export const DRAFT_LIMITS = { label: 120, description: 1000, markdownBytes: 20_000, commentBytes: 4000 } as const;
+export const DRAFT_LIMITS = { label: 120, description: 1000, subitems: 10, markdownBytes: 20_000, commentBytes: 4000 } as const;
 export const utf8Bytes = (value: string) => new TextEncoder().encode(value).length;
 export const withinTextLimit = (value: string, max: number) => [...value].length <= max;
 export function draftFitsRequest(value: unknown): boolean {
@@ -38,7 +38,7 @@ export function isLocalIdeaMapDraft(value: unknown): value is LocalIdeaMapDraft 
         !optionalText(node.icon, 40) || !optionalEnum(node.type, nodeTypes) ||
         typeof node.createdBy !== 'string' || !['user', 'ai'].includes(node.createdBy) || !optionalEnum(node.tone, tones) ||
         (node.parentId !== undefined && !id(node.parentId)) || !isNodePosition(node.position)) return false;
-    if (node.subitems !== undefined && (!Array.isArray(node.subitems) || node.subitems.length > 10 || !node.subitems.every((item) => text(item, 120, 1)))) return false;
+    if (node.subitems !== undefined && (!Array.isArray(node.subitems) || node.subitems.length > DRAFT_LIMITS.subitems || !node.subitems.every((item) => text(item, DRAFT_LIMITS.label, 1)))) return false;
     if (node.markdownContent !== undefined && (!record(node.markdownContent) || typeof node.markdownContent.body !== 'string' ||
         !keysOnly(node.markdownContent, ['body', 'updatedAt']) ||
         bytes(node.markdownContent.body) > 20_000 || !text(node.markdownContent.updatedAt, 80, 1))) return false;

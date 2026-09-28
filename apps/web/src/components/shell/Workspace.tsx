@@ -374,6 +374,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
               onEditNode={ideaMap.editSelectedNode}
               onEditNodeDisplayLabel={ideaMap.editNodeDisplayLabel}
               onEditNodeDescription={ideaMap.editNodeDescription}
+              onEditNodeSubitems={ideaMap.editNodeSubitems}
               onUpdateMarkdown={ideaMap.updateNodeMarkdown}
               onCollapse={() => setPanelCollapsed(true)}
               onTogglePanelState={() => setPanelState((current) => (current === 'detail' ? 'mini' : 'detail'))}

@@ -48,6 +48,7 @@ interface ThinkingPanelProps {
   onEditNode: (label: string) => boolean;
   onEditNodeDisplayLabel: (nodeId: string, displayLabel: string) => boolean;
   onEditNodeDescription: (nodeId: string, description: string) => boolean;
+  onEditNodeSubitems: (nodeId: string, subitems: string[]) => boolean;
   onUpdateMarkdown: (nodeId: string, body: string) => boolean;
   // Collapse the panel into the canvas (a reopen affordance lives in the workspace). Optional so the
   // panel still renders standalone without a toggle.
@@ -65,6 +66,7 @@ export function ThinkingPanel({
   onEditNode,
   onEditNodeDisplayLabel,
   onEditNodeDescription,
+  onEditNodeSubitems,
   onUpdateMarkdown,
   onCollapse,
   onTogglePanelState,
@@ -72,6 +74,10 @@ export function ThinkingPanel({
   const [editNodeLabel, setEditNodeLabel] = useState(selectedNode.label);
   const [editDisplayLabel, setEditDisplayLabel] = useState(selectedNode.displayLabel ?? '');
   const [editDescription, setEditDescription] = useState(selectedNode.description ?? '');
+  // One subitem per line. Keyed on the joined text (not the array) so a trailing newline being
+  // typed is not wiped by the resync below while the committed list is unchanged.
+  const committedSubitems = (selectedNode.subitems ?? []).join('\n');
+  const [editSubitems, setEditSubitems] = useState(committedSubitems);
   const [inputError, setInputError] = useState<string | null>(null);
   const mcpComments = selectedNodeComments.filter((comment) => comment.scope === 'mcp');
 
@@ -80,6 +86,10 @@ export function ThinkingPanel({
     setEditDisplayLabel(selectedNode.displayLabel ?? '');
     setEditDescription(selectedNode.description ?? '');
   }, [selectedNode.description, selectedNode.displayLabel, selectedNode.id, selectedNode.label]);
+
+  useEffect(() => {
+    setEditSubitems(committedSubitems);
+  }, [committedSubitems, selectedNode.id]);
 
   function handleTitleChange(value: string) {
     if (!checkLength(value, DRAFT_LIMITS.label)) return;
@@ -97,6 +107,17 @@ export function ThinkingPanel({
     if (!checkLength(value, DRAFT_LIMITS.description)) return;
     setEditDescription(value);
     onEditNodeDescription(selectedNode.id, value);
+  }
+
+  function handleSubitemsChange(value: string) {
+    const lines = value.split('\n');
+    if (lines.filter((line) => line.trim()).length > DRAFT_LIMITS.subitems) {
+      setInputError(`詳細項目は${DRAFT_LIMITS.subitems}項目以内で入力してください。`);
+      return;
+    }
+    if (!lines.every((line) => checkLength(line, DRAFT_LIMITS.label))) return;
+    setEditSubitems(value);
+    onEditNodeSubitems(selectedNode.id, lines);
   }
 
   function checkLength(value: string, max: number) {
@@ -177,13 +198,16 @@ export function ThinkingPanel({
             onChange={(event) => handleDescriptionChange(event.target.value)}
           />
         </div>
-        {selectedNode.subitems?.length ? (
-          <ul className="node-detail-list" aria-label="詳細項目">
-            {selectedNode.subitems.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        ) : null}
+        <div className="node-detail-form">
+          <label htmlFor="edit-node-subitems">詳細項目</label>
+          <textarea
+            id="edit-node-subitems"
+            rows={Math.min(Math.max(editSubitems.split('\n').length, 3), DRAFT_LIMITS.subitems)}
+            value={editSubitems}
+            placeholder={`1行に1項目（${DRAFT_LIMITS.subitems}項目まで）`}
+            onChange={(event) => handleSubitemsChange(event.target.value)}
+          />
+        </div>
         {childNodes.length > 0 ? (
           <ul className="node-detail-list" aria-label="ノード">
             {childNodes.map((node) => (
