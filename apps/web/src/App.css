@@ -925,7 +925,7 @@ button {
   left: 0;
   /* An <svg> is a replaced element: `inset: 0` alone does not reliably stretch it to the canvas,
      so its viewBox (0 0 100 100) would map to a wrong-sized box and links would miss the cards.
-     Pin the element box to the canvas explicitly so viewBox units map 1:1 to canvas pixels. */
+     Pin the element box to the canvas explicitly so its px viewBox maps 1:1 to canvas pixels. */
   width: 100%;
   height: 100%;
   z-index: 1;
@@ -937,7 +937,9 @@ button {
   fill: none;
   stroke: var(--connector-stroke);
   stroke-linecap: round;
-  stroke-width: var(--connector-stroke-width);
+  /* Connector widths are px at 100% and scale with the map (--map-zoom), so a link keeps its
+     weight relative to the cards it joins at every zoom level and window size. */
+  stroke-width: calc(var(--connector-stroke-width) * var(--map-zoom, 1));
   filter: var(--connector-shadow);
   transition:
     opacity 220ms ease,
@@ -947,7 +949,7 @@ button {
 
 .map-link.active {
   stroke: var(--connector-active-stroke);
-  stroke-width: var(--connector-active-stroke-width);
+  stroke-width: calc(var(--connector-active-stroke-width) * var(--map-zoom, 1));
 }
 
 .map-link[style].active {
@@ -959,12 +961,12 @@ button {
 .map-link.custom-link {
   stroke: var(--connector-custom-stroke);
   stroke-dasharray: var(--connector-custom-dasharray);
-  stroke-width: var(--connector-custom-stroke-width);
+  stroke-width: calc(var(--connector-custom-stroke-width) * var(--map-zoom, 1));
 }
 
 .map-link.custom-link.active {
   stroke: var(--connector-custom-active-stroke);
-  stroke-width: var(--connector-custom-active-stroke-width);
+  stroke-width: calc(var(--connector-custom-active-stroke-width) * var(--map-zoom, 1));
 }
 
 .map-node {

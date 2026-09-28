@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import type { DisplayFilterId } from '../../data/constants';
 import { computeNodeDepths } from '../../domain/depth';
 import { isRootNode } from '../../domain/nodeContent';
@@ -11,6 +11,7 @@ import {
   centerOffset,
   IDENTITY_VIEWPORT,
   linkPath,
+  viewBoxToCanvasPx,
   nodeDimensionsPx,
   pointToPosition,
   positionToCanvasPoint,
@@ -200,8 +201,8 @@ export function MindMapCanvas({
   ) => {
     const from = centers.get(fromKey);
     const to = centers.get(toKey);
-    if (!from || !to) return [];
-    return [{ ...meta, d: linkPath(from, to) }];
+    if (!from || !to || !canvasSize) return [];
+    return [{ ...meta, d: linkPath(viewBoxToCanvasPx(from, canvasSize), viewBoxToCanvasPx(to, canvasSize)) }];
   };
 
   const nodeLinks = useMemo(
@@ -655,7 +656,12 @@ export function MindMapCanvas({
           backgroundSize: `${72 * viewport.zoom}px ${72 * viewport.zoom}px, ${36 * viewport.zoom}px ${36 * viewport.zoom}px, ${36 * viewport.zoom}px ${36 * viewport.zoom}px`,
         }}
       />
-      <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <svg
+        className="map-links"
+        viewBox={canvasSize ? `0 0 ${canvasSize.width} ${canvasSize.height}` : undefined}
+        style={{ '--map-zoom': viewport.zoom } as CSSProperties}
+        aria-hidden="true"
+      >
         {[...nodeLinks, ...customLinks].map((link) => (
           <path
             className={[
@@ -665,7 +671,6 @@ export function MindMapCanvas({
             ].join(' ')}
             d={link.d}
             key={link.id}
-            pathLength={1}
             style={link.accent ? { stroke: link.accent } : undefined}
           />
         ))}

@@ -253,6 +253,12 @@ export function pointToPosition(point: CanvasPoint): IdeaNode['position'] {
   };
 }
 
+// Link endpoints are tracked in canvas % (the viewBox space the centers are measured in); the link
+// layer draws in canvas px so strokes and dashes keep true, direction-independent px sizes.
+export function viewBoxToCanvasPx(point: LinkPoint, size: CanvasSize): LinkPoint {
+  return { x: (point.x / 100) * size.width, y: (point.y / 100) * size.height };
+}
+
 export function linkPath(from: LinkPoint, to: LinkPoint): string {
   const midX = (from.x + to.x) / 2;
   return `M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`;

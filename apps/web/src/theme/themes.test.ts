@@ -168,7 +168,7 @@ describe('colorVarsForTheme', () => {
 describe('theme-aware node surfaces', () => {
   it('drives map connector rendering from connector variables', () => {
     expect(appCss).toMatch(/\.map-link\s*\{[^}]*stroke: var\(--connector-stroke\);/);
-    expect(appCss).toMatch(/\.map-link\s*\{[^}]*stroke-width: var\(--connector-stroke-width\);/);
+    expect(appCss).toMatch(/\.map-link\s*\{[^}]*stroke-width: calc\(var\(--connector-stroke-width\) \* var\(--map-zoom, 1\)\);/);
     expect(appCss).toMatch(/\.map-link\.active\s*\{[^}]*stroke: var\(--connector-active-stroke\);/);
     expect(appCss).toMatch(/\.map-link\.custom-link\s*\{[^}]*stroke: var\(--connector-custom-stroke\);/);
     expect(appCss).toMatch(/\.map-link\.custom-link\s*\{[^}]*stroke-dasharray: var\(--connector-custom-dasharray\);/);
