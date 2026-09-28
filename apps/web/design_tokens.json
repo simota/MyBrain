@@ -364,7 +364,7 @@
       "connector": {
         "stroke": "rgba(74, 74, 69, 0.24)",
         "activeStroke": "rgba(47, 52, 55, 0.78)",
-        "customStroke": "rgba(90, 74, 106, 0.56)",
+        "customStroke": "rgba(47, 52, 55, 0.56)",
         "customActiveStroke": "rgba(28, 28, 26, 0.84)",
         "strokeWidth": "2.1",
         "activeStrokeWidth": "3.4",
