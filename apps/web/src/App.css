@@ -1109,6 +1109,8 @@ button {
 .theme-form button:focus-visible,
 .node-detail-form input:focus-visible,
 .node-detail-form textarea:focus-visible,
+.child-node-editor input:focus-visible,
+.child-node-editor textarea:focus-visible,
 .markdown-editor-grid textarea:focus-visible,
 .node-op-form input:focus-visible,
 .node-op-form textarea:focus-visible,
@@ -2336,6 +2338,46 @@ button {
 .node-detail-list li strong {
   display: block;
   color: var(--panel-text, var(--color-text));
+}
+
+/* Child nodes read as the plain list they replaced; the fields only show a frame on hover/focus. */
+/* Selectors are scoped under .node-detail-list to outrank the shell-wide field style
+   (.studio-shell input:not([type="checkbox"])). The li keeps list-item display for its bullet. */
+.node-detail-list .child-node-editor input,
+.node-detail-list .child-node-editor textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 2px var(--space-1);
+  margin-left: calc(var(--space-1) * -1);
+  font: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.node-detail-list .child-node-editor input {
+  color: var(--panel-text, var(--color-text));
+  font-weight: var(--weight-extrabold);
+}
+
+.node-detail-list .child-node-editor textarea {
+  color: var(--panel-muted-text, var(--color-text-secondary));
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  resize: none;
+  overflow: hidden;
+}
+
+.node-detail-list .child-node-editor input:hover,
+.node-detail-list .child-node-editor textarea:hover {
+  border-color: var(--panel-input-border, var(--color-control-border));
+}
+
+.node-detail-list .child-node-editor input:focus-visible,
+.node-detail-list .child-node-editor textarea:focus-visible {
+  background: var(--panel-input-bg, var(--color-control-bg));
+  border-color: var(--panel-input-border, var(--color-control-border));
 }
 
 .node-detail-list li span,

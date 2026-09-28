@@ -11,11 +11,15 @@ const selectedNode: IdeaNode = {
   position: { left: '40%', top: '40%' },
 };
 
-function renderPanel(node: IdeaNode = selectedNode, onEditNodeSubitems = vi.fn()) {
+function renderPanel(
+  node: IdeaNode = selectedNode,
+  onEditNodeSubitems = vi.fn(),
+  { childNodes = [] as IdeaNode[], onEditChildNodeLabel = vi.fn(), onEditNodeDescription = vi.fn() } = {},
+) {
   render(
     <ThinkingPanel
       selectedNode={node}
-      childNodes={[]}
+      childNodes={childNodes}
       panelState="detail"
       markdownContent={{ body: '', updatedAt: '2026-06-25T00:00:00.000Z' }}
       selectedNodeComments={[{
@@ -29,7 +33,8 @@ function renderPanel(node: IdeaNode = selectedNode, onEditNodeSubitems = vi.fn()
       }]}
       onEditNode={vi.fn()}
       onEditNodeDisplayLabel={vi.fn()}
-      onEditNodeDescription={vi.fn()}
+      onEditChildNodeLabel={onEditChildNodeLabel}
+      onEditNodeDescription={onEditNodeDescription}
       onEditNodeSubitems={onEditNodeSubitems}
       onUpdateMarkdown={vi.fn()}
     />,
@@ -70,5 +75,33 @@ describe('ThinkingPanel subitems', () => {
     fireEvent.change(screen.getByLabelText('詳細項目'), { target: { value: Array.from({ length: 11 }, (_, i) => `項目${i}`).join('\n') } });
     expect(onEditNodeSubitems).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('詳細項目は10項目以内');
+  });
+});
+
+describe('ThinkingPanel child nodes', () => {
+  afterEach(cleanup);
+
+  test('edits a child node title and description in place', () => {
+    const child: IdeaNode = { ...selectedNode, id: 'child-1', label: '収支・精算', description: '売上を確認。', parentId: 'node-1' };
+    const onEditChildNodeLabel = vi.fn().mockReturnValue(true);
+    const onEditNodeDescription = vi.fn().mockReturnValue(true);
+    renderPanel(selectedNode, vi.fn(), { childNodes: [child], onEditChildNodeLabel, onEditNodeDescription });
+
+    fireEvent.change(screen.getByLabelText('収支・精算 のタイトル'), { target: { value: '収支' } });
+    expect(onEditChildNodeLabel).toHaveBeenLastCalledWith('child-1', '収支');
+
+    fireEvent.change(screen.getByLabelText('収支・精算 の概要'), { target: { value: 'Tシャツ含め約10万円。' } });
+    expect(onEditNodeDescription).toHaveBeenLastCalledWith('child-1', 'Tシャツ含め約10万円。');
+  });
+
+  test('keeps an emptied child title local instead of committing it', () => {
+    const child: IdeaNode = { ...selectedNode, id: 'child-1', label: '収支', parentId: 'node-1' };
+    const onEditChildNodeLabel = vi.fn();
+    renderPanel(selectedNode, vi.fn(), { childNodes: [child], onEditChildNodeLabel });
+
+    const input = screen.getByLabelText('収支 のタイトル');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(onEditChildNodeLabel).not.toHaveBeenCalled();
+    expect(input).toHaveValue('');
   });
 });

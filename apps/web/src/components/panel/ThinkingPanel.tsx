@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import { deriveNodeDisplayMarker } from '../../domain/nodeContent';
 import { DRAFT_LIMITS, withinTextLimit, utf8Bytes } from '../../domain/draftValidation';
@@ -38,6 +38,62 @@ function MarkdownNodeEditor({ nodeId, markdownContent, onUpdateMarkdown }: Markd
   );
 }
 
+interface ChildNodeEditorProps {
+  node: IdeaNode;
+  checkLength: (value: string, max: number) => boolean;
+  onEditLabel: (nodeId: string, label: string) => boolean;
+  onEditDescription: (nodeId: string, description: string) => boolean;
+}
+
+// A child node's title and description, editable in place from its parent's panel. The title is only
+// committed while non-empty (as with the selected node's title); the description may be cleared.
+function ChildNodeEditor({ node, checkLength, onEditLabel, onEditDescription }: ChildNodeEditorProps) {
+  const [label, setLabel] = useState(node.label);
+  const [description, setDescription] = useState(node.description ?? '');
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow the description field to its content so a long description reads in full, like the list did.
+  useLayoutEffect(() => {
+    const textarea = descriptionRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [description]);
+
+  useEffect(() => {
+    setLabel(node.label);
+    setDescription(node.description ?? '');
+  }, [node.id, node.label, node.description]);
+
+  return (
+    <li className="child-node-editor">
+      <input
+        aria-label={`${node.label} のタイトル`}
+        value={label}
+        onChange={(event) => {
+          const value = event.target.value;
+          if (!checkLength(value, DRAFT_LIMITS.label)) return;
+          setLabel(value);
+          if (value.trim()) onEditLabel(node.id, value);
+        }}
+      />
+      <textarea
+        aria-label={`${node.label} の概要`}
+        ref={descriptionRef}
+        rows={1}
+        value={description}
+        placeholder={deriveNodeDisplayMarker(node).label || '概要を入力'}
+        onChange={(event) => {
+          const value = event.target.value;
+          if (!checkLength(value, DRAFT_LIMITS.description)) return;
+          setDescription(value);
+          onEditDescription(node.id, value);
+        }}
+      />
+    </li>
+  );
+}
+
 interface ThinkingPanelProps {
   selectedNode: IdeaNode;
   childNodes: IdeaNode[];
@@ -47,6 +103,7 @@ interface ThinkingPanelProps {
   mcpChangeActive?: boolean;
   onEditNode: (label: string) => boolean;
   onEditNodeDisplayLabel: (nodeId: string, displayLabel: string) => boolean;
+  onEditChildNodeLabel: (nodeId: string, label: string) => boolean;
   onEditNodeDescription: (nodeId: string, description: string) => boolean;
   onEditNodeSubitems: (nodeId: string, subitems: string[]) => boolean;
   onUpdateMarkdown: (nodeId: string, body: string) => boolean;
@@ -65,6 +122,7 @@ export function ThinkingPanel({
   mcpChangeActive = false,
   onEditNode,
   onEditNodeDisplayLabel,
+  onEditChildNodeLabel,
   onEditNodeDescription,
   onEditNodeSubitems,
   onUpdateMarkdown,
@@ -211,10 +269,13 @@ export function ThinkingPanel({
         {childNodes.length > 0 ? (
           <ul className="node-detail-list" aria-label="ノード">
             {childNodes.map((node) => (
-              <li key={node.id}>
-                <strong>{node.label}</strong>
-                {node.description || deriveNodeDisplayMarker(node).label ? <span>{node.description ?? deriveNodeDisplayMarker(node).label}</span> : null}
-              </li>
+              <ChildNodeEditor
+                key={node.id}
+                node={node}
+                checkLength={checkLength}
+                onEditLabel={onEditChildNodeLabel}
+                onEditDescription={onEditNodeDescription}
+              />
             ))}
           </ul>
         ) : null}

@@ -373,6 +373,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
               mcpChangeActive={mcpChangeActive}
               onEditNode={ideaMap.editSelectedNode}
               onEditNodeDisplayLabel={ideaMap.editNodeDisplayLabel}
+              onEditChildNodeLabel={ideaMap.editNode}
               onEditNodeDescription={ideaMap.editNodeDescription}
               onEditNodeSubitems={ideaMap.editNodeSubitems}
               onUpdateMarkdown={ideaMap.updateNodeMarkdown}
