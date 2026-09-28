@@ -92,6 +92,11 @@ export const MindMapNode = memo(function MindMapNode({
   const rendersAsFocus = isSelected && !isRoot;
   const variant = isRoot ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   const displayMarker = deriveNodeDisplayMarker(node);
+  // Type (or the user's display label) sits in a small eyebrow above the title; the title line only
+  // carries the node's own icon, or a content glyph for an untyped idea. Structural/default dots are
+  // noise and are not drawn.
+  const eyebrow = displayMarker.label ? displayMarker : null;
+  const leadingIcon = node.icon ?? (displayMarker.source === 'markdown' ? displayMarker.icon : null);
   const markdownBody = normalizeMarkdownContent(node.markdownContent).body.trim();
   const description = node.description?.trim();
   const sizingVars = nodeSizingVars(node, rendersAsFocus, { showDetails });
@@ -203,8 +208,14 @@ export const MindMapNode = memo(function MindMapNode({
       aria-keyshortcuts="ArrowUp ArrowRight ArrowDown ArrowLeft Alt+ArrowUp Alt+ArrowRight Alt+ArrowDown Alt+ArrowLeft F2"
       title={isEditing ? undefined : 'Drag to move · Double-click to edit'}
     >
+      {eyebrow ? (
+        <span className="node-eyebrow">
+          <span aria-hidden="true">{eyebrow.icon}</span>
+          {eyebrow.label}
+        </span>
+      ) : null}
       <span className="node-title">
-        <span className="node-icon">{node.icon ?? displayMarker.icon}</span>
+        {leadingIcon && !isEditing ? <span className="node-icon" aria-hidden="true">{leadingIcon}</span> : null}
         {isEditing ? (
           <input
             ref={labelInputRef}
@@ -221,7 +232,6 @@ export const MindMapNode = memo(function MindMapNode({
           node.label
         )}
       </span>
-      {!isEditing && displayMarker.label ? <span className="node-display-marker">{displayMarker.label}</span> : null}
       {!isEditing && highlightAsMcp ? <span className="node-origin-badge" aria-label="MCP由来のAIノード">MCP</span> : null}
       {showDetails && markdownBody ? (
         <div className="node-description">
@@ -230,13 +240,15 @@ export const MindMapNode = memo(function MindMapNode({
       ) : showDetails && description ? (
         <small className="node-description">{description}</small>
       ) : null}
-      {showDetails
-        ? node.subitems?.map((subitem) => (
-            <span className="node-subitem" key={subitem}>
+      {showDetails && node.subitems?.length ? (
+        <ul className="node-subitems">
+          {node.subitems.map((subitem) => (
+            <li className="node-subitem" key={subitem}>
               {subitem}
-            </span>
-          ))
-        : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 });

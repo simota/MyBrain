@@ -52,10 +52,10 @@ const BRANCH_GAP_PCT = 14;
 
 // Rendered card height model, in px, matching the CSS (App.css `.map-node`): a base card with no
 // subitems is the ~56px min-height (title + description/placeholder + padding); every subitem adds a
-// ~32px row (font + padding + border + grid gap). Converted to canvas % via REF_CANVAS_PX so a normal
+// ~20px bullet row (18px line + 2px list gap, measured in the rendered card). Converted to canvas % via REF_CANVAS_PX so a normal
 // card's row pitch (height + GAP) lands near a comfortable spacing.
 const NODE_BASE_PX = 56;
-const NODE_SUBITEM_PX = 32;
+const NODE_SUBITEM_PX = 20;
 const MARKDOWN_LINE_PX = 14;
 const MAX_MARKDOWN_EXTRA_PX = 168;
 const MARKDOWN_WRAP_CHARS = 28;

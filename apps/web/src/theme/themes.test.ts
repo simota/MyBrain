@@ -179,8 +179,8 @@ describe('theme-aware node surfaces', () => {
     expect(appCss).toMatch(/\.map-node\s*\{[^}]*color: var\(--node-title-text/);
     expect(appCss).toMatch(/\.node-title\s*\{[^}]*color: var\(--node-title-text/);
     expect(appCss).toMatch(/\.node-description\s*\{[^}]*color: var\(--node-supporting-text/);
-    expect(appCss).toMatch(/\.node-display-marker\s*\{[^}]*color: var\(--node-marker-text/);
-    expect(appCss).toMatch(/\.node-display-marker\s*\{[^}]*background: var\(--node-marker-bg/);
+    expect(appCss).toMatch(/\.node-eyebrow\s*\{[^}]*color: color-mix\(in srgb, var\(--node-accent[^;]*var\(--node-title-text/);
+    expect(appCss).toMatch(/\.node-subitem\s*\{[^}]*color: var\(--node-supporting-text/);
     expect(appCss).toMatch(/\.map-node\.focus\s*\{[^}]*border: 2px solid var\(--node-selected-border/);
     expect(appCss).toMatch(/\.map-node\.dimmed\s*\{[^}]*opacity: var\(--node-dimmed-opacity\);/);
     expect(appCss).toMatch(/\.map-node\.dimmed\s*\{[^}]*filter: var\(--node-dimmed-filter\);/);
