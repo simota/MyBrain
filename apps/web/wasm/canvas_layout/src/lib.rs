@@ -10,7 +10,6 @@ const CANVAS_MAX_Y: i32 = 400;
 const COL_STEP: f64 = 40.0;
 const GAP_PCT: f64 = 8.0;
 const BRANCH_GAP_PCT: f64 = 14.0;
-const CENTER_BRANCH_GAP_PCT: f64 = 48.0;
 const NODE_BASE_PX: f64 = 56.0;
 const NODE_SUBITEM_PX: f64 = 32.0;
 const MARKDOWN_LINE_PX: f64 = 14.0;
@@ -198,8 +197,10 @@ fn compute_positions(nodes: &[NodeRecord]) -> Vec<(i32, i32)> {
 
     let mut columns = vec![None::<i32>; len];
     let mut centers = vec![None::<f64>; len];
-    pack_side(&right, 1, &children_of, nodes, &mut columns, &mut centers);
-    pack_side(&left, -1, &children_of, nodes, &mut columns, &mut centers);
+    // Mirrors autoLayout.ts: the centre card's band plus a gap through the middle of each side.
+    let center_gap = theme.map_or(0.0, |theme_index| height_pct_of(&nodes[theme_index]) + GAP_PCT);
+    pack_side(&right, 1, center_gap, &children_of, nodes, &mut columns, &mut centers);
+    pack_side(&left, -1, center_gap, &children_of, nodes, &mut columns, &mut centers);
 
     if let Some(theme_index) = theme {
         columns[theme_index] = Some(0);
@@ -283,6 +284,7 @@ fn branch_weight(index: usize, children_of: &[Vec<usize>], nodes: &[NodeRecord])
 fn pack_side(
     group: &[usize],
     sign: i32,
+    center_gap: f64,
     children_of: &[Vec<usize>],
     nodes: &[NodeRecord],
     columns: &mut [Option<i32>],
@@ -295,12 +297,18 @@ fn pack_side(
     } else {
         None
     };
+    let mut gap_mid = None;
     for (position, branch) in group.iter().enumerate() {
-        if position > 0 {
+        let previous_bottom = cursor - GAP_PCT;
+        // Mirrors autoLayout.ts: the branch gap only sits next to a branch that has children.
+        if position > 0
+            && (!children_of[group[position - 1]].is_empty() || !children_of[*branch].is_empty())
+        {
             cursor += BRANCH_GAP_PCT;
         }
         if Some(position) == center_gap_index {
-            cursor += CENTER_BRANCH_GAP_PCT;
+            cursor += center_gap;
+            gap_mid = Some((previous_bottom + cursor) / 2.0);
         }
         assign(
             *branch,
@@ -327,7 +335,7 @@ fn pack_side(
         top = top.min(center - half);
         bottom = bottom.max(center + half);
     }
-    let mid = (top + bottom) / 2.0;
+    let mid = gap_mid.unwrap_or((top + bottom) / 2.0);
     for id in members {
         centers[id] = Some(centers[id].unwrap_or(0.0) - mid + 50.0);
     }

@@ -268,6 +268,8 @@ describe('useIdeaMap', () => {
       parentId: 'sales',
       createdBy: 'user',
     });
+    // The edge already says where it came from; no boilerplate description crowds the label.
+    expect(result.current.selectedNode.description).toBeUndefined();
 
     act(() => {
       expect(result.current.deleteSelectedNode()).toBe(true);

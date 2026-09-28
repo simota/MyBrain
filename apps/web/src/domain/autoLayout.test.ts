@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CANVAS_BOUNDS } from '../components/canvas/MindMapCanvas.geometry';
 import { initialNodes } from '../data/seed';
-import { computeAutoLayout, heightPctOf } from './autoLayout';
+import { childSlotPosition, computeAutoLayout, heightPctOf } from './autoLayout';
 import type { IdeaNode } from './types';
 
 function node(id: string, parentId?: string, type: IdeaNode['type'] = 'idea'): IdeaNode {
@@ -332,5 +332,46 @@ describe('computeAutoLayout (radial / bilateral)', () => {
     for (const [id, pos] of first.entries()) {
       expect(second.get(id)).toEqual(pos);
     }
+  });
+});
+
+describe('childSlotPosition', () => {
+  function at(n: IdeaNode, left: number, top: number): IdeaNode {
+    return { ...n, position: { left: `${left}%`, top: `${top}%` } };
+  }
+
+  test('children added one by one to the theme alternate sides and never share a band in a column', () => {
+    const nodes: IdeaNode[] = [at(node('root', undefined, 'root'), 50, 46)];
+    for (let index = 0; index < 7; index += 1) {
+      nodes.push({ ...node(`c${index}`, 'root'), position: childSlotPosition(nodes, nodes[0]) });
+    }
+
+    const children = nodes.slice(1);
+    expect(children.filter((child) => pct(child.position.left) === 90)).toHaveLength(4);
+    expect(children.filter((child) => pct(child.position.left) === 10)).toHaveLength(3);
+    for (const a of children) {
+      for (const b of children) {
+        if (a === b || a.position.left !== b.position.left) continue;
+        expect(bandsIntersect({ top: pct(a.position.top), node: a }, { top: pct(b.position.top), node: b })).toBe(false);
+      }
+    }
+  });
+
+  test('a grandchild continues outward on its parent\'s side, level with the parent when it has no siblings', () => {
+    const root = at(node('root', undefined, 'root'), 50, 46);
+    const leftBranch = at(node('left', 'root'), 10, 30);
+    const position = childSlotPosition([root, leftBranch], leftBranch);
+
+    expect(pct(position.left)).toBe(-30);
+    expect(pct(position.top)).toBe(30);
+  });
+
+  test('steps below an unrelated card already occupying the slot', () => {
+    const root = at(node('root', undefined, 'root'), 50, 46);
+    const blocker = at(node('blocker'), 90, 46);
+    const position = childSlotPosition([root, blocker], root);
+
+    expect(pct(position.left)).toBe(90);
+    expect(pct(position.top)).toBeGreaterThanOrEqual(46 + heightPctOf(blocker) + 8);
   });
 });

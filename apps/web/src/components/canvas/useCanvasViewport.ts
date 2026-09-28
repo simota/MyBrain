@@ -9,9 +9,10 @@ import { useEffect, useRef, useState, type PointerEvent, type RefObject } from '
 import { type IdeaNode } from '../../domain/types';
 import {
   IDENTITY_VIEWPORT,
+  FIT_MAX_ZOOM,
+  FIT_PADDING_PX,
   FOCUS_ZOOM,
   MIN_ZOOM,
-  MAX_ZOOM,
   ZOOM_BUTTON_STEP,
   clamp,
   canvasPointToPercent,
@@ -34,6 +35,7 @@ interface UseCanvasViewportOptions {
   canvasRef: RefObject<HTMLElement | null>;
   nodes: IdeaNode[];
   selectedNodeId: string;
+  showDetails: boolean;
 }
 
 interface UseCanvasViewportResult {
@@ -59,7 +61,7 @@ interface UseCanvasViewportResult {
   handleCanvasPointerEnd: (event: PointerEvent<HTMLElement>) => void;
 }
 
-export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanvasViewportOptions): UseCanvasViewportResult {
+export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetails }: UseCanvasViewportOptions): UseCanvasViewportResult {
   const [viewport, setViewport] = useState<Viewport>(IDENTITY_VIEWPORT);
   const [focusMode, setFocusMode] = useState<FocusViewportMode>('off');
   const [isPanning, setIsPanning] = useState(false);
@@ -101,9 +103,11 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanva
     setViewport((current) => zoomToward(current, factor, rect.width / 2, rect.height / 2));
   }
 
-  // Frame every node within the viewport — the "go back to my content" action for a canvas where
-  // nodes can be spread far across the plane. Falls back to the identity viewport when there is
-  // nothing measured to fit.
+  // Frame every node card within the viewport — the "go back to my content" action for a canvas where
+  // nodes can be spread far across the plane. Card positions come from the model, not the DOM, because
+  // this also runs right after auto-layout while cards are still gliding into place; card sizes come
+  // from the rendered layout box (unaffected by the glide or by viewport transforms), with the model
+  // size for a card not rendered yet. Falls back to the identity viewport when there is nothing to fit.
   function fitView() {
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
@@ -114,24 +118,33 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId }: UseCanva
 
     const fallbackCanvas = { width: rect.width > 0 ? rect.width : 1024, height: rect.height > 0 ? rect.height : 768 };
 
+    const renderedCards = new Map<string, HTMLElement>();
+    canvas?.querySelectorAll<HTMLElement>('[data-node-id]').forEach((element) => {
+      if (element.dataset.nodeId) renderedCards.set(element.dataset.nodeId, element);
+    });
+
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const node of nodes) {
-      const offset = centerOffset(node, node.id === selectedNodeId, fallbackCanvas);
+      const offset = centerOffset(node, node.id === selectedNodeId, fallbackCanvas, { showDetails });
       const { x, y } = positionToCanvasPoint(node.position, offset);
+      const card = renderedCards.get(node.id);
+      const width = card?.offsetWidth ? (card.offsetWidth / fallbackCanvas.width) * 100 : offset.x * 2;
+      const height = card?.offsetHeight ? (card.offsetHeight / fallbackCanvas.height) * 100 : offset.y * 2;
       minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
+      maxX = Math.max(maxX, x + width);
       minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
+      maxY = Math.max(maxY, y + height);
     }
 
-    // Padding (in logical %) leaves breathing room around the content and absorbs node card size.
-    const padding = 16;
-    const spanX = Math.max(maxX - minX, 1) + padding * 2;
-    const spanY = Math.max(maxY - minY, 1) + padding * 2;
-    const zoom = clamp(Math.min(100 / spanX, 100 / spanY), MIN_ZOOM, MAX_ZOOM);
+    // The padding is screen pixels, so it stays constant however far the fit zooms out.
+    const availableWidth = Math.max(fallbackCanvas.width - FIT_PADDING_PX * 2, 1);
+    const availableHeight = Math.max(fallbackCanvas.height - FIT_PADDING_PX * 2, 1);
+    const spanWidth = ((maxX - minX) / 100) * fallbackCanvas.width;
+    const spanHeight = ((maxY - minY) / 100) * fallbackCanvas.height;
+    const zoom = clamp(Math.min(availableWidth / spanWidth, availableHeight / spanHeight), MIN_ZOOM, FIT_MAX_ZOOM);
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
 

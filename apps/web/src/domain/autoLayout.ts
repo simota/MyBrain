@@ -1,4 +1,4 @@
-import { pointToPosition } from '../components/canvas/MindMapCanvas.geometry';
+import { pointToPosition, positionToCanvasPoint } from '../components/canvas/MindMapCanvas.geometry';
 import { computeAutoLayoutWasm, preloadAutoLayoutWasm } from './autoLayoutWasm';
 import { computeNodeDepths } from './depth';
 import { markdownPlainText } from './markdownContent';
@@ -45,11 +45,10 @@ const COL_STEP = 40;
 // Vertical gap left between two stacked cards, on top of each card's own height. Also absorbs the
 // extra line a wrapping description can add (height is modelled from subitems only).
 const GAP_PCT = 8;
-// Extra vertical gap between sibling branch subtrees on the same side.
+// Extra vertical gap between sibling branch subtrees on the same side. Only inserted next to a branch
+// that has children — two single-card branches read fine at the plain GAP_PCT pitch, and padding every
+// leaf branch inflates the vertical extent until fit-to-view shrinks labels below legibility.
 const BRANCH_GAP_PCT = 14;
-// Extra breathing room inserted through the middle of each side's top-level branch stack. Without
-// this, balanced wide maps place a first-level branch in the same vertical band as the centre card.
-const CENTER_BRANCH_GAP_PCT = 48;
 
 // Rendered card height model, in px, matching the CSS (App.css `.map-node`): a base card with no
 // subitems is the ~56px min-height (title + description/placeholder + padding); every subitem adds a
@@ -75,6 +74,44 @@ function markdownVisualLineCount(node: IdeaNode): number {
   const body = node.markdownContent?.body.trim();
   if (!body) return 0;
   return markdownPlainText(body).reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / MARKDOWN_WRAP_CHARS)), 0);
+}
+
+/**
+ * Where a newly added child of `parent` goes, without moving any existing node: one COL_STEP column
+ * outward from the parent, below the lowest card already in that column's way — the same column
+ * pitch and GAP the auto-layout uses, so adding and then pressing L moves cards as little as possible.
+ *
+ * Outward is the parent's side of its own parent. A top-level parent (the theme) has no side, so the
+ * child goes to whichever side currently holds fewer of its children (right on a tie), matching the
+ * auto-layout's left/right balancing.
+ */
+export function childSlotPosition(nodes: IdeaNode[], parent: IdeaNode): NodePosition {
+  const pointOf = (node: IdeaNode) => positionToCanvasPoint(node.position, { x: 0, y: 0 });
+  const parentPoint = pointOf(parent);
+  const grandParent = parent.parentId ? nodes.find((node) => node.id === parent.parentId) : undefined;
+
+  let sign: number;
+  if (grandParent) {
+    sign = parentPoint.x >= pointOf(grandParent).x ? 1 : -1;
+  } else {
+    const children = nodes.filter((node) => node.parentId === parent.id);
+    const rightCount = children.filter((child) => pointOf(child).x >= parentPoint.x).length;
+    sign = rightCount <= children.length - rightCount ? 1 : -1;
+  }
+
+  const x = parentPoint.x + sign * COL_STEP;
+  const height = (NODE_BASE_PX / REF_CANVAS_PX) * 100;
+  const column = nodes
+    .filter((node) => Math.abs(pointOf(node).x - x) < COL_STEP / 2)
+    .map((node) => ({ top: pointOf(node).y, bottom: pointOf(node).y + heightPctOf(node) }))
+    .sort((a, b) => a.top - b.top);
+
+  // Start level with the parent's vertical centre, then step below every card the slot would overlap.
+  let y = parentPoint.y + heightPctOf(parent) / 2 - height / 2;
+  for (const card of column) {
+    if (y < card.bottom + GAP_PCT && card.top < y + height + GAP_PCT) y = card.bottom + GAP_PCT;
+  }
+  return pointToPosition({ x, y });
 }
 
 export function computeAutoLayout(nodes: IdeaNode[], options: AutoLayoutOptions = {}): Map<string, NodePosition> {
@@ -156,9 +193,15 @@ export function computeAutoLayoutTs(nodes: IdeaNode[], options: AutoLayoutOption
   const columns = new Map<string, number>();
   const centers = new Map<string, number>();
 
+  // Room inserted through the middle of each side's top-level branch stack: the centre card's own
+  // band plus a gap, so balanced wide maps never place a first-level branch level with the centre card.
+  const centerGap = theme ? heightPctOf(theme, options) + GAP_PCT : 0;
+  const hasChildren = (node: IdeaNode) => (childrenOf.get(node.id)?.length ?? 0) > 0;
+
   // Pack one side: lay its branch subtrees out with a height-aware vertical cursor (each leaf
   // consumes a band the size of its own height + GAP, so tall cards never overlap), a parent centred
-  // over its children, then shift the whole side so its vertical EXTENT is centred on 50%. `sign`
+  // over its children, then shift the whole side so the centre gap (or, for a single branch, its
+  // vertical EXTENT) is centred on 50%. `sign`
   // is +1 (right, columns grow positive) or −1 (left, columns grow negative). `childrenOf` is acyclic
   // (cyclic nodes resolve to depth 0 and never become children), so the recursion terminates.
   const packSide = (group: IdeaNode[], sign: number) => {
@@ -181,9 +224,16 @@ export function computeAutoLayoutTs(nodes: IdeaNode[], options: AutoLayoutOption
       centers.set(node.id, center);
       return center;
     };
+    // Midpoint of the free band between the previous card's bottom edge (the cursor sits one GAP_PCT
+    // below it) and the next branch — the side is shifted so this lands on the centre card's midline.
+    let gapMid: number | null = null;
     group.forEach((branch, index) => {
-      if (index > 0) cursor.value += BRANCH_GAP_PCT;
-      if (index === centerGapIndex) cursor.value += CENTER_BRANCH_GAP_PCT;
+      const previousBottom = cursor.value - GAP_PCT;
+      if (index > 0 && (hasChildren(group[index - 1]) || hasChildren(branch))) cursor.value += BRANCH_GAP_PCT;
+      if (index === centerGapIndex) {
+        cursor.value += centerGap;
+        gapMid = (previousBottom + cursor.value) / 2;
+      }
       assign(branch, 1);
     });
     if (members.length === 0) return;
@@ -195,7 +245,7 @@ export function computeAutoLayoutTs(nodes: IdeaNode[], options: AutoLayoutOption
       if (center - half < top) top = center - half;
       if (center + half > bottom) bottom = center + half;
     }
-    const mid = (top + bottom) / 2;
+    const mid = gapMid ?? (top + bottom) / 2;
     for (const id of members) centers.set(id, (centers.get(id) ?? 0) - mid + 50);
   };
   packSide(right, 1);

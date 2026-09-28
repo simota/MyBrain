@@ -1,5 +1,9 @@
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { IdeaNode } from '../../domain/types';
 import { canvasPointToPercent, zoomToward, type Viewport } from './MindMapCanvas';
+import { FIT_PADDING_PX, centerOffset } from './MindMapCanvas.geometry';
+import { useCanvasViewport } from './useCanvasViewport';
 
 const SIZE = { width: 1000, height: 800 };
 
@@ -41,5 +45,43 @@ describe('zoomToward', () => {
 
     const zoomedOut = zoomToward({ panX: 0, panY: 0, zoom: 1 }, 0.01, 0, 0);
     expect(zoomedOut.zoom).toBe(0.25);
+  });
+});
+
+describe('fitView', () => {
+  function card(id: string, left: number, top: number): IdeaNode {
+    return { id, label: id, type: 'idea', createdBy: 'user', position: { left: `${left}%`, top: `${top}%` } };
+  }
+
+  function fit(nodes: IdeaNode[]): Viewport {
+    const canvas = document.createElement('div');
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, SIZE.width, SIZE.height);
+    const { result } = renderHook(() =>
+      useCanvasViewport({ canvasRef: { current: canvas }, nodes, selectedNodeId: '', showDetails: false }),
+    );
+    act(() => result.current.fitView());
+    return result.current.viewport;
+  }
+
+  it('frames a lone card at its designed size instead of magnifying it', () => {
+    expect(fit([card('root', 45, 45)]).zoom).toBe(1);
+  });
+
+  it('keeps every card edge inside the canvas, padding included', () => {
+    const nodes = [card('a', -60, -40), card('b', 140, 120)];
+    const viewport = fit(nodes);
+
+    expect(viewport.zoom).toBeLessThan(1);
+    for (const node of nodes) {
+      const offset = centerOffset(node, false, SIZE);
+      const left = viewport.panX + (Number.parseFloat(String(node.position.left)) / 100) * SIZE.width * viewport.zoom;
+      const top = viewport.panY + (Number.parseFloat(String(node.position.top)) / 100) * SIZE.height * viewport.zoom;
+      const right = left + ((offset.x * 2) / 100) * SIZE.width * viewport.zoom;
+      const bottom = top + ((offset.y * 2) / 100) * SIZE.height * viewport.zoom;
+      expect(left).toBeGreaterThanOrEqual(FIT_PADDING_PX - 0.001);
+      expect(top).toBeGreaterThanOrEqual(FIT_PADDING_PX - 0.001);
+      expect(right).toBeLessThanOrEqual(SIZE.width - FIT_PADDING_PX + 0.001);
+      expect(bottom).toBeLessThanOrEqual(SIZE.height - FIT_PADDING_PX + 0.001);
+    }
   });
 });

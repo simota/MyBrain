@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { UNTITLED_CANVAS_TITLE } from './useCanvasLibrary';
 import { promptActions, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
-import { computeAutoLayout, type AutoLayoutOptions } from '../domain/autoLayout';
+import { childSlotPosition, computeAutoLayout, type AutoLayoutOptions } from '../domain/autoLayout';
 import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
 import { buildHypothesis } from '../domain/hypothesis';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
@@ -495,17 +495,15 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     if (!parentNode) return false;
     if (!reserveNode()) return false;
 
-    const childCount = nodes.filter((node) => node.parentId === parentNode.id).length;
     manualNodeSequence.current += 1;
     const childNode = makeNode(
       `user-node-${manualNodeSequence.current}`,
       label,
       isRootNode(parentNode) ? 'idea' : 'learning',
-      { left: `${18 + (childCount % 4) * 18}%`, top: `${42 + Math.floor(childCount / 4) * 12}%` },
+      childSlotPosition(nodes, parentNode),
       {
         parentId: parentNode.id,
         createdBy: 'user',
-        description: `${parentNode.label}から手動追加`,
       },
     );
 
@@ -536,7 +534,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     // the 🔗 handle. Treated as a user-authored idea, like a second root-less starting point.
     const node = makeNode(`user-node-${manualNodeSequence.current}`, label, 'idea', position, {
       createdBy: 'user',
-      description: '手動で追加したノード',
     });
 
     if (!acceptNodes([...nodes, node])) { nodeCountRef.current -= 1; return false; }

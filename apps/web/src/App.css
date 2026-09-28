@@ -974,7 +974,9 @@ button {
   --node-hover-y: 0px;
   --node-scale: 1;
   box-sizing: border-box;
-  width: var(--node-card-width, fit-content);
+  /* max-content, not fit-content: an absolutely positioned card near the canvas's right edge would
+     otherwise shrink to the space left before that edge, so identical cards wrap only on the right. */
+  width: var(--node-card-width, max-content);
   min-width: var(--node-width);
   max-width: var(--node-card-max-width, calc(var(--node-width) + var(--node-width)));
   min-height: var(--node-height);

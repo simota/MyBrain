@@ -152,7 +152,7 @@ export function MindMapCanvas({
   const selectedNodeIsVisible = visibleNodeIds.has(selectedNode.id);
 
   const { viewport, focusMode, isPanning, handleZoomButton, fitView, cycleFocusMode, revealNode, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
-    useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id });
+    useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id, showDetails: showNodeDetails });
 
   const { canvasSize, baseCenters } = useCanvasCenters({
     canvasRef,

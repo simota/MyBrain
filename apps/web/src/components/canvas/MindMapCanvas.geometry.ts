@@ -42,6 +42,11 @@ export type NodeSizingVars = Record<'--node-card-width' | '--node-card-max-width
 // Zoom-out floor is intentionally low so the map reads as a vast, near-infinite plane.
 export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 2.5;
+// Fit-to-view never magnifies past 1: node cards and type are specified at 1× in the design tokens,
+// so framing a small map beyond that only enlarges them past their designed size.
+export const FIT_MAX_ZOOM = 1;
+// Screen-space margin fit-to-view keeps between the outermost card edges and the canvas edge.
+export const FIT_PADDING_PX = 24;
 // Multiplicative step for the +/- zoom buttons.
 export const ZOOM_BUTTON_STEP = 1.2;
 export const FOCUS_ZOOM = 1.5;
