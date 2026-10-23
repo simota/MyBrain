@@ -25,7 +25,6 @@ struct SignedPayload {
 
 impl AuthConfig {
     pub fn from_env() -> Self {
-        let node_env = std::env::var("NODE_ENV").unwrap_or_default();
         let token_secret = std::env::var("IDEAMAP_AUTH_TOKEN_SECRET")
             .ok()
             .map(|value| value.trim().to_string())
@@ -33,8 +32,7 @@ impl AuthConfig {
         let allow_trusted_header = std::env::var("IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER")
             .ok()
             .as_deref()
-            == Some("true")
-            || node_env == "test";
+            == Some("true");
         let personal_subject =
             if std::env::var("IDEAMAP_AUTH_PERSONAL_MODE").ok().as_deref() == Some("true") {
                 let subject = std::env::var("IDEAMAP_AUTH_PERSONAL_SUBJECT")
@@ -151,6 +149,17 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn trusted_header_mode_is_never_enabled_implicitly() {
+        // Only the explicit opt-in may accept a caller-chosen subject header; a generic Node-style
+        // NODE_ENV=test must not silently turn off authentication for the Rust server.
+        std::env::set_var("NODE_ENV", "test");
+        std::env::remove_var("IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER");
+        let allowed = AuthConfig::from_env().allow_trusted_header;
+        std::env::remove_var("NODE_ENV");
+        assert!(!allowed);
+    }
+
     #[test]
     fn personal_mode_cannot_fall_back_without_its_token() {
         let config = AuthConfig {
