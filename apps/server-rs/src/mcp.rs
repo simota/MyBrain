@@ -70,7 +70,7 @@ struct ToolCall {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct NodeInput {
     id: Option<String>,
     parent_id: Option<String>,
@@ -81,7 +81,7 @@ struct NodeInput {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct EdgeInput {
     id: Option<String>,
     source_node_id: String,
@@ -89,7 +89,7 @@ struct EdgeInput {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CommentInput {
     id: Option<String>,
     node_id: String,
@@ -99,7 +99,7 @@ struct CommentInput {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CreateMapArgs {
     title: String,
     root: Option<RootInput>,
@@ -111,20 +111,20 @@ struct CreateMapArgs {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RootInput {
     label: String,
     markdown_body: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct MapIdArgs {
     map_id: String,
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AddNodesArgs {
     map_id: String,
     expected_revision: i64,
@@ -133,7 +133,7 @@ struct AddNodesArgs {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct UpsertMarkdownArgs {
     map_id: String,
     node_id: String,
@@ -189,7 +189,7 @@ impl UpdateNodeFieldsArgs {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AddCommentArgs {
     map_id: String,
     node_id: String,
@@ -1659,6 +1659,77 @@ mod tests {
         )
         .unwrap();
         assert_eq!(stale["status"], json!("conflict"));
+    }
+
+    #[test]
+    fn write_tools_reject_fields_their_input_schema_does_not_declare() {
+        let db = Db::open("file::memory:", false).unwrap();
+        let runtime = test_runtime();
+        let call = |name: &str, args: Value| {
+            call_tool(
+                &db,
+                &EventBus::new(),
+                &Arc::new(Mutex::new(None)),
+                &runtime,
+                name,
+                args,
+            )
+        };
+        let created = call(
+            "create_map_from_ai_session",
+            json!({"title": "theme", "nodes": [{"id": "n1", "label": "child"}]}),
+        )
+        .unwrap();
+        let map_id = created["map_id"].as_str().unwrap().to_string();
+        let revision = created["revision"].as_i64().unwrap();
+        // The read-model name `parent_id` used to be dropped silently, attaching the node to the
+        // root instead of the intended parent; every undeclared field must fail validation instead.
+        for (name, args) in [
+            (
+                "add_nodes_from_ai_session",
+                json!({"mapId": map_id, "expectedRevision": revision, "nodes": [{"id": "n2", "label": "grandchild", "parent_id": "n1"}]}),
+            ),
+            (
+                "add_nodes_from_ai_session",
+                json!({"mapId": map_id, "expectedRevision": revision, "nodes": [{"label": "x"}], "edges": [{"sourceNodeId": "root", "targetNodeId": "n1", "type": "hierarchy"}]}),
+            ),
+            (
+                "add_nodes_from_ai_session",
+                json!({"mapId": map_id, "expectedRevision": revision, "nodes": [{"label": "x"}], "mode": "発散"}),
+            ),
+            (
+                "create_map_from_ai_session",
+                json!({"title": "theme", "mode": "発散"}),
+            ),
+            (
+                "create_map_from_ai_session",
+                json!({"title": "theme", "root": {"label": "theme", "type": "root"}}),
+            ),
+            (
+                "create_map_from_ai_session",
+                json!({"title": "theme", "nodes": [{"id": "n1", "label": "child"}], "comments": [{"nodeId": "n1", "body": "確認", "created_by": "ai"}]}),
+            ),
+            (
+                "upsert_node_markdown",
+                json!({"mapId": map_id, "nodeId": "n1", "expectedRevision": revision, "markdownBody": "本文", "markdown_body": "本文"}),
+            ),
+            (
+                "add_node_comment",
+                json!({"mapId": map_id, "nodeId": "n1", "expectedRevision": revision, "body": "確認", "node_id": "root"}),
+            ),
+            ("get_map", json!({"mapId": map_id, "includeDeleted": true})),
+            (
+                "export_map_markdown",
+                json!({"mapId": map_id, "format": "html"}),
+            ),
+        ] {
+            let error = call(name, args.clone()).expect_err(&format!("{name}: {args}"));
+            assert_eq!(error.code, -32602, "{name}: {args}");
+        }
+        let document = db.get_map(&runtime.subject, &map_id).unwrap().unwrap();
+        assert_eq!(document.map.summary.revision, revision);
+        assert_eq!(document.nodes.len(), 2);
+        assert_eq!(db.list_maps(&runtime.subject).unwrap().len(), 1);
     }
 
     #[test]
