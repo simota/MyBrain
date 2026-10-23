@@ -16,8 +16,9 @@ use std::{
 use uuid::Uuid;
 
 /// Save receipts only need to outlive a client's retry of its latest PUT; older ones are pruned so
-/// the table does not grow with every autosave. A retry whose receipt was pruned falls back to the
-/// expected-revision check and gets a conflict, never an overwrite.
+/// the table does not grow with every autosave. Only receipts of saves that carried an expected
+/// revision are pruned: such a retry falls back to the revision check and gets a conflict, never an
+/// overwrite. A revisionless save has no other guard, so its receipt is kept.
 const SAVE_RECEIPTS_PER_MAP: i64 = 100;
 
 #[derive(Debug, Clone)]
@@ -205,6 +206,48 @@ mod regression_tests {
     }
 
     #[test]
+    fn revisionless_put_receipts_are_never_pruned() {
+        // Without expected_revision nothing but the receipt stops a delayed retry, so pruning it
+        // would let that retry overwrite every save made since.
+        let db = Db::open("file::memory:", false).unwrap();
+        let map = db.create_map("test", "theme").unwrap();
+        let request_id = Uuid::new_v4().to_string();
+        assert!(matches!(
+            db.save_map_idempotent("test", &map.id, &draft("stale"), None, Some(&request_id))
+                .unwrap(),
+            SaveResult::Ok(_)
+        ));
+        for revision in 2..=SAVE_RECEIPTS_PER_MAP + 20 {
+            let later = Uuid::new_v4().to_string();
+            assert!(matches!(
+                db.save_map_idempotent(
+                    "test",
+                    &map.id,
+                    &draft("newer"),
+                    Some(revision),
+                    Some(&later)
+                )
+                .unwrap(),
+                SaveResult::Ok(_)
+            ));
+        }
+        assert!(matches!(
+            db.save_map_idempotent("test", &map.id, &draft("stale"), None, Some(&request_id))
+                .unwrap(),
+            SaveResult::Replayed { revision: 2, .. }
+        ));
+        assert_eq!(
+            db.get_map("test", &map.id)
+                .unwrap()
+                .unwrap()
+                .map
+                .summary
+                .title,
+            "newer"
+        );
+    }
+
+    #[test]
     fn imports_round_trip_comment_timestamps_and_coordinate_units() {
         let db = Db::open("file::memory:", false).unwrap();
         let mut source = draft("backup");
@@ -353,10 +396,10 @@ impl Db {
                 .map_err(|error| error.to_string())?;
             if changed {
                 if let Some(id) = request_id {
-                    tx.execute("INSERT INTO map_save_receipts (map_id, request_id, fingerprint, revision) VALUES (?1, ?2, ?3, ?4)",
-                        params![map_id, id, fingerprint, existing.revision + 1]).map_err(|error| error.to_string())?;
+                    tx.execute("INSERT INTO map_save_receipts (map_id, request_id, fingerprint, revision, revision_guarded) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![map_id, id, fingerprint, existing.revision + 1, expected_revision.is_some()]).map_err(|error| error.to_string())?;
                     tx.execute(
-                        "DELETE FROM map_save_receipts WHERE map_id = ?1 AND revision <= ?2",
+                        "DELETE FROM map_save_receipts WHERE map_id = ?1 AND revision_guarded = 1 AND revision <= ?2",
                         params![map_id, existing.revision + 1 - SAVE_RECEIPTS_PER_MAP],
                     )
                     .map_err(|error| error.to_string())?;
@@ -595,6 +638,18 @@ fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
     {
         conn.execute(
             "ALTER TABLE node_comments ADD COLUMN created_at_label TEXT",
+            [],
+        )?;
+    }
+    // Receipts written before this column existed may be revisionless, so they default to kept.
+    if !conn
+        .prepare(
+            "SELECT 1 FROM pragma_table_info('map_save_receipts') WHERE name = 'revision_guarded'",
+        )?
+        .exists([])?
+    {
+        conn.execute(
+            "ALTER TABLE map_save_receipts ADD COLUMN revision_guarded INTEGER NOT NULL DEFAULT 0",
             [],
         )?;
     }
