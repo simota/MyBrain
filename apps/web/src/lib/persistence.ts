@@ -8,6 +8,7 @@ import type {
 import type { PromptActionId } from '../data/constants';
 import { getDesktopRuntimeConfig } from './desktopRuntime';
 import { draftFitsRequest, isNodePosition } from '../domain/draftValidation';
+import { emptyMarkdownContent } from '../domain/markdownContent';
 
 const DEFAULT_BROWSER_API_BASE_URL = 'http://localhost:8787';
 const DEFAULT_LOCAL_SUBJECT = 'local|default';
@@ -196,7 +197,9 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
   const nodes: IdeaNode[] = rawNodes.map((node, index) => {
     const id = stringValue(node.local_id, stringValue(node.id, `remote-node-${index}`));
     const parentId = idsByDbId.get(stringValue(node.parent_id));
-    const markdownContent = nodeMarkdownContent(node.rich_content_json);
+    // The workspace gives every node a body (empty when absent), so the loaded draft must too:
+    // otherwise opening the map alone differs from the acknowledged draft and re-saves it.
+    const markdownContent = nodeMarkdownContent(node.rich_content_json) ?? emptyMarkdownContent();
     const uiMetadata = nodeUiMetadata(node.rich_content_json);
     return {
       id,
@@ -210,7 +213,7 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
       },
       ...(parentId ? { parentId } : {}),
       createdBy: enumValue(node.created_by, createdByValues, 'user'),
-      ...(markdownContent ? { markdownContent } : {}),
+      markdownContent,
     };
   });
 
@@ -222,6 +225,7 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
       description: '',
       position: { left: '50%', top: '10%' },
       createdBy: 'user',
+      markdownContent: emptyMarkdownContent(),
     });
   }
 

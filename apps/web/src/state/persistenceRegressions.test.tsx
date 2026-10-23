@@ -243,3 +243,30 @@ describe('save retries', () => {
     stop();
   });
 });
+
+describe('remote map round trip', () => {
+  test('opening a remote map without Markdown bodies does not re-save it', async () => {
+    // MCP-created nodes have no Markdown body on the server. The workspace fills in an empty body
+    // for every node, so the loaded draft must already carry it: otherwise merely opening (or
+    // SSE-refreshing) the map differs from the acknowledged draft, queues a PUT, and that PUT can
+    // collide with the agent's next write and leave the canvas blocked in a revision conflict.
+    const document = {
+      map: { id: 'remote', title: 'T', revision: 3, selected_node_id: 'db-root', selected_prompt_action_id: 'customer_profile' },
+      nodes: [
+        { id: 'db-root', local_id: 'root', label: 'T', type: 'ROOT', description: '', created_by: 'USER', rich_content_json: { position: { left: '50%', top: '10%' } } },
+        { id: 'db-ai', local_id: 'mcp-node-1', parent_id: 'db-root', label: 'AI idea', type: 'IDEA', description: '', created_by: 'AI', rich_content_json: { position: { left: 30, top: 30 } } },
+        { id: 'db-body', local_id: 'with-body', parent_id: 'db-root', label: 'Body', type: 'IDEA', description: '', created_by: 'USER', rich_content_json: { position: { left: '60%', top: '30%' }, body: '本文', updatedAt: '2020-01-01T00:00:00.000Z' } },
+      ],
+      edges: [], node_comments: [],
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => json(document)));
+    const loaded = await new HttpPersistenceClient('http://example.test').getMap({ mapId: 'remote' });
+    if (loaded.status !== 'ok') throw new Error(`load failed: ${loaded.status}`);
+    const persisted = vi.fn();
+    const { unmount } = renderHook(() => useIdeaMap(undefined, { initialDraft: loaded.draft, remoteMapId: 'remote', persistenceClient: null, onDraftPersist: persisted }));
+    expect(persisted).toHaveBeenCalled();
+    expect(JSON.stringify(persisted.mock.calls[0][0])).toBe(JSON.stringify(loaded.draft));
+    expect(loaded.draft.nodes.find((node) => node.id === 'with-body')?.markdownContent).toEqual({ body: '本文', updatedAt: '2020-01-01T00:00:00.000Z' });
+    unmount();
+  });
+});
