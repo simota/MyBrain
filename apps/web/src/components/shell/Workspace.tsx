@@ -11,10 +11,7 @@ import type { LocalIdeaMapDraft, MapChangeEvent, RemoteMapRef } from '../../lib/
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
-
-function isEditableTarget(target: EventTarget | null) {
-  return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]'));
-}
+import { isEditableTarget } from '../../lib/editableTarget';
 
 // Plain arrow keys navigate the selection across the tree (↑ parent, ↓ child, ←→ siblings).
 const arrowKeyToDirection: Record<string, 'up' | 'down' | 'left' | 'right'> = {

@@ -402,7 +402,7 @@ fn call_tool(
                 "inputConventions": [
                     "Tool arguments use camelCase field names.",
                     "Do not send persisted DB/API read fields such as local_id, parent_id, source_node_id, or target_node_id as write arguments.",
-                    "For new nodes, set nodes[].id to a stable local id and nodes[].parentId to another new node id or root.",
+                    "For new nodes, set nodes[].id to a stable local id and nodes[].parentId to another new node id or root. A nodes[].id already on the map or repeated in the call is rejected.",
                     "For new edges, use edges[].sourceNodeId and edges[].targetNodeId."
                 ],
                 "tools": tools().into_iter().map(|tool| json!({
@@ -443,7 +443,11 @@ fn call_tool(
         }
         "add_nodes_from_ai_session" => {
             let parsed: AddNodesArgs = parse_args(args)?;
-            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let Some(document) =
+                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
+            else {
+                return save_result(SaveResult::Conflict, json!({}));
+            };
             let mut draft = document_to_draft(&document);
             let id_map =
                 append_nodes_and_edges(&mut draft, parsed.nodes, parsed.edges.unwrap_or_default())?;
@@ -465,7 +469,11 @@ fn call_tool(
         "upsert_node_markdown" => {
             let parsed: UpsertMarkdownArgs = parse_args(args)?;
             validate_markdown(&parsed.markdown_body).map_err(|_| McpError::schema())?;
-            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let Some(document) =
+                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
+            else {
+                return save_result(SaveResult::Conflict, json!({}));
+            };
             let mut draft = document_to_draft(&document);
             let local_id = find_local_node_id(&document, &parsed.node_id)?;
             let node_id = {
@@ -501,7 +509,11 @@ fn call_tool(
             validate_node_field_args(&parsed)?;
             let map_id = parsed.map_id.clone();
             let expected_revision = parsed.expected_revision;
-            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let Some(document) =
+                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
+            else {
+                return save_result(SaveResult::Conflict, json!({}));
+            };
             let mut draft = document_to_draft(&document);
             let local_id = find_local_node_id(&document, &parsed.node_id)?;
             let node_id = {
@@ -523,7 +535,11 @@ fn call_tool(
         }
         "update_node_position" => {
             let parsed: UpdateNodePositionArgs = parse_args(args)?;
-            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let Some(document) =
+                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
+            else {
+                return save_result(SaveResult::Conflict, json!({}));
+            };
             let mut draft = document_to_draft(&document);
             let local_id = find_local_node_id(&document, &parsed.node_id)?;
             let node_id = {
@@ -550,7 +566,11 @@ fn call_tool(
         }
         "add_node_comment" => {
             let parsed: AddCommentArgs = parse_args(args)?;
-            let document = load_map_or_throw(db, runtime, &parsed.map_id)?;
+            let Some(document) =
+                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
+            else {
+                return save_result(SaveResult::Conflict, json!({}));
+            };
             let mut draft = document_to_draft(&document);
             let local_id = find_local_node_id(&document, &parsed.node_id)?;
             let comment_id = format!("mcp-comment-{}", Uuid::new_v4());
@@ -875,6 +895,19 @@ fn load_map_or_throw(
         .ok_or_else(resource_not_found)
 }
 
+// Write tools rebuild the whole draft from the copy they load, so the save must be bound to that
+// copy's revision: checking expectedRevision only at save time would let a draft built from an
+// older revision overwrite a newer one. A mismatch is reported as a conflict.
+fn load_map_for_write(
+    db: &Db,
+    runtime: &McpRuntime,
+    map_id: &str,
+    expected_revision: i64,
+) -> Result<Option<PersistedMapDocument>, McpError> {
+    let document = load_map_or_throw(db, runtime, map_id)?;
+    Ok((document.map.summary.revision == expected_revision).then_some(document))
+}
+
 fn resource_not_found() -> McpError {
     McpError::new(StatusCode::NOT_FOUND, -32004, "MCP_RESOURCE_NOT_FOUND")
 }
@@ -955,11 +988,16 @@ fn append_nodes_and_edges(
         if let Some(markdown) = input.markdown_body.as_deref() {
             validate_markdown(markdown).map_err(|_| McpError::schema())?;
         }
-        let requested = input
+        // A requested id names a new node, so it must not already be on the map or earlier in this
+        // batch: renaming it would make later parentId/edge references silently resolve to the
+        // wrong node.
+        let id = input
             .id
             .unwrap_or_else(|| format!("mcp-node-{}", Uuid::new_v4()));
-        let id = unique_node_id(draft, &requested);
-        id_map.insert(requested.clone(), id.clone());
+        if draft.nodes.iter().any(|node| node.id == id) {
+            return Err(McpError::schema());
+        }
+        id_map.insert(id.clone(), id.clone());
         let parent_id = match input.parent_id {
             Some(parent) => resolve_node_id(draft, &id_map, &parent)?,
             None => draft
@@ -1334,14 +1372,6 @@ fn merge_object(target: &mut Value, extra: Value) {
     }
 }
 
-fn unique_node_id(draft: &LocalIdeaMapDraft, requested: &str) -> String {
-    if !requested.is_empty() && !draft.nodes.iter().any(|node| node.id == requested) {
-        requested.to_string()
-    } else {
-        format!("mcp-node-{}", Uuid::new_v4())
-    }
-}
-
 fn unique_connection_id(draft: &LocalIdeaMapDraft, requested: &str) -> String {
     if !requested.is_empty()
         && !draft
@@ -1543,6 +1573,92 @@ mod tests {
                 "additional properties: {name}"
             );
         }
+    }
+
+    #[test]
+    fn node_ids_that_collide_with_the_map_or_the_batch_are_rejected() {
+        let draft = || {
+            create_draft(
+                parse_args(json!({"title": "theme", "nodes": [{"id": "n1", "label": "child"}]}))
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        let node = |id: &str, parent: &str| {
+            parse_args::<NodeInput>(json!({"id": id, "label": id, "parentId": parent})).unwrap()
+        };
+        // Reusing an existing id must not shadow it: later parentId/edge references would silently
+        // attach to the new node instead of the one already on the map.
+        let mut existing = draft();
+        assert!(append_nodes_and_edges(
+            &mut existing,
+            vec![node("root", "root"), node("n2", "root")],
+            vec![]
+        )
+        .is_err());
+        let mut repeated = draft();
+        assert!(append_nodes_and_edges(
+            &mut repeated,
+            vec![node("n2", "root"), node("n2", "n1")],
+            vec![]
+        )
+        .is_err());
+        let mut fresh = draft();
+        append_nodes_and_edges(
+            &mut fresh,
+            vec![node("n2", "root"), node("n3", "n2")],
+            vec![],
+        )
+        .unwrap();
+        let parent_of = |id: &str| {
+            fresh
+                .nodes
+                .iter()
+                .find(|node| node.id == id)
+                .and_then(|node| node.parent_id.clone())
+        };
+        assert_eq!(parent_of("n2").as_deref(), Some("root"));
+        assert_eq!(parent_of("n3").as_deref(), Some("n2"));
+    }
+
+    #[test]
+    fn write_tools_only_build_on_the_expected_revision() {
+        let db = Db::open("file::memory:", false).unwrap();
+        let runtime = test_runtime();
+        let created = call_tool(
+            &db,
+            &EventBus::new(),
+            &Arc::new(Mutex::new(None)),
+            &runtime,
+            "create_map_from_ai_session",
+            json!({"title": "theme"}),
+        )
+        .unwrap();
+        let map_id = created["map_id"].as_str().unwrap();
+        let revision = created["revision"].as_i64().unwrap();
+        // A draft must never be built from a copy older than the revision the caller expects (it
+        // would overwrite that newer revision once it exists), nor from a newer one.
+        assert!(load_map_for_write(&db, &runtime, map_id, revision)
+            .unwrap()
+            .is_some());
+        assert!(load_map_for_write(&db, &runtime, map_id, revision + 1)
+            .unwrap()
+            .is_none());
+        assert!(load_map_for_write(&db, &runtime, map_id, revision - 1)
+            .unwrap()
+            .is_none());
+        // Pins the tool-level response shape for a stale revision. The load/save race itself cannot
+        // be interleaved from a test, so the helper assertions above are what guard it.
+        let stale = call_tool(
+            &db,
+            &EventBus::new(),
+            &Arc::new(Mutex::new(None)),
+            &runtime,
+            "add_node_comment",
+            json!({"mapId": map_id, "nodeId": "root", "expectedRevision": revision + 1, "body": "確認"}),
+        )
+        .unwrap();
+        assert_eq!(stale["status"], json!("conflict"));
     }
 
     #[test]

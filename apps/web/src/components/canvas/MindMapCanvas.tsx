@@ -4,6 +4,7 @@ import { computeNodeDepths } from '../../domain/depth';
 import { effectiveTone, isRootNode } from '../../domain/nodeContent';
 import type { IdeaNode, MindMapConnection } from '../../domain/types';
 import { toneLinkStroke } from '../../theme/depthStyle';
+import { isEditableTarget } from '../../lib/editableTarget';
 import {
   addChildHandleTransform,
   baseCenterToViewBox,
@@ -321,8 +322,7 @@ export function MindMapCanvas({
   useEffect(() => {
     function handleHelpKey(event: globalThis.KeyboardEvent) {
       if (event.key !== '?') return;
-      const target = event.target as HTMLElement | null;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (isEditableTarget(event.target)) return;
       event.preventDefault();
       setHelpOpen((open) => !open);
     }
@@ -386,8 +386,7 @@ export function MindMapCanvas({
   useEffect(() => {
     function handleLayoutKey(event: globalThis.KeyboardEvent) {
       if (event.key.toLowerCase() !== 'l' || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (isEditableTarget(event.target)) return;
       event.preventDefault();
       handleAutoLayoutRef.current();
     }
@@ -401,8 +400,7 @@ export function MindMapCanvas({
   useEffect(() => {
     function handleFitKey(event: globalThis.KeyboardEvent) {
       if (event.key.toLowerCase() !== 'f' || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (isEditableTarget(event.target)) return;
       event.preventDefault();
       fitView();
     }
@@ -414,8 +412,7 @@ export function MindMapCanvas({
   useEffect(() => {
     function handleFocusModeKey(event: globalThis.KeyboardEvent) {
       if (event.key.toLowerCase() !== 'f' || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (isEditableTarget(event.target)) return;
       event.preventDefault();
       cycleFocusMode(baseCenters.get(selectedNode.id));
     }
