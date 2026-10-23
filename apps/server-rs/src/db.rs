@@ -15,6 +15,11 @@ use std::{
 };
 use uuid::Uuid;
 
+/// Save receipts only need to outlive a client's retry of its latest PUT; older ones are pruned so
+/// the table does not grow with every autosave. A retry whose receipt was pruned falls back to the
+/// expected-revision check and gets a conflict, never an overwrite.
+const SAVE_RECEIPTS_PER_MAP: i64 = 100;
+
 #[derive(Debug, Clone)]
 pub struct Db {
     conn: Arc<Mutex<Connection>>,
@@ -143,6 +148,60 @@ mod regression_tests {
                 .title,
             "external"
         );
+    }
+
+    #[test]
+    fn put_receipts_are_bounded_per_map_and_recent_ones_still_replay() {
+        let db = Db::open("file::memory:", false).unwrap();
+        let map = db.create_map("test", "theme").unwrap();
+        let saves = SAVE_RECEIPTS_PER_MAP + 20;
+        let mut request_ids = Vec::new();
+        for revision in 1..=saves {
+            let request_id = Uuid::new_v4().to_string();
+            let title = format!("save-{revision}");
+            assert!(matches!(
+                db.save_map_idempotent(
+                    "test",
+                    &map.id,
+                    &draft(&title),
+                    Some(revision),
+                    Some(&request_id)
+                )
+                .unwrap(),
+                SaveResult::Ok(_)
+            ));
+            request_ids.push((request_id, title, revision));
+        }
+        let receipts: i64 = db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM map_save_receipts WHERE map_id = ?1",
+                [&map.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(receipts, SAVE_RECEIPTS_PER_MAP);
+        // The latest attempt (the one a client may still be retrying) replays.
+        let (request_id, title, revision) = request_ids.last().unwrap();
+        assert!(matches!(
+            db.save_map_idempotent("test", &map.id, &draft(title), Some(*revision), Some(request_id))
+                .unwrap(),
+            SaveResult::Replayed { revision, .. } if revision == saves + 1
+        ));
+        // A pruned receipt falls back to the revision check, so it can never overwrite newer data.
+        let (request_id, title, revision) = request_ids.first().unwrap();
+        assert!(matches!(
+            db.save_map_idempotent(
+                "test",
+                &map.id,
+                &draft(title),
+                Some(*revision),
+                Some(request_id)
+            )
+            .unwrap(),
+            SaveResult::Conflict
+        ));
     }
 
     #[test]
@@ -296,6 +355,11 @@ impl Db {
                 if let Some(id) = request_id {
                     tx.execute("INSERT INTO map_save_receipts (map_id, request_id, fingerprint, revision) VALUES (?1, ?2, ?3, ?4)",
                         params![map_id, id, fingerprint, existing.revision + 1]).map_err(|error| error.to_string())?;
+                    tx.execute(
+                        "DELETE FROM map_save_receipts WHERE map_id = ?1 AND revision <= ?2",
+                        params![map_id, existing.revision + 1 - SAVE_RECEIPTS_PER_MAP],
+                    )
+                    .map_err(|error| error.to_string())?;
                 }
             }
             tx.commit().map_err(|error| error.to_string())?;

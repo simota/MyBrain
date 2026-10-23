@@ -319,7 +319,7 @@ async fn create_map(State(state): State<AppState>, headers: HeaderMap, body: Byt
     let Ok(input) = parse_json::<CreateMapRequest>(&body) else {
         return invalid_input(&headers, "/v1/maps");
     };
-    if input.title.trim().is_empty() || input.title.len() > 200 {
+    if models::validate_len(&input.title, 1, 200).is_err() {
         return invalid_input(&headers, "/v1/maps");
     }
     match state.db.create_map(&subject, &input.title) {
@@ -709,14 +709,16 @@ async fn generate_map(State(state): State<AppState>, headers: HeaderMap, body: B
     let Ok(input) = parse_json::<GenerateMapRequest>(&body) else {
         return invalid_input(&headers, "/v1/maps:generate");
     };
-    if input.theme.trim().is_empty()
-        || input.theme.len() > 500
-        || input.target.as_ref().is_some_and(|value| value.len() > 200)
+    if models::validate_len(&input.theme, 1, 500).is_err()
+        || input
+            .target
+            .as_ref()
+            .is_some_and(|value| models::validate_len(value, 0, 200).is_err())
         || input.strengths.as_ref().is_some_and(|items| {
             items.len() > 10
                 || items
                     .iter()
-                    .any(|value| value.trim().is_empty() || value.len() > 120)
+                    .any(|value| models::validate_len(value, 1, 120).is_err())
         })
     {
         return invalid_input(&headers, "/v1/maps:generate");
@@ -889,6 +891,8 @@ fn rate_limit(state: &AppState, headers: &HeaderMap, path: &str) -> Option<Respo
         .to_string();
     let now = Instant::now();
     let mut buckets = state.rate_limiter.lock().ok()?;
+    // Keys come from a caller-supplied header, so expired windows must not accumulate forever.
+    buckets.retain(|_, bucket| bucket.reset_at > now);
     let bucket = buckets.entry(key).or_insert(Bucket {
         count: 0,
         reset_at: now + Duration::from_secs(60),
@@ -1136,6 +1140,67 @@ mod tests {
             StatusCode::OK
         );
         assert!(state.db.list_maps("test").unwrap().is_empty());
+    }
+
+    #[test]
+    fn rate_limit_drops_expired_buckets() {
+        let state = personal_test_state();
+        let now = Instant::now();
+        state.rate_limiter.lock().unwrap().insert(
+            "203.0.113.9".to_string(),
+            Bucket {
+                count: 30,
+                reset_at: now - Duration::from_secs(1),
+            },
+        );
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-for", "198.51.100.7".parse().unwrap());
+        assert!(rate_limit(&state, &headers, "/v1/maps:generate").is_none());
+        let buckets = state.rate_limiter.lock().unwrap();
+        assert_eq!(buckets.len(), 1);
+        assert!(buckets.contains_key("198.51.100.7"));
+    }
+
+    #[tokio::test]
+    async fn text_limits_count_characters_not_utf8_bytes() {
+        // Draft saves already count characters (models::validate_len); a 200-character Japanese
+        // title is 600 bytes and must be accepted by every endpoint that takes the same field.
+        let router = app(personal_test_state());
+        let post = |uri: &str, body: Value| {
+            axum::http::Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("host", "localhost:8787")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {TEST_TOKEN}"))
+                .body(axum::body::Body::from(body.to_string()))
+                .unwrap()
+        };
+        for (uri, body, expected) in [
+            (
+                "/v1/maps",
+                json!({"title": "あ".repeat(200)}),
+                StatusCode::CREATED,
+            ),
+            (
+                "/v1/maps",
+                json!({"title": "あ".repeat(201)}),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                "/v1/maps:generate",
+                json!({"theme": "あ".repeat(500), "target": "い".repeat(200), "strengths": ["う".repeat(120)]}),
+                StatusCode::OK,
+            ),
+            (
+                "/v1/maps:generate",
+                json!({"theme": "あ".repeat(501)}),
+                StatusCode::BAD_REQUEST,
+            ),
+        ] {
+            let response = router.clone().oneshot(post(uri, body)).await.unwrap();
+            assert_eq!(response.status(), expected, "{uri}");
+        }
     }
 
     #[tokio::test]
