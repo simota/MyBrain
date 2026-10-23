@@ -102,6 +102,7 @@
     "apps/web/src/lib/desktopRuntime.ts",
     "apps/web/src/lib/desktopFile.test.ts",
     "apps/web/src/lib/desktopFile.ts",
+    "apps/web/src/lib/editableTarget.ts",
     "apps/web/src/lib/persistence.ts",
     "apps/web/src/lib/mapSaveQueue.ts",
     "apps/web/src/lib/persistence.test.ts",

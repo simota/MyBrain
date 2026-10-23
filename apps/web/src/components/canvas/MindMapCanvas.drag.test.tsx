@@ -70,3 +70,21 @@ describe('MindMapCanvas drag commit', () => {
     expect(onCommitMove).toHaveBeenLastCalledWith('sales', { left: '32%', top: '20%' });
   });
 });
+
+describe('MindMapCanvas single-key shortcuts', () => {
+  test.each(['?', 'l', 'f', 'F'])('ignore "%s" while a form control such as a select has focus', (key) => {
+    const childNode: IdeaNode = { ...salesNode, id: 'child', label: '子', parentId: 'sales', position: { left: '60%', top: '40%' } };
+    renderCanvas({ nodes: [salesNode, childNode] });
+    const select = document.createElement('select');
+    select.append(new Option('Light', 'light'), new Option('Forest', 'forest'));
+    document.body.appendChild(select);
+    select.focus();
+
+    // The key must reach the select (type-ahead) untouched: no shortcut runs, so nothing prevents it.
+    const notPrevented = fireEvent.keyDown(select, { key, shiftKey: key === 'F' });
+    select.remove();
+
+    expect(notPrevented).toBe(true);
+    expect(screen.queryByRole('dialog', { name: 'キーボードショートカット一覧' })).not.toBeInTheDocument();
+  });
+});
