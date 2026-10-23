@@ -1647,6 +1647,8 @@ mod tests {
         assert!(load_map_for_write(&db, &runtime, map_id, revision - 1)
             .unwrap()
             .is_none());
+        // Pins the tool-level response shape for a stale revision. The load/save race itself cannot
+        // be interleaved from a test, so the helper assertions above are what guard it.
         let stale = call_tool(
             &db,
             &EventBus::new(),
