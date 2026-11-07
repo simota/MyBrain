@@ -105,6 +105,7 @@
     "apps/web/package.json",
     "apps/web/scripts/copy-canvas-layout-wasm.mjs",
     "apps/web/scripts/sqi/codemetrics.cjs",
+    "apps/web/scripts/sqi/kbdtasks.cjs",
     "apps/web/scripts/sqi/deps.cjs",
     "apps/web/scripts/sqi/measure.cjs",
     "apps/web/scripts/sqi/README.md",

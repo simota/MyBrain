@@ -7,7 +7,7 @@ const AXE = fs.readFileSync(process.env.AXE_CORE_PATH || require.resolve('axe-co
 const label = process.argv[2] || 'run';
 const OUT = path.join(process.env.SQI_OUT_DIR || path.join(__dirname, 'out'), label);
 fs.mkdirSync(OUT, { recursive: true });
-const BASE = 'http://localhost:4173/';
+const BASE = process.env.SQI_BASE_URL || 'http://localhost:4173/';
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, tablet: { width: 834, height: 1112 }, mobile: { width: 390, height: 844 } };
 const THEMES = ['default', 'dark'];
 const THEME_NAME = 'BtoB SaaS の業務効率化を検証する';
@@ -35,6 +35,9 @@ async function layoutMetrics(page) {
     // Text clipping: text-bearing elements whose content overflows with overflow:hidden and no ellipsis.
     const clipped = [...document.querySelectorAll('body *')].filter((el) => {
       if (el.closest('.canvas') || !el.childNodes.length) return false;
+      // Screen-reader-only text (1x1px clipped) is intentionally invisible, not clipped content.
+      const box = el.getBoundingClientRect();
+      if (box.width <= 1 && box.height <= 1) return false;
       const s = getComputedStyle(el);
       if (!(s.overflowX === 'hidden' || s.overflow === 'hidden') || s.textOverflow === 'ellipsis') return false;
       const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
