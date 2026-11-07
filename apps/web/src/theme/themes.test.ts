@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import tokens from '../../design_tokens.json';
-import { colorVarsForTheme, DEFAULT_THEME, isThemeId, SEMANTIC_DISPLAY_TOKEN_KEYS, THEMES } from './themes';
+import { cssVars } from './cssVars';
+import { colorVarsForTheme, DEFAULT_THEME, isThemeId, readableTextColor, SEMANTIC_DISPLAY_TOKEN_KEYS, THEMES } from './themes';
 
 const appCss = readFileSync(resolve(process.cwd(), 'src/App.css'), 'utf8');
 
@@ -162,6 +163,35 @@ describe('colorVarsForTheme', () => {
       expect(contrastRatio(vars['--panel-text'], vars['--panel-surface'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(vars['--panel-muted-text'], vars['--panel-surface'])).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('projects muted and status text colours that stay readable on both surface and background', () => {
+    for (const { id } of THEMES) {
+      const vars = colorVarsForTheme(id);
+      for (const key of ['--color-text-muted', '--color-danger-text', '--color-success-text', '--color-warning-text'] as const) {
+        expect(contrastRatio(vars[key], vars['--color-surface']), `${id} ${key} on surface`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(vars[key], vars['--color-bg']), `${id} ${key} on background`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('keeps palette colours unchanged when they already meet the contrast floor', () => {
+    expect(readableTextColor('#334155', ['#ffffff'], '#0f172a')).toBe('#334155');
+    // A light grey on white is pulled toward the primary text colour just far enough to pass.
+    const adjusted = readableTextColor('#94a3b8', ['#ffffff'], '#0f172a');
+    expect(adjusted).not.toBe('#94a3b8');
+    expect(contrastRatio(adjusted, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(adjusted, '#ffffff')).toBeLessThan(contrastRatio('#0f172a', '#ffffff'));
+  });
+
+  it('defines every custom property App.css reads without a fallback', () => {
+    const defined = new Set([
+      ...Object.keys(cssVars),
+      ...Object.keys(colorVarsForTheme(DEFAULT_THEME)),
+      ...[...appCss.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((match) => match[1]),
+    ]);
+    const readWithoutFallback = [...appCss.matchAll(/var\((--[a-z0-9-]+)\s*\)/g)].map((match) => match[1]);
+    expect([...new Set(readWithoutFallback.filter((name) => !defined.has(name)))]).toEqual([]);
   });
 });
 

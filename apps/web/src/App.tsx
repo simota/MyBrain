@@ -12,7 +12,7 @@ function App() {
   const { theme, setTheme } = useTheme();
   const library = useCanvasLibrary();
   const recovery = <DataRecoveryPanel storageError={library.storageError} recoveries={library.recoveries}
-    backups={library.recoveryBackups} onRecover={library.recoverDraft} />;
+    backups={library.recoveryBackups} onRecover={library.recoverDraft} theme={theme} />;
 
   if (library.activeCanvasId && library.activeDraft) {
     return (

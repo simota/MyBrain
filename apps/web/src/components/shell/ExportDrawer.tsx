@@ -10,6 +10,7 @@ import {
 } from '../../domain/exportContent';
 import { MAX_IMPORT_FILE_BYTES } from '../../domain/draftValidation';
 import { copyText } from '../../lib/clipboard';
+import { downloadBlob } from '../../lib/download';
 import { getDesktopRuntimeConfig } from '../../lib/desktopRuntime';
 import { openDesktopJsonFile, saveDesktopBlobFile, saveDesktopTextFile, type DesktopSaveResult } from '../../lib/desktopFile';
 import type { LocalIdeaMapDraft } from '../../lib/persistence';
@@ -215,15 +216,4 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
       <p className="export-status" aria-live="polite">{status}</p>
     </aside>
   );
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 }
