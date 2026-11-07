@@ -1,4 +1,4 @@
-import { pointToPosition, positionToCanvasPoint } from '../components/canvas/MindMapCanvas.geometry';
+import { pointToPosition, positionToCanvasPoint } from './nodePosition';
 import { computeAutoLayoutWasm, preloadAutoLayoutWasm } from './autoLayoutWasm';
 import { computeNodeDepths } from './depth';
 import { markdownPlainText } from './markdownContent';
@@ -30,7 +30,7 @@ export interface AutoLayoutOptions {
  * middle, and every OTHER root is adopted onto its first level. When there is no theme node, the
  * roots themselves are the first-level branches split around a virtual centre point.
  *
- * The single import from the canvas geometry module is `pointToPosition` — the shared clamp + snap +
+ * Positions are written with `pointToPosition` (domain/nodePosition) — the shared clamp + snap +
  * bounds formatter — reused so auto-layout positions obey exactly the same CANVAS_BOUNDS as drag, and
  * always emit `{ left, top }` (never `right`/`bottom`) so re-running on an already-laid-out map is
  * idempotent regardless of a node's previous anchor.

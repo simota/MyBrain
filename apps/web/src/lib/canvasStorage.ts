@@ -1,6 +1,24 @@
 import { isLocalIdeaMapDraft } from '../domain/draftValidation';
-import type { CanvasIndexEntry } from '../state/useCanvasLibrary';
+import type { SaveAttempt } from './mapSaveQueue';
 import type { LocalIdeaMapDraft } from './persistence';
+
+// One canvas in the local library index: the persisted record this storage reads and writes.
+export interface CanvasIndexEntry {
+  id: string;
+  title: string;
+  nodeCount: number;
+  createdAt: number;
+  updatedAt: number;
+  remoteMapId?: string;
+  remoteRevision?: number;
+  syncedAt?: number;
+  dirty?: boolean;
+  deleted?: boolean;
+  importDraft?: LocalIdeaMapDraft;
+  saveAttempt?: SaveAttempt;
+  recovery?: boolean;
+  deletionComplete?: boolean;
+}
 
 const INDEX = 'ideamap.canvas-index.v1';
 const PREFIX = 'ideamap.canvas-record.v2.';

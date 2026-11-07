@@ -3,7 +3,7 @@ import { isLocalIdeaMapDraft } from './draftValidation';
 import { normalizeMarkdownContent } from './markdownContent';
 import { deriveNodeDisplayMarker } from './nodeContent';
 import type { IdeaNode, MindMapConnection, NodeComment } from './types';
-import type { LocalIdeaMapDraft } from '../lib/persistence';
+import type { LocalIdeaMapDraft } from './types';
 
 export const IDEA_MAP_EXPORT_SCHEMA_VERSION = 'ideamap.export.v1';
 
