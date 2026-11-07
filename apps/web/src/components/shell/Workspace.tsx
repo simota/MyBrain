@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { MindMapCanvas } from '../canvas/MindMapCanvas';
 import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawer';
 import { ThinkingPanel } from '../panel/ThinkingPanel';
@@ -11,15 +11,7 @@ import type { LocalIdeaMapDraft, MapChangeEvent, RemoteMapRef } from '../../lib/
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
-import { isEditableTarget } from '../../lib/editableTarget';
-
-// Plain arrow keys navigate the selection across the tree (↑ parent, ↓ child, ←→ siblings).
-const arrowKeyToDirection: Record<string, 'up' | 'down' | 'left' | 'right'> = {
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-};
+import { isCanvasConnecting, useWorkspaceShortcuts } from './useWorkspaceShortcuts';
 
 interface WorkspaceProps {
   initialDraft: LocalIdeaMapDraft;
@@ -110,16 +102,18 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
   function toggleFullscreen() {
     const entering = !isFullscreen;
     setIsFullscreen(entering);
-    // Best-effort native fullscreen on top of the chrome-collapsing layout; guarded for
-    // environments without the Fullscreen API (e.g. tests).
+    // Best-effort native fullscreen on top of the chrome-collapsing layout. The API is absent in some
+    // environments (e.g. tests) and rejects asynchronously when the browser refuses (no user
+    // activation, iframe policy); either way the layout-level fullscreen still applies.
+    const ignoreRefusal = () => undefined;
     try {
       if (entering) {
-        document.documentElement.requestFullscreen?.();
+        document.documentElement.requestFullscreen?.()?.catch(ignoreRefusal);
       } else if (document.fullscreenElement) {
-        document.exitFullscreen?.();
+        document.exitFullscreen?.()?.catch(ignoreRefusal);
       }
     } catch {
-      /* ignore — the layout-level fullscreen still applies */
+      /* synchronous throw from a partial implementation — same fallback */
     }
   }
 
@@ -135,111 +129,8 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
     if (ideaMap.startTheme(themeInput)) onThemeStarted?.();
   }
 
-  useEffect(() => {
-    if (!ideaMap.hasStarted) return undefined;
-
-    async function handleShortcut(event: globalThis.KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || isEditableTarget(event.target)) return;
-      const active = document.activeElement;
-      const insideCanvas = !active || active === document.body || active.classList.contains('map-node') || active.classList.contains('canvas');
-      if (!insideCanvas) return;
-
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
-        // ⌘/Ctrl+Z undoes; adding Shift (or ⌘/Ctrl+Y) redoes.
-        event.preventDefault();
-        if (event.shiftKey) ideaMap.redo();
-        else ideaMap.undo();
-        return;
-      }
-
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
-        event.preventDefault();
-        ideaMap.redo();
-        return;
-      }
-
-      if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
-        const key = event.key.toLowerCase();
-        if (key === 'n' || key === 'p') {
-          event.preventDefault();
-          if (key === 'n') ideaMap.selectNextNode();
-          else ideaMap.selectPreviousNode();
-          requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node.focus')?.focus());
-          return;
-        }
-      }
-
-      if (event.key === 'Tab') {
-        // Only hijack Tab for node cycling while the user is already inside the canvas
-        // (focus on a node or nothing). Elsewhere, let native Tab reach controls and the thinking
-        // panel so the keyboard flow is never trapped.
-        const active = document.activeElement;
-        const insideCanvas = !active || active === document.body || active.classList.contains('map-node');
-        if (!insideCanvas) return;
-
-        event.preventDefault();
-        // Shift+Tab cycles backward, plain Tab forward — the OS-standard forward/back pair.
-        if (event.shiftKey) ideaMap.selectPreviousNode();
-        else ideaMap.selectNextNode();
-        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node.focus')?.focus());
-        return;
-      }
-
-      const arrowDirection = arrowKeyToDirection[event.key];
-      if (arrowDirection) {
-        // Plain arrows move the selection across the tree, but only while focus is inside the canvas
-        // (on a node or nowhere) — elsewhere, native arrow behaviour (scrolling, field caret) is
-        // left intact. Alt+Arrow nudges the node instead and is handled (and stopped) by the node
-        // itself, so it never reaches here. Mirrors the Tab handler's focus follow-through.
-        const active = document.activeElement;
-        const insideCanvas = !active || active === document.body || active.classList.contains('map-node');
-        if (!insideCanvas) return;
-
-        event.preventDefault();
-        ideaMap.selectInDirection(arrowDirection);
-        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node.focus')?.focus());
-        return;
-      }
-
-      if (event.key === 'Enter') {
-        // While a connection is in progress, let the focused target node's own Enter complete
-        // the connection instead of adding a child node.
-        if (document.querySelector('.canvas[data-connecting="true"]')) return;
-        event.preventDefault();
-        ideaMap.addChildNode('新規ノード');
-        return;
-      }
-
-      if (event.key === 'Delete' || event.key === 'Backspace') {
-        // Delete/Backspace removes the selected node and its descendants. The editable-target guard
-        // at the top keeps this from firing while typing in a field; deleting the root is a no-op;
-        // and the removal is undoable (⌘/Ctrl+Z), which is the safety net this shortcut relies on.
-        // Skipped mid-connection so it never races the connection's own keyboard handling.
-        if (document.querySelector('.canvas[data-connecting="true"]')) return;
-        event.preventDefault();
-        // On a successful delete the focused node's button is removed; move focus to the node the
-        // selection falls back to (parent/root) so keyboard & screen-reader users keep their place,
-        // mirroring the Tab/Arrow focus follow-through. Guarded on success so a no-op root delete
-        // (deleteSelectedNode returns false) never steals focus.
-        if (ideaMap.deleteSelectedNode()) {
-          // Select the now-selected node by its pressed state, not the `.focus` variant class — the
-          // root node keeps its `root` variant even when selected, so a fall-back to root would
-          // otherwise leave focus stranded on <body>.
-          requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.map-node[aria-pressed="true"]')?.focus());
-        }
-        return;
-      }
-
-      if (event.key.toLowerCase() === 'p' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        // "P" toggles the right Thinking Panel collapsed/expanded. Bare key only; no modifier.
-        event.preventDefault();
-        setPanelCollapsed((current) => !current);
-      }
-    }
-
-    window.addEventListener('keydown', handleShortcut);
-    return () => window.removeEventListener('keydown', handleShortcut);
-  }, [ideaMap]);
+  const togglePanelCollapsed = useCallback(() => setPanelCollapsed((current) => !current), []);
+  useWorkspaceShortcuts(ideaMap, { enabled: ideaMap.hasStarted, onTogglePanel: togglePanelCollapsed });
 
   // Esc exits fullscreen, unless a connection is in progress (Esc cancels that first).
   useEffect(() => {
@@ -247,7 +138,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
 
     function handleEscape(event: globalThis.KeyboardEvent) {
       if (event.key !== 'Escape') return;
-      if (document.querySelector('.canvas[data-connecting="true"]')) return;
+      if (isCanvasConnecting()) return;
       setIsFullscreen(false);
     }
 
@@ -277,10 +168,14 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
         />
       )}
 
-      {ideaMap.editingError && <p role="alert">{ideaMap.editingError}</p>}
-      {ideaMap.remoteSaveStatus === 'invalid' && <p role="alert">保存データの形式を確認してください。編集内容は保持しています。修正するまで再送を停止しています。</p>}
-      {ideaMap.remoteSaveStatus === 'too_large' && <p role="alert">キャンバス全体の保存上限（8 MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
-      {ideaMap.remoteSaveStatus === 'conflict' && <p role="alert">別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>}
+      {/* Save problems float as a banner over the workspace instead of pushing the full-height grid
+          below the fold. The texts say what was kept and what to do next. */}
+      <div className="workspace-alerts">
+        {ideaMap.editingError && <p className="workspace-alert" role="alert">{ideaMap.editingError}</p>}
+        {ideaMap.remoteSaveStatus === 'invalid' && <p className="workspace-alert" role="alert">保存データの形式を確認してください。編集内容は保持しています。修正するまで再送を停止しています。</p>}
+        {ideaMap.remoteSaveStatus === 'too_large' && <p className="workspace-alert" role="alert">キャンバス全体の保存上限（8 MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
+        {ideaMap.remoteSaveStatus === 'conflict' && <p className="workspace-alert" role="alert">別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>}
+      </div>
       {ideaMap.hasStarted ? (
         <main
           className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}
@@ -382,7 +277,9 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
       ) : (
         <main className="theme-start" aria-label="テーマ入力">
           <form className="theme-form" onSubmit={handleThemeSubmit}>
-            <label htmlFor="theme-input">思考テーマ</label>
+            <h1 className="theme-form-title">
+              <label htmlFor="theme-input">思考テーマ</label>
+            </h1>
             <textarea
               id="theme-input"
               name="theme"

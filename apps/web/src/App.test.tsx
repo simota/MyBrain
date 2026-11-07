@@ -440,6 +440,36 @@ describe('App behavior', () => {
     expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('Tab at the end of the node cycle leaves the canvas instead of trapping focus', async () => {
+    const user = await renderStartedApp();
+    const lastNodeId = initialNodes[initialNodes.length - 1].id;
+
+    // Shift+Tab from the first node (root) is the backward edge: the selection stays put and the
+    // browser moves focus out of the canvas.
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(document.activeElement).not.toBe(document.body);
+
+    // Forward edge: with the last node selected and focused, Tab no longer wraps to the root.
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    await user.keyboard('{Control>}p{/Control}');
+    await waitFor(() => expect(document.querySelector(`.map-node[data-node-id="${lastNodeId}"]`)).toHaveFocus());
+    await user.keyboard('{Tab}');
+    expect(document.querySelector(`[data-node-id="${lastNodeId}"]`)).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelector(`.map-node[data-node-id="${lastNodeId}"]`)).not.toHaveFocus();
+  });
+
+  test('keyboard focus follows the selection back onto the root node', async () => {
+    const user = await renderStartedApp();
+
+    await user.keyboard('{Control>}n{/Control}');
+    await waitFor(() => expect(document.querySelector('.map-node[data-node-id="sales"]')).toHaveFocus());
+
+    // The root keeps its `root` variant when selected; focus must still land on it.
+    await user.keyboard('{Control>}p{/Control}');
+    await waitFor(() => expect(document.querySelector('.map-node[data-node-id="root"]')).toHaveFocus());
+  });
+
   test('Ctrl+N and Ctrl+P cycle the selected node forward and backward', async () => {
     const user = await renderStartedApp();
 

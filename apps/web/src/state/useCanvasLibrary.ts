@@ -3,7 +3,7 @@ import { parseIdeaMapExport } from '../domain/exportContent';
 import { makeRootNode } from '../data/seed';
 import { isLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
 import { MapSaveQueue, sameDraft, type SaveAttempt } from '../lib/mapSaveQueue';
-import { CanvasStorage } from '../lib/canvasStorage';
+import { CanvasStorage, type CanvasIndexEntry } from '../lib/canvasStorage';
 import { buildIdeaMapExport } from '../domain/exportContent';
 import { isRootNode } from '../domain/nodeContent';
 import {
@@ -15,22 +15,8 @@ import {
 
 export const UNTITLED_CANVAS_TITLE = '無題のキャンバス';
 
-export interface CanvasIndexEntry {
-  id: string;
-  title: string;
-  nodeCount: number;
-  createdAt: number;
-  updatedAt: number;
-  remoteMapId?: string;
-  remoteRevision?: number;
-  syncedAt?: number;
-  dirty?: boolean;
-  deleted?: boolean;
-  importDraft?: LocalIdeaMapDraft;
-  saveAttempt?: SaveAttempt;
-  recovery?: boolean;
-  deletionComplete?: boolean;
-}
+// The canvas index entry is the storage record's shape; re-exported for existing importers.
+export type { CanvasIndexEntry } from '../lib/canvasStorage';
 
 // Metadata reported by the active canvas's document whenever it autosaves, so the home screen can
 // reflect the DB-backed document without reloading the full map on every keystroke.

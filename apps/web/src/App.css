@@ -83,6 +83,7 @@ button {
 /* The logo doubles as a "back to the canvas list" control in the workspace. Reset the button chrome
    so it reads as the brand, with a clear hover/focus affordance for the navigation. */
 .brand-button {
+  min-height: 44px;
   padding: 0;
   background: none;
   border: 0;
@@ -263,12 +264,14 @@ button {
 }
 
 .sync-status-synced {
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .sync-status-conflict,
-.sync-status-failed {
-  color: var(--color-danger);
+.sync-status-failed,
+.sync-status-invalid,
+.sync-status-too_large {
+  color: var(--color-danger-text);
 }
 
 .theme-select {
@@ -311,6 +314,40 @@ button {
   grid-template-columns: 78px 1fr;
 }
 
+/* Save/edit problems: a banner floating under the top bar, so the full-height grid never gets pushed
+   below the fold. Danger-tinted with a strong edge so severity reads without relying on colour alone
+   (role="alert" announces it). */
+.workspace-alerts {
+  position: fixed;
+  top: calc(64px + var(--space-2));
+  left: 50%;
+  z-index: 20;
+  display: grid;
+  gap: var(--space-2);
+  width: min(640px, calc(100vw - 2 * var(--space-4)));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.workspace-alerts:empty {
+  display: none;
+}
+
+.workspace-alert {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-normal);
+  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
+  border: 1px solid var(--color-danger);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-e2);
+  pointer-events: auto;
+}
+
 .fullscreen-exit {
   position: absolute;
   z-index: 7;
@@ -349,6 +386,13 @@ button {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-e2);
+}
+
+.theme-form-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: var(--leading-tight);
 }
 
 .theme-form label {
@@ -539,17 +583,14 @@ button {
 }
 
 .nav-drawer-context,
-.nav-drawer-empty,
-.nav-drawer-placeholder,
-.nav-drawer-note {
+.nav-drawer-empty {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
   line-height: var(--leading-relaxed);
 }
 
-.nav-drawer-empty,
-.nav-drawer-note {
+.nav-drawer-empty {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
@@ -696,7 +737,7 @@ button {
   border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1;
   transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.15s ease;
 }
@@ -707,7 +748,7 @@ button {
 }
 
 .nav-drawer-memo-btn.delete-btn:hover {
-  background-color: var(--color-danger-tint, #fee2e2);
+  background-color: var(--color-danger-tint);
 }
 
 .nav-drawer-memo-edit-container {
@@ -1100,11 +1141,7 @@ button {
 .shortcut-help-close:focus-visible,
 .connection-cancel:focus-visible,
 .fullscreen-exit:focus-visible,
-.chip:focus-visible,
 .node-context-menu button:focus-visible,
-.command-input button:focus-visible,
-.command-launcher:focus-visible,
-.command-collapse:focus-visible,
 .theme-form textarea:focus-visible,
 .theme-form button:focus-visible,
 .node-detail-form input:focus-visible,
@@ -1112,9 +1149,6 @@ button {
 .child-node-editor input:focus-visible,
 .child-node-editor textarea:focus-visible,
 .markdown-editor-grid textarea:focus-visible,
-.node-op-form input:focus-visible,
-.node-op-form textarea:focus-visible,
-.node-op-form button:focus-visible,
 .panel-collapse:focus-visible,
 .panel-reopen:focus-visible,
 .display-filter-tab:focus-visible,
@@ -1323,7 +1357,7 @@ button {
   right: 8px;
   color: color-mix(in srgb, var(--markdown-code-block-text) 82%, var(--markdown-code-border) 18%);
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   line-height: 1;
   text-transform: lowercase;
@@ -1534,244 +1568,6 @@ button {
   background: var(--node-accent, var(--color-text-muted));
 }
 
-.command-bar {
-  position: absolute;
-  z-index: 5;
-  right: var(--space-8);
-  bottom: var(--space-6);
-  left: var(--space-8);
-  padding: var(--space-4);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 251, 255, 0.88)),
-    var(--color-surface);
-  border: 1px solid var(--color-primary-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-e3);
-  backdrop-filter: blur(16px);
-}
-
-.command-bar.collapsed {
-  left: auto;
-  padding: 0;
-  background: none;
-  border: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.command-launcher {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  color: var(--color-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-extrabold);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 251, 255, 0.9)),
-    var(--color-surface);
-  border: 1px solid var(--color-primary-border);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-e2);
-  backdrop-filter: blur(12px);
-  transition:
-    transform 160ms ease,
-    box-shadow 160ms ease,
-    border-color 160ms ease;
-}
-
-.command-launcher:hover {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-e3);
-  transform: translateY(-1px);
-}
-
-.command-launcher-perspective {
-  padding: 2px var(--space-2);
-  color: var(--color-primary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  background: var(--color-primary-soft);
-  border-radius: var(--radius-pill);
-}
-
-.command-bar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-.command-bar-head .chips-label {
-  width: auto;
-  margin-bottom: 0;
-}
-
-.command-collapse {
-  flex-shrink: 0;
-  padding: var(--space-1) var(--space-3);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  background: transparent;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  transition:
-    color 160ms ease,
-    border-color 160ms ease,
-    background 160ms ease;
-}
-
-.command-collapse:hover {
-  color: var(--color-primary);
-  background: var(--color-primary-tint);
-  border-color: var(--color-primary-border);
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.chips {
-  margin-bottom: var(--space-3);
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-2) var(--space-4);
-  color: var(--color-text-secondary);
-  font-weight: var(--weight-semibold);
-  background: var(--color-control-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-}
-
-.chip:hover {
-  border-color: var(--color-primary-border);
-  background: var(--color-primary-tint);
-  transform: translateY(-1px);
-}
-
-.chip.active {
-  color: var(--color-primary);
-  border-color: var(--color-primary-border);
-  background: var(--color-primary-tint);
-}
-
-.command-input {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
-  color: var(--color-text-muted);
-  background: var(--color-primary-tint);
-  border: 1px solid var(--color-primary-border);
-  border-radius: var(--radius-md);
-}
-
-.command-input button {
-  min-width: 72px;
-  padding: var(--space-1) var(--space-3);
-  color: var(--color-surface);
-  background: var(--color-primary);
-  border: 0;
-  border-radius: var(--radius-md);
-  transition:
-    opacity 160ms ease,
-    transform 160ms ease,
-    box-shadow 160ms ease;
-}
-
-.command-input button:not(:disabled):hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-e2);
-}
-
-.command-input button:disabled {
-  cursor: progress;
-  opacity: 0.72;
-  background:
-    linear-gradient(90deg, #2563eb, #8b5cf6, #2563eb);
-  background-size: 180% 100%;
-  animation: command-progress 1200ms ease-in-out infinite;
-}
-
-.command-status {
-  margin: var(--space-2) 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-}
-
-.chips-label {
-  width: 100%;
-  margin-bottom: var(--space-1);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-}
-
-.command-hint {
-  margin: var(--space-2) 0 0;
-  color: var(--color-primary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-}
-
-.command-hint kbd {
-  padding: 1px 6px;
-  font: inherit;
-  font-size: 11px;
-  font-weight: var(--weight-bold);
-  background: var(--color-primary-tint);
-  border: 1px solid var(--color-primary-border);
-  border-radius: 6px;
-}
-
-.command-perspective {
-  margin-right: var(--space-2);
-  padding: 2px var(--space-2);
-  color: var(--color-primary);
-  font-weight: var(--weight-extrabold);
-  background: var(--color-primary-soft);
-  border-radius: var(--radius-pill);
-}
-
-.shortcut-legend {
-  margin-top: var(--space-3);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-}
-
-.shortcut-legend > summary {
-  cursor: pointer;
-  font-weight: var(--weight-bold);
-  color: var(--color-primary);
-}
-
-.shortcut-legend ul {
-  display: grid;
-  gap: var(--space-1);
-  margin: var(--space-2) 0 0;
-  padding-left: 18px;
-  line-height: var(--leading-normal);
-}
-
-.shortcut-legend kbd {
-  padding: 1px 6px;
-  font: inherit;
-  font-size: 11px;
-  background: var(--color-primary-tint);
-  border: 1px solid var(--color-primary-border);
-  border-radius: 6px;
-}
-
 .connection-hint {
   position: absolute;
   z-index: 6;
@@ -1782,11 +1578,11 @@ button {
   gap: var(--space-3);
   max-width: 560px;
   padding: var(--space-3) var(--space-4);
-  color: #4c1d95;
+  color: var(--color-text);
   font-size: var(--text-sm);
   font-weight: var(--weight-extrabold);
-  background: rgba(245, 243, 255, 0.94);
-  border: 1px solid rgba(196, 181, 253, 0.9);
+  background: color-mix(in srgb, var(--color-purple) 8%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-purple) 40%, transparent);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-e2);
   transform: translateX(-50%);
@@ -1795,11 +1591,11 @@ button {
 .connection-cancel {
   flex-shrink: 0;
   padding: var(--space-1) var(--space-3);
-  color: #4c1d95;
+  color: var(--color-text);
   font-size: var(--text-xs);
   font-weight: var(--weight-extrabold);
-  background: rgba(255, 255, 255, 0.86);
-  border: 1px solid rgba(196, 181, 253, 0.9);
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-purple) 40%, transparent);
   border-radius: var(--radius-pill);
 }
 
@@ -2131,11 +1927,11 @@ button {
 }
 
 .node-context-menu button.danger {
-  color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 
 .node-context-menu button.danger:hover:not(:disabled) {
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   background: color-mix(in srgb, var(--color-danger) 10%, transparent);
   border-color: color-mix(in srgb, var(--color-danger) 32%, transparent);
 }
@@ -2315,17 +2111,6 @@ button {
   resize: vertical;
 }
 
-.node-detail-text {
-  padding: var(--space-3);
-  background: var(--panel-section-surface, var(--color-panel-muted));
-  border: 1px solid var(--panel-preview-border, var(--color-border));
-  border-radius: var(--radius-md);
-}
-
-.node-detail-text.empty {
-  color: var(--panel-muted-text, var(--color-text-secondary));
-}
-
 .node-detail-list {
   display: grid;
   gap: var(--space-2);
@@ -2380,60 +2165,11 @@ button {
   border-color: var(--panel-input-border, var(--color-control-border));
 }
 
-.node-detail-list li span,
-.list-meta {
+.node-detail-list li span {
   display: block;
   color: var(--panel-muted-text, var(--color-text-secondary));
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
-}
-
-.node-op-form {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.node-op-form label {
-  color: var(--panel-muted-text, var(--color-text-secondary));
-  font-size: var(--text-sm);
-  font-weight: var(--weight-extrabold);
-}
-
-.node-op-form input,
-.node-op-form textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  padding: var(--space-2) var(--space-3);
-  color: var(--panel-input-text, var(--color-text));
-  font: inherit;
-  background: var(--panel-input-bg, var(--color-control-bg));
-  border: 1px solid var(--panel-input-border, var(--color-control-border));
-  border-radius: var(--radius-md);
-}
-
-.node-op-form textarea {
-  resize: vertical;
-}
-
-.node-op-form button {
-  max-width: 100%;
-  min-height: 40px;
-  padding: var(--space-2) var(--space-3);
-  font-weight: var(--weight-extrabold);
-  border-radius: var(--radius-md);
-}
-
-.node-op-form button {
-  color: var(--color-surface);
-  background: var(--color-primary);
-  border: 0;
-}
-
-.node-op-form button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .markdown-editor {
@@ -2533,17 +2269,6 @@ button {
   to {
     opacity: 1;
     transform: translate3d(var(--node-anchor-x), var(--node-hover-y), 0) scale(var(--node-scale));
-  }
-}
-
-@keyframes command-progress {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-
-  50% {
-    background-position: 100% 50%;
   }
 }
 
@@ -2746,18 +2471,12 @@ button {
     radial-gradient(circle at 50% 24%, color-mix(in srgb, var(--color-primary) 18%, transparent) 0, transparent 42%);
 }
 
-[data-theme="dark"] .command-bar,
-[data-theme="dark"] .command-launcher,
 [data-theme="dark"] .canvas-zoom-controls,
 [data-theme="dark"] .canvas-history-controls,
 [data-theme="dark"] .node-context-menu,
-[data-theme="blackboard"] .command-bar,
-[data-theme="blackboard"] .command-launcher,
 [data-theme="blackboard"] .canvas-zoom-controls,
 [data-theme="blackboard"] .canvas-history-controls,
 [data-theme="blackboard"] .node-context-menu,
-[data-theme="ascii"] .command-bar,
-[data-theme="ascii"] .command-launcher,
 [data-theme="ascii"] .canvas-zoom-controls,
 [data-theme="ascii"] .canvas-history-controls,
 [data-theme="ascii"] .node-context-menu {
@@ -2882,8 +2601,8 @@ button {
 }
 
 .secondary-action.danger {
-  color: var(--color-danger, #dc2626);
-  border-color: var(--color-danger, #dc2626);
+  color: var(--color-danger-text);
+  border-color: var(--color-danger);
 }
 
 .canvas-card-confirm-text {
@@ -2904,23 +2623,162 @@ button {
   border: 1px solid var(--color-primary-border);
   border-radius: var(--radius-md);
 }
-/* Recovery stays reachable from both the canvas list and the editor. */
+/* Recovery stays reachable from both the canvas list and the editor. It renders outside the themed
+   shell, so DataRecoveryPanel projects the theme variables onto this element itself. */
 .data-recovery {
   box-sizing: border-box;
   position: fixed;
   z-index: 1000;
-  right: 16px;
-  bottom: 16px;
-  width: min(440px, calc(100vw - 32px));
+  right: var(--space-4);
+  bottom: var(--space-4);
+  width: min(440px, calc(100vw - 2 * var(--space-4)));
   max-height: 80vh;
   overflow: auto;
-  padding: 16px;
-  border: 2px solid #b97514;
-  border-radius: 8px;
-  color: #27221a;
-  background: #fff9e9;
-  box-shadow: 0 4px 24px #0003;
+  padding: var(--space-4);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  background: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
+  border: 2px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-e3);
 }
-.data-recovery summary { cursor: pointer; font-weight: 700; }
-.data-recovery textarea { display: block; width: 100%; box-sizing: border-box; }
-.data-recovery button { margin: 4px; min-height: 32px; }
+.data-recovery summary { cursor: pointer; font-weight: var(--weight-bold); }
+.data-recovery p { margin: var(--space-2) 0; }
+.data-recovery-item,
+.data-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.data-recovery-title { flex: 1 1 100%; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.data-recovery-hint { color: var(--color-text-secondary); font-size: var(--text-xs); }
+.data-recovery label { display: grid; gap: var(--space-1); font-weight: var(--weight-semibold); }
+.data-recovery textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2);
+  color: var(--color-text);
+  font: inherit;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.data-recovery button { min-height: 32px; }
+
+/* Narrower than the three-column desktop layout: let the canvas track shrink instead of forcing a
+   1198px minimum (which scrolled the whole page sideways), and slim the rail and panel. */
+@media (max-width: 1180px) {
+  /* Secondary top-bar actions go icon-only (name kept for assistive tech, tooltip via title) so the
+     primary 出力 action stays on screen instead of scrolling out of the bar. */
+  .compact-action {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .compact-action .action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .workspace {
+    grid-template-columns: 64px minmax(0, 1fr) 320px;
+  }
+
+  .workspace[data-panel-collapsed="true"] {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .nav-item {
+    width: 48px;
+    min-height: 48px;
+  }
+
+  .nav-drawer {
+    left: 64px;
+  }
+
+  .export-drawer {
+    right: 320px;
+    width: min(420px, calc(100% - 64px - 320px));
+    min-width: 280px;
+  }
+}
+
+/* Phones: the Thinking Panel moves under the canvas (bottom sheet) so the map keeps the full width;
+   drawers overlay the canvas next to the rail. */
+@media (max-width: 760px) {
+  /* The display filter and node-detail toggle are also in the rail's 設定 drawer; on phones they live
+     only there so the top bar fits without sideways scrolling. */
+  .top-bar .display-filter-tabs,
+  .top-bar .node-detail-mode-toggle {
+    display: none;
+  }
+
+  .workspace {
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: calc(100vh - 64px);
+  }
+
+  .workspace[data-panel-collapsed="true"] {
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .workspace.fullscreen {
+    height: 100vh;
+  }
+
+  .workspace > .thinking-panel {
+    grid-column: 1 / -1;
+    max-height: min(45vh, 420px);
+    border-top: 1px solid var(--panel-preview-border, var(--color-border));
+    border-left: 0;
+  }
+
+  .slim-nav {
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    overflow-y: auto;
+  }
+
+  .nav-item {
+    width: 44px;
+    min-height: 44px;
+  }
+
+  .nav-drawer {
+    left: 56px;
+    width: min(280px, calc(100% - 56px));
+  }
+
+  .export-drawer,
+  .workspace[data-panel-collapsed="true"] .export-drawer {
+    left: 56px;
+    right: 0;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+/* Polite status line for memo deletion feedback; stays mounted (empty while idle, no space) so screen
+   readers announce the message when it appears. */
+.nav-drawer-status {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.nav-drawer-status:empty {
+  margin: 0;
+}

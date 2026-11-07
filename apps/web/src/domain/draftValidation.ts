@@ -1,5 +1,5 @@
 import { promptActions } from '../data/constants';
-import type { LocalIdeaMapDraft } from '../lib/persistence';
+import type { LocalIdeaMapDraft } from './types';
 
 export const MAX_NODES = 200;
 export const MAX_DRAFT_JSON_BYTES = 8 * 1024 * 1024;

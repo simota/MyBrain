@@ -533,6 +533,34 @@ describe('useIdeaMap', () => {
     expect(result.current.selectedNodeComments.find((c) => c.id === localCommentId)).toBeUndefined();
   });
 
+  test('deleting a memo is undoable like any other document edit', () => {
+    const initialDraft = {
+      version: 1 as const,
+      hasStarted: true,
+      theme: 'メモ',
+      nodes: [makeRootNode('メモ')],
+      connections: [],
+      nodeComments: [],
+      selectedNodeId: 'root',
+      selectedPromptActionId: 'customer_profile' as const,
+    };
+    const { result } = renderHook(() => useIdeaMap(undefined, { initialDraft }));
+
+    act(() => {
+      expect(result.current.addNodeComment('残したいメモ')).toBe(true);
+    });
+    const memoId = result.current.selectedNodeComments[0].id;
+    act(() => {
+      expect(result.current.deleteNodeComment(memoId)).toBe(true);
+    });
+    expect(result.current.selectedNodeComments).toHaveLength(0);
+
+    act(() => {
+      expect(result.current.undo()).toBe(true);
+    });
+    expect(result.current.selectedNodeComments.map((comment) => comment.body)).toEqual(['残したいメモ']);
+  });
+
   test('autosaves a started map and restores it in a new hook instance', () => {
     const first = renderHook(() => useIdeaMap());
 

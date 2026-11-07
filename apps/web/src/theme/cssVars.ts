@@ -21,6 +21,7 @@ export const cssVars: CssVars = {
   '--space-2': `${tokens.spacing['2']}px`,
   '--space-3': `${tokens.spacing['3']}px`,
   '--space-4': `${tokens.spacing['4']}px`,
+  '--space-5': `${tokens.spacing['5']}px`,
   '--space-6': `${tokens.spacing['6']}px`,
   '--space-8': `${tokens.spacing['8']}px`,
   '--node-width': `${tokens.node.normal.width}px`,

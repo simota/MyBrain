@@ -1,6 +1,7 @@
 import type {
   CreatedBy,
   IdeaNode,
+  LocalIdeaMapDraft,
   MindMapConnection,
   NodeComment,
   NodeType,
@@ -54,16 +55,8 @@ export interface MapChangeEvent {
   revision?: number;
 }
 
-export interface LocalIdeaMapDraft {
-  version: 1;
-  hasStarted: boolean;
-  theme: string;
-  nodes: IdeaNode[];
-  connections: MindMapConnection[];
-  nodeComments: NodeComment[];
-  selectedNodeId: string;
-  selectedPromptActionId: PromptActionId;
-}
+// The persisted draft shape is a domain type; re-exported here for existing importers.
+export type { LocalIdeaMapDraft } from '../domain/types';
 
 export interface PersistenceClient {
   listMaps(): Promise<PersistenceListResult>;

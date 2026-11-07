@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { PromptActionId } from '../data/constants';
 
 export type NodeType =
   | 'root'
@@ -63,4 +64,17 @@ export interface NodeComment {
   createdAt?: string;
   scope: string;
   createdBy?: CreatedBy;
+}
+
+// The editable map document as persisted locally and synced to the backend (`ideamap.export.v1`
+// payloads wrap it). Owned by the domain so validation and export do not depend on the persistence client.
+export interface LocalIdeaMapDraft {
+  version: 1;
+  hasStarted: boolean;
+  theme: string;
+  nodes: IdeaNode[];
+  connections: MindMapConnection[];
+  nodeComments: NodeComment[];
+  selectedNodeId: string;
+  selectedPromptActionId: PromptActionId;
 }

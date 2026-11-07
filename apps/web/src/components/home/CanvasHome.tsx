@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { CanvasIndexEntry, CanvasSyncStatus } from '../../state/useCanvasLibrary';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
+import { syncStatusLabel } from '../syncStatusLabel';
 
 interface CanvasHomeProps {
   canvases: CanvasIndexEntry[];
@@ -34,10 +35,13 @@ export function CanvasHome({
   syncStatusById,
   canCreate,
 }: CanvasHomeProps) {
+  const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const libraryStatus = syncStatusById.__library;
   const isCreating = libraryStatus === 'syncing';
   const createDisabled = !canCreate || isCreating;
   const libraryMessage = libraryStatusMessage(libraryStatus, canCreate);
+  // Library problems take precedence; otherwise confirm the last deletion (the card itself is gone).
+  const statusMessage = libraryMessage || (deletedTitle ? `「${deletedTitle}」を削除しました。` : '');
 
   return (
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
@@ -65,7 +69,7 @@ export function CanvasHome({
             </button>
           </div>
         </div>
-        {libraryMessage ? <p className="canvas-home-status" role="status">{libraryMessage}</p> : null}
+        {statusMessage ? <p className="canvas-home-status" role="status">{statusMessage}</p> : null}
 
         {canvases.length === 0 ? (
           <p className="canvas-home-empty">
@@ -80,7 +84,10 @@ export function CanvasHome({
                   syncStatus={syncStatusById[canvas.id] ?? (canvas.remoteMapId ? 'synced' : 'idle')}
                   onOpen={onOpen}
                   onRename={onRename}
-                  onDelete={onDelete}
+                  onDelete={(id) => {
+                    setDeletedTitle(canvas.title);
+                    onDelete(id);
+                  }}
                 />
               </li>
             ))}
@@ -193,23 +200,4 @@ function CanvasCard({
       )}
     </article>
   );
-}
-
-function syncStatusLabel(status: CanvasSyncStatus) {
-  switch (status) {
-    case 'invalid': return '入力の確認が必要';
-    case 'too_large': return '保存サイズ超過';
-    case 'syncing':
-      return '同期中';
-    case 'synced':
-      return '同期済み';
-    case 'failed':
-      return '同期失敗';
-    case 'conflict':
-      return '競合';
-    case 'unconfigured':
-      return '接続未設定';
-    case 'idle':
-      return '未同期';
-  }
 }

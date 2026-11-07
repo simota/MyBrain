@@ -110,6 +110,25 @@ function contrastRatio(foreground: string, background: string): number | null {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+function mixHex(from: string, to: string, weight: number): string {
+  const channel = (hex: string, index: number) => Number.parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16);
+  return `#${[0, 1, 2]
+    .map((index) => Math.round(channel(from, index) * (1 - weight) + channel(to, index) * weight).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+// Text colour that keeps `foreground`'s hue but meets WCAG AA (4.5:1) on every given background,
+// moving it toward the palette's primary text colour only as far as needed. Palette tokens are shared
+// with the iOS client, so the web derives its text-safe variants here instead of editing the tokens.
+export function readableTextColor(foreground: string, backgrounds: string[], towards: string, minimum = 4.5): string {
+  if (!/^#[0-9a-fA-F]{6}$/.test(foreground) || !/^#[0-9a-fA-F]{6}$/.test(towards)) return foreground;
+  for (let step = 0; step <= 20; step += 1) {
+    const candidate = step === 0 ? foreground : mixHex(foreground, towards, step / 20);
+    if (backgrounds.every((background) => (contrastRatio(candidate, background) ?? minimum) >= minimum)) return candidate;
+  }
+  return towards;
+}
+
 function readableAccentText(palette: Palette): string {
   const primaryContrast = contrastRatio(palette.primary, palette.surface);
   return primaryContrast !== null && primaryContrast >= 4.5 ? palette.primary : palette.textPrimary;
@@ -171,7 +190,9 @@ export function colorVarsForTheme(id: ThemeId): CssVars {
     '--color-surface': palette.surface,
     '--color-text': palette.textPrimary,
     '--color-text-secondary': palette.textSecondary,
-    '--color-text-muted': palette.textMuted,
+    // Muted and status colours are used as text (meta lines, sync status, destructive labels), so
+    // they are projected as contrast-safe variants; fills and borders keep the raw status colours.
+    '--color-text-muted': readableTextColor(palette.textMuted, [palette.surface, palette.background], palette.textPrimary),
     '--color-border': palette.border,
     '--color-border-soft': palette.borderSoft,
     '--color-primary': palette.primary,
@@ -181,6 +202,10 @@ export function colorVarsForTheme(id: ThemeId): CssVars {
     '--color-success': palette.success,
     '--color-warning': palette.warning,
     '--color-danger': palette.danger,
+    '--color-danger-text': readableTextColor(palette.danger, [palette.surface, palette.background], palette.textPrimary),
+    '--color-danger-tint': `color-mix(in srgb, ${palette.danger} 12%, ${palette.surface})`,
+    '--color-success-text': readableTextColor(palette.success, [palette.surface, palette.background], palette.textPrimary),
+    '--color-warning-text': readableTextColor(palette.warning, [palette.surface, palette.background], palette.textPrimary),
     '--color-purple': palette.purple,
     '--color-focus-ring': palette.focusRingColor,
     '--connector-stroke': palette.connector.stroke,
