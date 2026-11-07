@@ -1,17 +1,6 @@
 import { displayFilters, type DisplayFilterId } from '../../data/constants';
 import type { RemoteSaveStatus } from '../../state/useIdeaMap';
-
-// Japanese labels for each remote-sync state, shown beside the manual "更新" (sync now) button.
-const syncStatusLabels: Record<RemoteSaveStatus, string> = {
-  invalid: '入力の確認が必要',
-  too_large: '保存サイズ超過',
-  idle: '未同期',
-  saving: '同期中…',
-  synced: '同期済み',
-  conflict: '競合あり',
-  failed: '同期失敗',
-  unconfigured: 'オフライン',
-};
+import { syncStatusLabel } from '../syncStatusLabel';
 
 interface TopBarProps {
   title?: string;
@@ -87,29 +76,29 @@ export function TopBar({
         </>
       ) : null}
       {onBackToHome ? (
-        <button className="secondary-action" type="button" onClick={onBackToHome}>
-          ← キャンバス一覧
+        <button className="secondary-action compact-action" type="button" onClick={onBackToHome} title="キャンバス一覧">
+          <span aria-hidden="true">←</span> <span className="action-label">キャンバス一覧</span>
         </button>
       ) : null}
       {workspaceControlsVisible && onToggleFullscreen ? (
-        <button className="secondary-action" type="button" onClick={onToggleFullscreen}>
-          ⛶ 全画面
+        <button className="secondary-action compact-action" type="button" onClick={onToggleFullscreen} title="全画面">
+          <span>⛶</span> <span className="action-label">全画面</span>
         </button>
       ) : null}
       {workspaceControlsVisible && onSyncNow ? (
         <div className="sync-control">
           <button
-            className="secondary-action sync-action"
+            className="secondary-action sync-action compact-action"
             type="button"
             onClick={onSyncNow}
             disabled={syncStatus === 'saving'}
             title="サーバと今すぐ同期"
           >
-            ⟳ 更新
+            <span>⟳</span> <span className="action-label">更新</span>
           </button>
           {syncStatus ? (
             <span className={`sync-status sync-status-${syncStatus}`} role="status" aria-live="polite">
-              {syncStatusLabels[syncStatus]}
+              {syncStatusLabel(syncStatus)}
             </span>
           ) : null}
         </div>

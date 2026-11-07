@@ -168,10 +168,14 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
         />
       )}
 
-      {ideaMap.editingError && <p role="alert">{ideaMap.editingError}</p>}
-      {ideaMap.remoteSaveStatus === 'invalid' && <p role="alert">保存データの形式を確認してください。編集内容は保持しています。修正するまで再送を停止しています。</p>}
-      {ideaMap.remoteSaveStatus === 'too_large' && <p role="alert">キャンバス全体の保存上限（8 MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
-      {ideaMap.remoteSaveStatus === 'conflict' && <p role="alert">別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>}
+      {/* Save problems float as a banner over the workspace instead of pushing the full-height grid
+          below the fold. The texts say what was kept and what to do next. */}
+      <div className="workspace-alerts">
+        {ideaMap.editingError && <p className="workspace-alert" role="alert">{ideaMap.editingError}</p>}
+        {ideaMap.remoteSaveStatus === 'invalid' && <p className="workspace-alert" role="alert">保存データの形式を確認してください。編集内容は保持しています。修正するまで再送を停止しています。</p>}
+        {ideaMap.remoteSaveStatus === 'too_large' && <p className="workspace-alert" role="alert">キャンバス全体の保存上限（8 MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
+        {ideaMap.remoteSaveStatus === 'conflict' && <p className="workspace-alert" role="alert">別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>}
+      </div>
       {ideaMap.hasStarted ? (
         <main
           className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}
@@ -273,7 +277,9 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
       ) : (
         <main className="theme-start" aria-label="テーマ入力">
           <form className="theme-form" onSubmit={handleThemeSubmit}>
-            <label htmlFor="theme-input">思考テーマ</label>
+            <h1 className="theme-form-title">
+              <label htmlFor="theme-input">思考テーマ</label>
+            </h1>
             <textarea
               id="theme-input"
               name="theme"

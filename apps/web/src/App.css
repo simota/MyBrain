@@ -83,6 +83,7 @@ button {
 /* The logo doubles as a "back to the canvas list" control in the workspace. Reset the button chrome
    so it reads as the brand, with a clear hover/focus affordance for the navigation. */
 .brand-button {
+  min-height: 44px;
   padding: 0;
   background: none;
   border: 0;
@@ -313,6 +314,40 @@ button {
   grid-template-columns: 78px 1fr;
 }
 
+/* Save/edit problems: a banner floating under the top bar, so the full-height grid never gets pushed
+   below the fold. Danger-tinted with a strong edge so severity reads without relying on colour alone
+   (role="alert" announces it). */
+.workspace-alerts {
+  position: fixed;
+  top: calc(64px + var(--space-2));
+  left: 50%;
+  z-index: 20;
+  display: grid;
+  gap: var(--space-2);
+  width: min(640px, calc(100vw - 2 * var(--space-4)));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.workspace-alerts:empty {
+  display: none;
+}
+
+.workspace-alert {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-normal);
+  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
+  border: 1px solid var(--color-danger);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-e2);
+  pointer-events: auto;
+}
+
 .fullscreen-exit {
   position: absolute;
   z-index: 7;
@@ -351,6 +386,13 @@ button {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-e2);
+}
+
+.theme-form-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: var(--leading-tight);
 }
 
 .theme-form label {
@@ -2628,3 +2670,103 @@ button {
   border-radius: var(--radius-sm);
 }
 .data-recovery button { min-height: 32px; }
+
+/* Narrower than the three-column desktop layout: let the canvas track shrink instead of forcing a
+   1198px minimum (which scrolled the whole page sideways), and slim the rail and panel. */
+@media (max-width: 1180px) {
+  /* Secondary top-bar actions go icon-only (name kept for assistive tech, tooltip via title) so the
+     primary 出力 action stays on screen instead of scrolling out of the bar. */
+  .compact-action {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .compact-action .action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .workspace {
+    grid-template-columns: 64px minmax(0, 1fr) 320px;
+  }
+
+  .workspace[data-panel-collapsed="true"] {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .nav-item {
+    width: 48px;
+    min-height: 48px;
+  }
+
+  .nav-drawer {
+    left: 64px;
+  }
+
+  .export-drawer {
+    right: 320px;
+    width: min(420px, calc(100% - 64px - 320px));
+    min-width: 280px;
+  }
+}
+
+/* Phones: the Thinking Panel moves under the canvas (bottom sheet) so the map keeps the full width;
+   drawers overlay the canvas next to the rail. */
+@media (max-width: 760px) {
+  /* The display filter and node-detail toggle are also in the rail's 設定 drawer; on phones they live
+     only there so the top bar fits without sideways scrolling. */
+  .top-bar .display-filter-tabs,
+  .top-bar .node-detail-mode-toggle {
+    display: none;
+  }
+
+  .workspace {
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: calc(100vh - 64px);
+  }
+
+  .workspace[data-panel-collapsed="true"] {
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .workspace.fullscreen {
+    height: 100vh;
+  }
+
+  .workspace > .thinking-panel {
+    grid-column: 1 / -1;
+    max-height: min(45vh, 420px);
+    border-top: 1px solid var(--panel-preview-border, var(--color-border));
+    border-left: 0;
+  }
+
+  .slim-nav {
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    overflow-y: auto;
+  }
+
+  .nav-item {
+    width: 44px;
+    min-height: 44px;
+  }
+
+  .nav-drawer {
+    left: 56px;
+    width: min(280px, calc(100% - 56px));
+  }
+
+  .export-drawer,
+  .workspace[data-panel-collapsed="true"] .export-drawer {
+    left: 56px;
+    right: 0;
+    width: auto;
+    min-width: 0;
+  }
+}

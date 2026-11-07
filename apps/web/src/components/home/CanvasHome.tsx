@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { CanvasIndexEntry, CanvasSyncStatus } from '../../state/useCanvasLibrary';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
+import { syncStatusLabel } from '../syncStatusLabel';
 
 interface CanvasHomeProps {
   canvases: CanvasIndexEntry[];
@@ -193,23 +194,4 @@ function CanvasCard({
       )}
     </article>
   );
-}
-
-function syncStatusLabel(status: CanvasSyncStatus) {
-  switch (status) {
-    case 'invalid': return '入力の確認が必要';
-    case 'too_large': return '保存サイズ超過';
-    case 'syncing':
-      return '同期中';
-    case 'synced':
-      return '同期済み';
-    case 'failed':
-      return '同期失敗';
-    case 'conflict':
-      return '競合';
-    case 'unconfigured':
-      return '接続未設定';
-    case 'idle':
-      return '未同期';
-  }
 }
