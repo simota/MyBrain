@@ -158,6 +158,7 @@ function MemoDrawer({
   const [draft, setDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [notice, setNotice] = useState('');
 
   // Cancel an in-progress edit when its target comment leaves the visible set — e.g. the user
   // selects another node (comments swap to that node's) or the comment is deleted. Without this,
@@ -171,7 +172,15 @@ function MemoDrawer({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (onAddNodeComment(draft)) setDraft('');
+    if (onAddNodeComment(draft)) {
+      setDraft('');
+      setNotice('');
+    }
+  }
+
+  function handleDelete(id: string) {
+    // Deletion is a regular document edit, so the canvas undo restores it; say so right where it happened.
+    if (onDeleteNodeComment(id)) setNotice('メモを削除しました。キャンバスの「元に戻す」(⌘/Ctrl+Z) で復元できます。');
   }
 
   function handleStartEdit(id: string, currentBody: string) {
@@ -206,6 +215,7 @@ function MemoDrawer({
           メモを追加
         </button>
       </form>
+      <p className="nav-drawer-status" role="status">{notice}</p>
       {selectedNodeComments.length === 0 ? (
         <p className="nav-drawer-empty">この実験案のメモはまだありません。</p>
       ) : (
@@ -259,7 +269,7 @@ function MemoDrawer({
                             type="button"
                             className="nav-drawer-memo-btn delete-btn"
                             aria-label="メモを削除"
-                            onClick={() => onDeleteNodeComment(comment.id)}
+                            onClick={() => handleDelete(comment.id)}
                           >
                             🗑
                           </button>

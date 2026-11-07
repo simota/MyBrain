@@ -66,4 +66,24 @@ describe('CanvasHome', () => {
     await userEvent.click(button);
     expect(onCreate).not.toHaveBeenCalled();
   });
+
+  test('confirms a canvas deletion with a status message once the card is gone', async () => {
+    const onDelete = vi.fn();
+    render(
+      <CanvasHome
+        {...baseProps}
+        canvases={[{ id: 'c1', title: '検証キャンバス', nodeCount: 1, createdAt: 0, updatedAt: 0 }]}
+        onDelete={onDelete}
+        onCreate={vi.fn()}
+        syncStatusById={{}}
+        canCreate
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: '削除' }));
+    await userEvent.click(screen.getByRole('button', { name: '削除する' }));
+
+    expect(onDelete).toHaveBeenCalledWith('c1');
+    expect(screen.getByRole('status')).toHaveTextContent('「検証キャンバス」を削除しました。');
+  });
 });

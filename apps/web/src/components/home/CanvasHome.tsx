@@ -35,10 +35,13 @@ export function CanvasHome({
   syncStatusById,
   canCreate,
 }: CanvasHomeProps) {
+  const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const libraryStatus = syncStatusById.__library;
   const isCreating = libraryStatus === 'syncing';
   const createDisabled = !canCreate || isCreating;
   const libraryMessage = libraryStatusMessage(libraryStatus, canCreate);
+  // Library problems take precedence; otherwise confirm the last deletion (the card itself is gone).
+  const statusMessage = libraryMessage || (deletedTitle ? `「${deletedTitle}」を削除しました。` : '');
 
   return (
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
@@ -66,7 +69,7 @@ export function CanvasHome({
             </button>
           </div>
         </div>
-        {libraryMessage ? <p className="canvas-home-status" role="status">{libraryMessage}</p> : null}
+        {statusMessage ? <p className="canvas-home-status" role="status">{statusMessage}</p> : null}
 
         {canvases.length === 0 ? (
           <p className="canvas-home-empty">
@@ -81,7 +84,10 @@ export function CanvasHome({
                   syncStatus={syncStatusById[canvas.id] ?? (canvas.remoteMapId ? 'synced' : 'idle')}
                   onOpen={onOpen}
                   onRename={onRename}
-                  onDelete={onDelete}
+                  onDelete={(id) => {
+                    setDeletedTitle(canvas.title);
+                    onDelete(id);
+                  }}
                 />
               </li>
             ))}
