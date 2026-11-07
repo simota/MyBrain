@@ -13,7 +13,7 @@ struct MyBrainApp: App {
       RootView()
         .environment(model)
     }
-    .onChange(of: scenePhase) { _, phase in
+    .onChange(of: scenePhase, initial: true) { _, phase in
       switch phase {
       case .active:
         model.becameActive()
@@ -30,13 +30,19 @@ struct MyBrainApp: App {
   /// are on disk regardless and are retried on the next launch.
   private func flushInBackground() {
     let library = model.library
-    var identifier = UIBackgroundTaskIdentifier.invalid
-    identifier = UIApplication.shared.beginBackgroundTask(withName: "mybrain.flush") {
-      UIApplication.shared.endBackgroundTask(identifier)
+    // Ends the task exactly once, whether the flush finishes or the system expires it first.
+    final class Token { var id = UIBackgroundTaskIdentifier.invalid }
+    let token = Token()
+    let end = {
+      guard token.id != .invalid else { return }
+      UIApplication.shared.endBackgroundTask(token.id)
+      token.id = .invalid
     }
+    token.id = UIApplication.shared.beginBackgroundTask(withName: "mybrain.flush") { end() }
+    guard token.id != .invalid else { return }
     Task { @MainActor in
       await library.flushAll()
-      UIApplication.shared.endBackgroundTask(identifier)
+      end()
     }
   }
 }

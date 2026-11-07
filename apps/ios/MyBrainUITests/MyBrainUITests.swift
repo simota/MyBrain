@@ -7,6 +7,7 @@ final class MyBrainUITests: XCTestCase {
     continueAfterFailure = false
   }
 
+  @MainActor
   private func launch(reset: Bool) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-MyBrainUITests"] + (reset ? ["-MyBrainUITestsReset"] : [])
@@ -14,6 +15,7 @@ final class MyBrainUITests: XCTestCase {
     return app
   }
 
+  @MainActor
   func testCreateCanvasAddNodeAndPersist() {
     var app = launch(reset: true)
     XCTAssertTrue(app.staticTexts["まだ思考キャンバスはありません"].waitForExistence(timeout: 5))
@@ -42,6 +44,7 @@ final class MyBrainUITests: XCTestCase {
                   "the canvas is persisted on device")
   }
 
+  @MainActor
   func testCancellingANewCanvasLeavesTheLibraryEmpty() {
     let app = launch(reset: true)
     app.buttons["createCanvas"].tap()

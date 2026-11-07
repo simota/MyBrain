@@ -83,13 +83,14 @@ struct MindMapCanvasView: View {
               dragging: drag?.id == node.id
             )
             .scaleEffect(viewport.zoom)
-            .position(x: center.x, y: center.y)
             .onTapGesture { tap(node) }
             .gesture(nodeDrag(node, frame: frame))
             .contextMenu { menu(for: node) }
             .accessibilityAction(named: "子ノードを追加") { onAddChild(node.id) }
             .accessibilityAction(named: "Thinking Panelで開く") { editor.selectNode(node.id); onOpenPanel() }
             .accessibilityAction(named: "削除") { _ = editor.deleteNode(node.id) }
+            // Last, so the context-menu preview and hit area are the card, not the whole canvas.
+            .position(x: center.x, y: center.y)
           }
         }
       }
@@ -126,8 +127,8 @@ struct MindMapCanvasView: View {
     return links.map { link in
       var styled = link
       styled.color = linkColor(link)
-      styled.lineWidth = (link.custom ? 3.2 : (link.active ? 3.8 : 2.4)) * scale
-      styled.dash = link.custom ? [8 * viewport.zoom, 3.5 * viewport.zoom] : []
+      styled.lineWidth = CGFloat((link.custom ? 3.2 : (link.active ? 3.8 : 2.4)) * scale)
+      styled.dash = link.custom ? [CGFloat(8 * viewport.zoom), CGFloat(3.5 * viewport.zoom)] : []
       return styled
     }
   }

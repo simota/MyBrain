@@ -51,6 +51,14 @@ struct ThinkingPanelView: View {
           }
         }
       }
+      .alert("メモを編集", isPresented: Binding(get: { editingNote != nil }, set: { if !$0 { editingNote = nil } })) {
+        TextField("メモ", text: $editingNoteText)
+        Button("キャンセル", role: .cancel) { editingNote = nil }
+        Button("保存") {
+          if let note = editingNote { editor.editNote(note.id, editingNoteText) }
+          editingNote = nil
+        }
+      }
       .navigationTitle(node.label)
       .navigationBarTitleDisplayMode(.inline)
       .onAppear { load(node) }
@@ -164,14 +172,6 @@ struct ThinkingPanelView: View {
           if editor.addNote(newNote) { newNote = "" }
         }
         .disabled(newNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-      }
-    }
-    .alert("メモを編集", isPresented: Binding(get: { editingNote != nil }, set: { if !$0 { editingNote = nil } })) {
-      TextField("メモ", text: $editingNoteText)
-      Button("キャンセル", role: .cancel) { editingNote = nil }
-      Button("保存") {
-        if let note = editingNote { editor.editNote(note.id, editingNoteText) }
-        editingNote = nil
       }
     }
   }

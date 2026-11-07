@@ -79,11 +79,13 @@ private struct WorkspaceContent: View {
       MindMapCanvasView(
         editor: editor, viewport: $viewport, connectMode: $connectMode, showDetails: showDetails,
         onOpenPanel: { showPanel = true },
-        onAddChild: { parentId in newLabel = ""; addPrompt = AddPrompt(parentId: parentId) },
+        onAddChild: { parentId in present { newLabel = ""; addPrompt = AddPrompt(parentId: parentId) } },
         onAddStandalone: { position in
           guard editor.hasStarted else { return }
-          newLabel = ""
-          addPrompt = AddPrompt(parentId: nil, position: position)
+          present {
+            newLabel = ""
+            addPrompt = AddPrompt(parentId: nil, position: position)
+          }
         },
         onSizeChange: { size in
           canvasSize = size
@@ -207,7 +209,7 @@ private struct WorkspaceContent: View {
           Button("端末版を別キャンバスに保存") {
             Task { _ = await library.forkConflictedCanvas(canvasId) }
           }
-          Button("サーバー版を読み込む") { confirmReload = true }
+          Button("サーバー版を読み込む") { present { confirmReload = true } }
         }
         .buttonStyle(.bordered)
         .font(.footnote)
@@ -241,8 +243,8 @@ private struct WorkspaceContent: View {
         Button(action: fit) { Label("全体を表示", systemImage: "arrow.up.left.and.arrow.down.right") }
         Toggle(isOn: $showDetails) { Label("ノードの詳細を表示", systemImage: "list.bullet.rectangle") }
         Divider()
-        Button { sheet = .search } label: { Label("検索・アウトライン", systemImage: "magnifyingglass") }
-        Button { sheet = .export } label: { Label("出力", systemImage: "square.and.arrow.up") }
+        Button { present { sheet = .search } } label: { Label("検索・アウトライン", systemImage: "magnifyingglass") }
+        Button { present { sheet = .export } } label: { Label("出力", systemImage: "square.and.arrow.up") }
       } label: {
         Label("その他", systemImage: "ellipsis.circle")
       }
@@ -260,7 +262,7 @@ private struct WorkspaceContent: View {
         Label("接続を作成", systemImage: connectMode ? "link.circle.fill" : "link")
       }
       .disabled(!editor.hasStarted)
-      Button { newLabel = ""; addPrompt = AddPrompt(parentId: nil) } label: {
+      Button { present { newLabel = ""; addPrompt = AddPrompt(parentId: nil) } } label: {
         Label("子ノードを追加", systemImage: "plus.circle.fill")
       }
       .disabled(!editor.hasStarted)
@@ -270,6 +272,17 @@ private struct WorkspaceContent: View {
       Button { showPanel.toggle() } label: { Label("Thinking Panel", systemImage: "sidebar.right") }
         .disabled(!editor.hasStarted)
         .accessibilityIdentifier("togglePanel")
+    }
+  }
+
+  /// On iPhone the Thinking Panel is itself a sheet, and UIKit refuses a second presentation from
+  /// the same view; close the panel first, then present once its dismissal has finished.
+  private func present(_ action: @escaping () -> Void) {
+    guard showPanel && sizeClass != .regular else { action(); return }
+    showPanel = false
+    Task { @MainActor in
+      try? await Task.sleep(nanoseconds: 450_000_000)
+      action()
     }
   }
 

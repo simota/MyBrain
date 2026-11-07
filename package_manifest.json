@@ -243,6 +243,7 @@
     "docs/ios/implementation-plan.md",
     "docs/ios/implementation-report.md",
     "docs/ios/repository-analysis.md",
+    "docs/ios/verification-report.md",
     "package-lock.json",
     "package.json",
     "prompts/ai_actions_prompt_pack.md",
