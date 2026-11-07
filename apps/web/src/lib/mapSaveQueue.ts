@@ -2,7 +2,8 @@ import type { LocalIdeaMapDraft, PersistenceSyncResult, RemoteMapRef } from './p
 
 export type MapSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured' | 'invalid' | 'too_large';
 export interface SaveAttempt { draft: LocalIdeaMapDraft; revision?: number; requestId: string }
-export const sameDraft = (a: LocalIdeaMapDraft | undefined, b: LocalIdeaMapDraft) => JSON.stringify(a) === JSON.stringify(b);
+// The same object always serialises identically, so only distinct drafts are compared as JSON.
+export const sameDraft = (a: LocalIdeaMapDraft | undefined, b: LocalIdeaMapDraft) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 // Owned by the library, so navigation never cancels an outstanding document save.
 export class MapSaveQueue {
