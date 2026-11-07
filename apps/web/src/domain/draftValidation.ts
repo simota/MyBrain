@@ -3,6 +3,9 @@ import type { LocalIdeaMapDraft } from '../lib/persistence';
 
 export const MAX_NODES = 200;
 export const MAX_DRAFT_JSON_BYTES = 8 * 1024 * 1024;
+// Exports are pretty-printed, so a file may be larger than the compact draft it carries; anything far
+// beyond that cannot hold a valid draft and is refused before it is read into memory.
+export const MAX_IMPORT_FILE_BYTES = 4 * MAX_DRAFT_JSON_BYTES;
 export const DRAFT_LIMITS = { label: 120, description: 1000, subitems: 10, markdownBytes: 20_000, commentBytes: 4000 } as const;
 export const utf8Bytes = (value: string) => new TextEncoder().encode(value).length;
 export const withinTextLimit = (value: string, max: number) => [...value].length <= max;

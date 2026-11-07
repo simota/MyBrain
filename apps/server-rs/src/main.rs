@@ -27,7 +27,6 @@ use models::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
     convert::Infallible,
     env,
     sync::{Arc, Mutex},
@@ -44,13 +43,28 @@ pub struct AppState {
     events: EventBus,
     mcp_runtime: Option<mcp::McpRuntime>,
     desktop_current_map_context: Arc<Mutex<Option<Value>>>,
-    rate_limiter: Arc<Mutex<HashMap<String, Bucket>>>,
+    rate_limiter: Arc<Mutex<Bucket>>,
 }
+
+/// One fixed window shared by every AI route. The local API is reached directly (the Host
+/// allowlist only admits loopback names by default and no proxy is deployed in front of it), so
+/// there is no trustworthy per-client key: `X-Forwarded-For` is whatever the caller chooses to send.
+const AI_RATE_LIMIT_PER_WINDOW: u32 = 30;
+const AI_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 struct Bucket {
     count: u32,
     reset_at: Instant,
+}
+
+impl Bucket {
+    fn new() -> Self {
+        Self {
+            count: 0,
+            reset_at: Instant::now() + AI_RATE_LIMIT_WINDOW,
+        }
+    }
 }
 
 impl axum::extract::FromRef<AppState> for mcp::McpState {
@@ -86,7 +100,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         events: EventBus::new(),
         mcp_runtime: mcp::resolve_mcp_runtime(),
         desktop_current_map_context: Arc::new(Mutex::new(None)),
-        rate_limiter: Arc::new(Mutex::new(HashMap::new())),
+        rate_limiter: Arc::new(Mutex::new(Bucket::new())),
     };
     if state.auth.personal_subject.is_some() && state.auth.local_api_token.is_none() {
         return Err(
@@ -881,27 +895,13 @@ fn parse_json<T: for<'de> serde::Deserialize<'de>>(body: &[u8]) -> Result<T, ser
 }
 
 fn rate_limit(state: &AppState, headers: &HeaderMap, path: &str) -> Option<Response> {
-    let key = headers
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("local")
-        .to_string();
     let now = Instant::now();
-    let mut buckets = state.rate_limiter.lock().ok()?;
-    // Keys come from a caller-supplied header, so expired windows must not accumulate forever.
-    buckets.retain(|_, bucket| bucket.reset_at > now);
-    let bucket = buckets.entry(key).or_insert(Bucket {
-        count: 0,
-        reset_at: now + Duration::from_secs(60),
-    });
+    let mut bucket = state.rate_limiter.lock().ok()?;
     if bucket.reset_at <= now {
         bucket.count = 0;
-        bucket.reset_at = now + Duration::from_secs(60);
+        bucket.reset_at = now + AI_RATE_LIMIT_WINDOW;
     }
-    if bucket.count >= 30 {
+    if bucket.count >= AI_RATE_LIMIT_PER_WINDOW {
         let mut response = problem(
             headers,
             StatusCode::TOO_MANY_REQUESTS,
@@ -972,9 +972,11 @@ fn problem(
     title: &str,
     detail: &str,
 ) -> Response {
+    // The id is echoed into the body and a response header, so only short, plain tokens are kept.
     let request_id = headers
         .get("x-request-id")
         .and_then(|value| value.to_str().ok())
+        .filter(|value| is_safe_request_id(value))
         .map(str::to_string)
         .unwrap_or_else(|| Uuid::new_v4().to_string());
     let body = ProblemDetails {
@@ -1009,6 +1011,13 @@ pub(crate) fn is_invalid_error(error: &str) -> bool {
         || error.contains("Connection")
         || error.contains("Comment")
         || error.contains("does not exist")
+}
+
+fn is_safe_request_id(value: &str) -> bool {
+    (1..=128).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
 }
 
 fn is_uuid(value: &str) -> bool {
@@ -1055,7 +1064,7 @@ mod tests {
             events: EventBus::new(),
             mcp_runtime: None,
             desktop_current_map_context: Arc::new(Mutex::new(None)),
-            rate_limiter: Arc::new(Mutex::new(HashMap::new())),
+            rate_limiter: Arc::new(Mutex::new(Bucket::new())),
         }
     }
 
@@ -1143,22 +1152,56 @@ mod tests {
     }
 
     #[test]
-    fn rate_limit_drops_expired_buckets() {
+    fn rate_limit_window_resets_once_it_expires() {
         let state = personal_test_state();
-        let now = Instant::now();
-        state.rate_limiter.lock().unwrap().insert(
-            "203.0.113.9".to_string(),
-            Bucket {
-                count: 30,
-                reset_at: now - Duration::from_secs(1),
-            },
-        );
-        let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", "198.51.100.7".parse().unwrap());
+        *state.rate_limiter.lock().unwrap() = Bucket {
+            count: AI_RATE_LIMIT_PER_WINDOW,
+            reset_at: Instant::now() - Duration::from_secs(1),
+        };
+        let headers = HeaderMap::new();
         assert!(rate_limit(&state, &headers, "/v1/maps:generate").is_none());
-        let buckets = state.rate_limiter.lock().unwrap();
-        assert_eq!(buckets.len(), 1);
-        assert!(buckets.contains_key("198.51.100.7"));
+        let bucket = state.rate_limiter.lock().unwrap();
+        assert_eq!(bucket.count, 1);
+        assert!(bucket.reset_at > Instant::now());
+    }
+
+    #[test]
+    fn rate_limit_cannot_be_bypassed_by_rotating_forwarded_for() {
+        // No proxy sits in front of the local API, so X-Forwarded-For is whatever the caller sends:
+        // a fresh value per request must neither reset the window nor grow the limiter state.
+        let state = personal_test_state();
+        let limited = (0..40)
+            .filter(|attempt| {
+                let mut headers = HeaderMap::new();
+                headers.insert(
+                    "x-forwarded-for",
+                    format!("198.51.100.{attempt}").parse().unwrap(),
+                );
+                rate_limit(&state, &headers, "/v1/maps:generate").is_some()
+            })
+            .count();
+        assert_eq!(limited as u32, 40 - AI_RATE_LIMIT_PER_WINDOW);
+        assert_eq!(
+            state.rate_limiter.lock().unwrap().count,
+            AI_RATE_LIMIT_PER_WINDOW
+        );
+    }
+
+    #[test]
+    fn problem_responses_only_echo_well_formed_request_ids() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-request-id", "req-1234_abc.DEF:9".parse().unwrap());
+        let response = problem(&headers, StatusCode::NOT_FOUND, "/x", "NOT_FOUND", "t", "d");
+        assert_eq!(response.headers()["x-request-id"], "req-1234_abc.DEF:9");
+
+        for supplied in ["a".repeat(129), "<script>".to_string(), String::new()] {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-request-id", supplied.parse().unwrap());
+            let response = problem(&headers, StatusCode::NOT_FOUND, "/x", "NOT_FOUND", "t", "d");
+            let echoed = response.headers()["x-request-id"].to_str().unwrap();
+            assert_ne!(echoed, supplied);
+            assert!(is_uuid(echoed), "a fresh UUID replaces {supplied:?}");
+        }
     }
 
     #[tokio::test]
@@ -1253,7 +1296,7 @@ mod tests {
             events: EventBus::new(),
             mcp_runtime: None,
             desktop_current_map_context: Arc::new(Mutex::new(None)),
-            rate_limiter: Arc::new(Mutex::new(HashMap::new())),
+            rate_limiter: Arc::new(Mutex::new(Bucket::new())),
         };
         let mut headers = HeaderMap::new();
         headers.insert("x-ideamap-subject", HeaderValue::from_static("subject-1"));

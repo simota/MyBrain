@@ -122,7 +122,7 @@ IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm run server:d
 VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 ```
 
-RESTは許可されたOriginとHostを検証し、POST／PUTと本文のあるコンテキスト削除に `Content-Type: application/json` を要求します。`IDEAMAP_ALLOWED_HOSTS` はホスト名のカンマ区切り（既定 `localhost,127.0.0.1,[::1]`）、`IDEAMAP_CORS_ORIGINS` は追加するOriginのカンマ区切りです。Host設定にはポートを含めません。
+RESTは許可されたOriginとHostを検証し、POST／PUTと本文のあるコンテキスト削除に `Content-Type: application/json` を要求します。`IDEAMAP_ALLOWED_HOSTS` はホスト名のカンマ区切り（既定 `localhost,127.0.0.1,[::1]`）、`IDEAMAP_CORS_ORIGINS` は追加するOriginのカンマ区切りです。Host設定にはポートを含めません。mock AI ルート（`/v1/maps:generate` など）のレート制限は全ルート共有の 30 リクエスト／60 秒で、`X-Forwarded-For` は信頼しません。エラー応答の `x-request-id` は、送信値が128文字以内の英数字と `-` `_` `.` `:` のみの場合に限り反映し、それ以外はサーバーが UUID を発行します。
 
 保存JSONはドラフト全体で8 MiB、HTTP本文はその値＋4 KiBまでです。ドラフト内の未知のフィールドはインポート時に拒否します。Markdownは原文を保存し、表示時にHTMLをテキスト化し、危険なURLを制限します。座標の `px`／`%` とコメントの `createdAt`／`createdAtLabel` は保存・インポートで保持します。
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import App from './App';
 import { initialNodes } from './data/seed';
 import { buildIdeaMapExport } from './domain/exportContent';
+import { MAX_IMPORT_FILE_BYTES } from './domain/draftValidation';
 import type { LocalIdeaMapDraft } from './lib/persistence';
 
 const CANVAS_ID = 'canvas-1';
@@ -231,6 +232,20 @@ describe('App behavior', () => {
       expect(screen.getByRole('heading', { level: 1, name: '読み込みテスト' })).toBeInTheDocument();
     });
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
+  });
+
+  test('rejects an oversized import file before reading it', async () => {
+    const user = await renderStartedApp('既存キャンバス');
+    const file = new File(['{}'], 'huge.json', { type: 'application/json' });
+    Object.defineProperty(file, 'size', { value: MAX_IMPORT_FILE_BYTES + 1 });
+    const read = vi.spyOn(file, 'text');
+
+    await user.click(screen.getByRole('button', { name: '出力' }));
+    await user.upload(screen.getByLabelText('JSON を読み込む'), file);
+
+    expect(await screen.findByText('JSON ファイルが大きすぎるため読み込めません。')).toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { level: 1, name: '既存キャンバス' })).toBeInTheDocument();
   });
 
   test('starting a theme opens a blank map with only the theme root (no demo nodes)', async () => {

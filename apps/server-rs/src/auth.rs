@@ -7,6 +7,7 @@ use sha2::Sha256;
 const MIN_AUTH_SECRET_LENGTH: usize = 32;
 const MAX_BEARER_TOKEN_LENGTH: usize = 8192;
 const DEFAULT_PERSONAL_SUBJECT: &str = "local|default";
+const MAX_SUBJECT_LENGTH: usize = 200;
 
 #[derive(Debug, Clone)]
 pub struct AuthConfig {
@@ -37,7 +38,7 @@ impl AuthConfig {
             if std::env::var("IDEAMAP_AUTH_PERSONAL_MODE").ok().as_deref() == Some("true") {
                 let subject = std::env::var("IDEAMAP_AUTH_PERSONAL_SUBJECT")
                     .unwrap_or_else(|_| DEFAULT_PERSONAL_SUBJECT.to_string());
-                (subject.len() <= 200).then_some(subject)
+                (subject.len() <= MAX_SUBJECT_LENGTH).then_some(subject)
             } else {
                 None
             };
@@ -83,7 +84,7 @@ impl AuthConfig {
                 .get("x-ideamap-subject")
                 .and_then(|value| value.to_str().ok())
                 .map(str::trim)
-                .filter(|value| !value.is_empty())
+                .filter(|value| !value.is_empty() && value.len() <= MAX_SUBJECT_LENGTH)
             {
                 return Some(subject.to_string());
             }
@@ -119,7 +120,7 @@ fn verify_signed_token(token: &str, secret: &str) -> Option<String> {
     }
     let bytes = URL_SAFE_NO_PAD.decode(payload).ok()?;
     let parsed: SignedPayload = serde_json::from_slice(&bytes).ok()?;
-    if parsed.sub.trim().is_empty() || parsed.sub.len() > 200 {
+    if parsed.sub.trim().is_empty() || parsed.sub.len() > MAX_SUBJECT_LENGTH {
         return None;
     }
     let now = chrono::Utc::now().timestamp();
@@ -158,6 +159,24 @@ mod tests {
         let allowed = AuthConfig::from_env().allow_trusted_header;
         std::env::remove_var("NODE_ENV");
         assert!(!allowed);
+    }
+
+    #[test]
+    fn trusted_header_subjects_share_the_signed_token_length_limit() {
+        let config = AuthConfig {
+            local_api_token: None,
+            token_secret: None,
+            allow_trusted_header: true,
+            personal_subject: None,
+        };
+        let resolve = |subject: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-ideamap-subject", subject.parse().unwrap());
+            config.resolve(&headers)
+        };
+        let longest = "s".repeat(MAX_SUBJECT_LENGTH);
+        assert_eq!(resolve(&longest).as_deref(), Some(longest.as_str()));
+        assert!(resolve(&"s".repeat(MAX_SUBJECT_LENGTH + 1)).is_none());
     }
 
     #[test]
