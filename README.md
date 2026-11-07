@@ -187,6 +187,16 @@ python3 -m json.tool apps/web/design_tokens.json
 
 `build:wasm` はキャンバス自動整列の Rust/Wasm バイナリを更新するための任意コマンドです。通常のフロントエンド build は生成済み Wasm と TypeScript fallback で動作します。
 
+### iOS アプリ
+
+`apps/ios/` に SwiftUI ネイティブの iOS / iPadOS 17+ クライアントがあります（[apps/ios/README.md](apps/ios/README.md)、設計は [docs/ios/](docs/ios/architecture.md)、[ADR-0005](docs/architecture/decisions/0005-ios-native-client.md)）。既存 API（`apps/server-rs`）に Bearer トークンで接続し、端末内保存＋DB 同期で編集します。UI 以外のロジックは Swift パッケージ `apps/ios/MyBrainKit` にあり、macOS / Linux でテストできます。
+
+```bash
+cd apps/ios/MyBrainKit && swift test            # ロジック（Linux 可）
+sh apps/ios/scripts/run_integration_tests.sh    # 実 API との契約テスト込み
+open apps/ios/MyBrain.xcodeproj                 # アプリ（macOS + Xcode 15 以上）
+```
+
 ## 推奨の読み順
 
 1. `docs/00_executive_summary.md` で全体像を確認

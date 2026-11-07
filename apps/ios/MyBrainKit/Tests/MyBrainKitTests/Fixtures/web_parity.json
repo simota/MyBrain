@@ -1,0 +1,1906 @@
+{
+  "seed": {
+    "draft": {
+      "version": 1,
+      "hasStarted": true,
+      "theme": "BtoB SaaS",
+      "nodes": [
+        {
+          "id": "root",
+          "label": "BtoB SaaS",
+          "type": "root",
+          "position": {
+            "left": "46%",
+            "top": "9%"
+          },
+          "createdBy": "ai",
+          "description": "中心テーマ",
+          "icon": "⚛"
+        },
+        {
+          "id": "sales",
+          "label": "営業支援",
+          "type": "idea",
+          "position": {
+            "left": "22%",
+            "top": "8%"
+          },
+          "createdBy": "ai",
+          "description": "提案書生成 / 顧客分析",
+          "tone": "green"
+        },
+        {
+          "id": "recruiting",
+          "label": "採用支援",
+          "type": "idea",
+          "position": {
+            "left": "22%",
+            "top": "22%"
+          },
+          "createdBy": "ai",
+          "description": "面接要約 / 候補者マッチング",
+          "tone": "purple"
+        },
+        {
+          "id": "reports",
+          "label": "業界特化レポート",
+          "type": "idea",
+          "position": {
+            "right": "9%",
+            "top": "8%"
+          },
+          "createdBy": "ai",
+          "description": "市場予測",
+          "tone": "amber"
+        },
+        {
+          "id": "subsidy",
+          "label": "補助金申請",
+          "type": "idea",
+          "position": {
+            "right": "9%",
+            "top": "24%"
+          },
+          "createdBy": "ai",
+          "description": "要件チェック / 申請書ドラフト",
+          "tone": "blue"
+        },
+        {
+          "id": "faq",
+          "label": "社内FAQ",
+          "type": "idea",
+          "position": {
+            "left": "45%",
+            "top": "31%"
+          },
+          "createdBy": "ai",
+          "description": "実験案・未実験",
+          "icon": "💬"
+        },
+        {
+          "id": "customer",
+          "label": "顧客",
+          "type": "customer",
+          "position": {
+            "left": "18%",
+            "bottom": "22%"
+          },
+          "createdBy": "ai",
+          "icon": "👥",
+          "parentId": "faq",
+          "subitems": [
+            "50〜300名企業",
+            "情シス",
+            "バックオフィス"
+          ],
+          "tone": "green"
+        },
+        {
+          "id": "problem",
+          "label": "課題",
+          "type": "problem",
+          "position": {
+            "left": "43%",
+            "bottom": "22%"
+          },
+          "createdBy": "ai",
+          "icon": "⚠",
+          "parentId": "faq",
+          "subitems": [
+            "情報が散在",
+            "同じ質問が何度も来る",
+            "新人教育に時間"
+          ],
+          "tone": "danger"
+        },
+        {
+          "id": "solution",
+          "label": "解決策",
+          "type": "solution",
+          "position": {
+            "right": "11%",
+            "bottom": "22%"
+          },
+          "createdBy": "ai",
+          "icon": "💡",
+          "parentId": "faq",
+          "subitems": [
+            "Slack連携",
+            "Notion連携",
+            "社内文書検索"
+          ],
+          "tone": "purple"
+        }
+      ],
+      "connections": [],
+      "nodeComments": [],
+      "selectedNodeId": "faq",
+      "selectedPromptActionId": "customer_profile"
+    },
+    "layout": {
+      "root": {
+        "left": "50%",
+        "top": "46%"
+      },
+      "sales": {
+        "left": "10%",
+        "top": "14%"
+      },
+      "recruiting": {
+        "left": "10%",
+        "top": "30%"
+      },
+      "reports": {
+        "left": "10%",
+        "top": "62%"
+      },
+      "subsidy": {
+        "left": "10%",
+        "top": "78%"
+      },
+      "faq": {
+        "left": "90%",
+        "top": "46%"
+      },
+      "customer": {
+        "left": "130%",
+        "top": "17%"
+      },
+      "problem": {
+        "left": "130%",
+        "top": "42%"
+      },
+      "solution": {
+        "left": "130%",
+        "top": "66%"
+      }
+    },
+    "layoutCompact": {
+      "root": {
+        "left": "50%",
+        "top": "46%"
+      },
+      "sales": {
+        "left": "10%",
+        "top": "30%"
+      },
+      "recruiting": {
+        "left": "10%",
+        "top": "62%"
+      },
+      "reports": {
+        "left": "10%",
+        "top": "78%"
+      },
+      "subsidy": {
+        "left": "90%",
+        "top": "23%"
+      },
+      "faq": {
+        "left": "90%",
+        "top": "85%"
+      },
+      "customer": {
+        "left": "130%",
+        "top": "69%"
+      },
+      "problem": {
+        "left": "130%",
+        "top": "85%"
+      },
+      "solution": {
+        "left": "130%",
+        "top": "101%"
+      }
+    },
+    "childSlots": {
+      "root": {
+        "left": "86%",
+        "top": "40%"
+      },
+      "sales": {
+        "left": "62%",
+        "top": "47%"
+      },
+      "recruiting": {
+        "left": "62%",
+        "top": "47%"
+      },
+      "reports": {
+        "left": "131%",
+        "top": "8%"
+      },
+      "subsidy": {
+        "left": "131%",
+        "top": "24%"
+      },
+      "faq": {
+        "left": "85%",
+        "top": "40%"
+      },
+      "customer": {
+        "left": "-22%",
+        "top": "82%"
+      },
+      "problem": {
+        "left": "3%",
+        "top": "103%"
+      },
+      "solution": {
+        "left": "129%",
+        "top": "82%"
+      }
+    },
+    "markers": {
+      "root": {
+        "label": "",
+        "icon": "◎",
+        "source": "structure"
+      },
+      "sales": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "recruiting": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "reports": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "subsidy": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "faq": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "customer": {
+        "icon": "●",
+        "label": "顧客",
+        "source": "legacy"
+      },
+      "problem": {
+        "icon": "▲",
+        "label": "課題",
+        "source": "legacy"
+      },
+      "solution": {
+        "icon": "◆",
+        "label": "解決策",
+        "source": "legacy"
+      }
+    },
+    "depths": {
+      "root": 0,
+      "sales": 0,
+      "recruiting": 0,
+      "reports": 0,
+      "subsidy": 0,
+      "faq": 0,
+      "customer": 1,
+      "problem": 1,
+      "solution": 1
+    },
+    "markdown": "# BtoB SaaS\n\n## 概要\n- ノード数: 9\n- 選択ノード: 社内FAQ\n\n## 仮説\n50〜300名企業や情シスやバックオフィスでは、情報が散在、同じ質問が何度も来る、新人教育に時間。Slack連携、Notion連携、社内文書検索を組み合わせることで価値を作れるのではないか。\n\n## マップ\n### 親子ツリー\n- BtoB SaaS: 中心テーマ\n- 営業支援: 提案書生成 / 顧客分析\n- 採用支援: 面接要約 / 候補者マッチング\n- 業界特化レポート: 市場予測\n- 補助金申請: 要件チェック / 申請書ドラフト\n- 社内FAQ: 実験案・未実験\n  - 顧客 [顧客]\n    - 50〜300名企業\n    - 情シス\n    - バックオフィス\n  - 課題 [課題]\n    - 情報が散在\n    - 同じ質問が何度も来る\n    - 新人教育に時間\n  - 解決策 [解決策]\n    - Slack連携\n    - Notion連携\n    - 社内文書検索\n\n### 関連線\n- 追加の関連リンクはありません。\n\n## 未実験の問い\n- 現場で最も時間を奪っている質問は何ですか？\n- 既存のFAQ運用での失敗経験はありますか？\n- 導入の決め手になりそうな成果指標は何ですか？\n\n## 次の実験アクション\n- 5社にヒアリングし、問い合わせ件数・既存運用・支払い意欲を確認する",
+    "valid": true
+  },
+  "tree": {
+    "draft": {
+      "version": 1,
+      "hasStarted": true,
+      "theme": "中心",
+      "nodes": [
+        {
+          "id": "root",
+          "label": "中心",
+          "type": "root",
+          "position": {
+            "left": "44%",
+            "top": "40%"
+          },
+          "createdBy": "ai"
+        },
+        {
+          "id": "b0",
+          "label": "枝0",
+          "position": {
+            "left": "0%",
+            "top": "5%"
+          },
+          "parentId": "root",
+          "createdBy": "user",
+          "subitems": [
+            "a"
+          ]
+        },
+        {
+          "id": "b1",
+          "label": "枝1",
+          "position": {
+            "left": "10%",
+            "top": "5%"
+          },
+          "parentId": "root",
+          "createdBy": "user"
+        },
+        {
+          "id": "b2",
+          "label": "枝2",
+          "position": {
+            "left": "20%",
+            "top": "5%"
+          },
+          "parentId": "root",
+          "createdBy": "user",
+          "subitems": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "b3",
+          "label": "枝3",
+          "position": {
+            "left": "30%",
+            "top": "5%"
+          },
+          "parentId": "root",
+          "createdBy": "user",
+          "markdownContent": {
+            "body": "# 見出し\n- 長い本文の行がここに入ります。折り返しを伴う長さの日本語テキストです。\n- [ ] 検証する",
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "id": "b4",
+          "label": "枝4",
+          "position": {
+            "left": "40%",
+            "top": "5%"
+          },
+          "parentId": "root",
+          "createdBy": "user",
+          "subitems": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        {
+          "id": "c1",
+          "label": "孫1",
+          "position": {
+            "left": "0%",
+            "top": "0%"
+          },
+          "parentId": "b1",
+          "createdBy": "user"
+        },
+        {
+          "id": "c2",
+          "label": "孫2",
+          "position": {
+            "left": "0%",
+            "top": "0%"
+          },
+          "parentId": "b1",
+          "createdBy": "user"
+        },
+        {
+          "id": "c3",
+          "label": "曾孫",
+          "position": {
+            "left": "0%",
+            "top": "0%"
+          },
+          "parentId": "c2",
+          "createdBy": "user",
+          "type": "risk"
+        },
+        {
+          "id": "loose",
+          "label": "独立",
+          "position": {
+            "right": "5%",
+            "bottom": "5%"
+          },
+          "createdBy": "user"
+        }
+      ],
+      "connections": [
+        {
+          "id": "connection-1",
+          "sourceNodeId": "b0",
+          "targetNodeId": "c3",
+          "kind": "custom"
+        },
+        {
+          "id": "connection-2",
+          "sourceNodeId": "b0",
+          "targetNodeId": "c3",
+          "kind": "custom"
+        }
+      ],
+      "nodeComments": [],
+      "selectedNodeId": "b3",
+      "selectedPromptActionId": "customer_profile"
+    },
+    "layout": {
+      "root": {
+        "left": "50%",
+        "top": "46%"
+      },
+      "b0": {
+        "left": "90%",
+        "top": "27%"
+      },
+      "b1": {
+        "left": "10%",
+        "top": "15%"
+      },
+      "b2": {
+        "left": "90%",
+        "top": "62%"
+      },
+      "b3": {
+        "left": "10%",
+        "top": "69%"
+      },
+      "b4": {
+        "left": "90%",
+        "top": "84%"
+      },
+      "c1": {
+        "left": "-30%",
+        "top": "7%"
+      },
+      "c2": {
+        "left": "-30%",
+        "top": "23%"
+      },
+      "c3": {
+        "left": "-70%",
+        "top": "23%"
+      },
+      "loose": {
+        "left": "10%",
+        "top": "93%"
+      }
+    },
+    "layoutCompact": {
+      "root": {
+        "left": "50%",
+        "top": "46%"
+      },
+      "b0": {
+        "left": "10%",
+        "top": "30%"
+      },
+      "b1": {
+        "left": "90%",
+        "top": "15%"
+      },
+      "b2": {
+        "left": "10%",
+        "top": "62%"
+      },
+      "b3": {
+        "left": "90%",
+        "top": "69%"
+      },
+      "b4": {
+        "left": "10%",
+        "top": "78%"
+      },
+      "c1": {
+        "left": "130%",
+        "top": "7%"
+      },
+      "c2": {
+        "left": "130%",
+        "top": "23%"
+      },
+      "c3": {
+        "left": "170%",
+        "top": "23%"
+      },
+      "loose": {
+        "left": "90%",
+        "top": "85%"
+      }
+    },
+    "childSlots": {
+      "root": {
+        "left": "84%",
+        "top": "40%"
+      },
+      "b0": {
+        "left": "-40%",
+        "top": "6%"
+      },
+      "b1": {
+        "left": "-30%",
+        "top": "5%"
+      },
+      "b2": {
+        "left": "-20%",
+        "top": "8%"
+      },
+      "b3": {
+        "left": "-10%",
+        "top": "24%"
+      },
+      "b4": {
+        "left": "0%",
+        "top": "24%"
+      },
+      "c1": {
+        "left": "-40%",
+        "top": "0%"
+      },
+      "c2": {
+        "left": "-40%",
+        "top": "0%"
+      },
+      "c3": {
+        "left": "40%",
+        "top": "56%"
+      },
+      "loose": {
+        "left": "135%",
+        "top": "95%"
+      }
+    },
+    "markers": {
+      "root": {
+        "label": "",
+        "icon": "◎",
+        "source": "structure"
+      },
+      "b0": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "b1": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "b2": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "b3": {
+        "label": "",
+        "icon": "☑",
+        "source": "markdown"
+      },
+      "b4": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "c1": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "c2": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "c3": {
+        "icon": "⚠",
+        "label": "リスク",
+        "source": "legacy"
+      },
+      "loose": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      }
+    },
+    "depths": {
+      "root": 0,
+      "b0": 1,
+      "b1": 1,
+      "b2": 1,
+      "b3": 1,
+      "b4": 1,
+      "c1": 2,
+      "c2": 2,
+      "c3": 3,
+      "loose": 0
+    },
+    "markdown": "# 中心\n\n## 概要\n- ノード数: 10\n- 選択ノード: 枝3\n\n## 仮説\n50〜300名規模の企業では、見出し。中心を組み合わせることで価値を作れるのではないか。\n\n## マップ\n### 親子ツリー\n- 中心\n  - 枝0\n    - a\n  - 枝1\n    - 孫1\n    - 孫2\n      - 曾孫 [リスク]\n  - 枝2\n    - a\n    - b\n  - 枝3\n  - 枝4\n    - a\n    - b\n    - c\n- 独立\n\n### 関連線\n| From | To | 種別 |\n| --- | --- | --- |\n| 枝0 (b0) | 曾孫 (c3) | custom |\n\n## 選択ノード本文\n# 見出し\n- 長い本文の行がここに入ります。折り返しを伴う長さの日本語テキストです。\n- [ ] 検証する\n\n## 未実験の問い\n- 現場で最も時間を奪っている質問は何ですか？\n- 既存のFAQ運用での失敗経験はありますか？\n- 検証するを最初にどう実験しますか？\n\n## 次の実験アクション\n- 検証する",
+    "valid": true
+  },
+  "cycle": {
+    "draft": {
+      "version": 1,
+      "hasStarted": true,
+      "theme": "循環",
+      "nodes": [
+        {
+          "id": "x",
+          "label": "X",
+          "position": {
+            "left": "1%",
+            "top": "1%"
+          },
+          "parentId": "y",
+          "createdBy": "user"
+        },
+        {
+          "id": "y",
+          "label": "Y",
+          "position": {
+            "left": "2%",
+            "top": "2%"
+          },
+          "parentId": "x",
+          "createdBy": "user"
+        },
+        {
+          "id": "z",
+          "label": "Z",
+          "position": {
+            "left": "3%",
+            "top": "3%"
+          },
+          "parentId": "missing",
+          "createdBy": "user"
+        }
+      ],
+      "connections": [],
+      "nodeComments": [],
+      "selectedNodeId": "x",
+      "selectedPromptActionId": "customer_profile"
+    },
+    "layout": {
+      "x": {
+        "left": "90%",
+        "top": "50%"
+      },
+      "y": {
+        "left": "90%",
+        "top": "66%"
+      },
+      "z": {
+        "left": "50%",
+        "top": "46%"
+      }
+    },
+    "layoutCompact": {
+      "x": {
+        "left": "90%",
+        "top": "50%"
+      },
+      "y": {
+        "left": "90%",
+        "top": "66%"
+      },
+      "z": {
+        "left": "50%",
+        "top": "46%"
+      }
+    },
+    "childSlots": {
+      "x": {
+        "left": "-39%",
+        "top": "1%"
+      },
+      "y": {
+        "left": "42%",
+        "top": "2%"
+      },
+      "z": {
+        "left": "43%",
+        "top": "3%"
+      }
+    },
+    "markers": {
+      "x": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "y": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      },
+      "z": {
+        "label": "",
+        "icon": "•",
+        "source": "default"
+      }
+    },
+    "depths": {
+      "x": 2,
+      "y": 1,
+      "z": 0
+    },
+    "markdown": "# 循環\n\n## 概要\n- ノード数: 3\n- 選択ノード: X\n\n## 仮説\n50〜300名規模の企業では、Xの切実な課題がまだ粗い状態です。Yを組み合わせることで価値を作れるのではないか。\n\n## マップ\n### 親子ツリー\n- Z\n- X\n  - Y\n\n### 関連線\n- 追加の関連リンクはありません。\n\n## 未実験の問い\n- 現場で最も時間を奪っている質問は何ですか？\n- 既存のFAQ運用での失敗経験はありますか？\n- 導入の決め手になりそうな成果指標は何ですか？\n\n## 次の実験アクション\n- 5社にヒアリングし、問い合わせ件数・既存運用・支払い意欲を確認する",
+    "valid": false
+  },
+  "invalid": {
+    "unknownKey": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "BtoB SaaS",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "BtoB SaaS",
+            "type": "root",
+            "position": {
+              "left": "46%",
+              "top": "9%"
+            },
+            "createdBy": "ai",
+            "description": "中心テーマ",
+            "icon": "⚛"
+          },
+          {
+            "id": "sales",
+            "label": "営業支援",
+            "type": "idea",
+            "position": {
+              "left": "22%",
+              "top": "8%"
+            },
+            "createdBy": "ai",
+            "description": "提案書生成 / 顧客分析",
+            "tone": "green"
+          },
+          {
+            "id": "recruiting",
+            "label": "採用支援",
+            "type": "idea",
+            "position": {
+              "left": "22%",
+              "top": "22%"
+            },
+            "createdBy": "ai",
+            "description": "面接要約 / 候補者マッチング",
+            "tone": "purple"
+          },
+          {
+            "id": "reports",
+            "label": "業界特化レポート",
+            "type": "idea",
+            "position": {
+              "right": "9%",
+              "top": "8%"
+            },
+            "createdBy": "ai",
+            "description": "市場予測",
+            "tone": "amber"
+          },
+          {
+            "id": "subsidy",
+            "label": "補助金申請",
+            "type": "idea",
+            "position": {
+              "right": "9%",
+              "top": "24%"
+            },
+            "createdBy": "ai",
+            "description": "要件チェック / 申請書ドラフト",
+            "tone": "blue"
+          },
+          {
+            "id": "faq",
+            "label": "社内FAQ",
+            "type": "idea",
+            "position": {
+              "left": "45%",
+              "top": "31%"
+            },
+            "createdBy": "ai",
+            "description": "実験案・未実験",
+            "icon": "💬"
+          },
+          {
+            "id": "customer",
+            "label": "顧客",
+            "type": "customer",
+            "position": {
+              "left": "18%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "👥",
+            "parentId": "faq",
+            "subitems": [
+              "50〜300名企業",
+              "情シス",
+              "バックオフィス"
+            ],
+            "tone": "green"
+          },
+          {
+            "id": "problem",
+            "label": "課題",
+            "type": "problem",
+            "position": {
+              "left": "43%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "⚠",
+            "parentId": "faq",
+            "subitems": [
+              "情報が散在",
+              "同じ質問が何度も来る",
+              "新人教育に時間"
+            ],
+            "tone": "danger"
+          },
+          {
+            "id": "solution",
+            "label": "解決策",
+            "type": "solution",
+            "position": {
+              "right": "11%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "💡",
+            "parentId": "faq",
+            "subitems": [
+              "Slack連携",
+              "Notion連携",
+              "社内文書検索"
+            ],
+            "tone": "purple"
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "faq",
+        "selectedPromptActionId": "customer_profile",
+        "extra": true
+      },
+      "valid": false
+    },
+    "emptyTheme": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "   ",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "BtoB SaaS",
+            "type": "root",
+            "position": {
+              "left": "46%",
+              "top": "9%"
+            },
+            "createdBy": "ai",
+            "description": "中心テーマ",
+            "icon": "⚛"
+          },
+          {
+            "id": "sales",
+            "label": "営業支援",
+            "type": "idea",
+            "position": {
+              "left": "22%",
+              "top": "8%"
+            },
+            "createdBy": "ai",
+            "description": "提案書生成 / 顧客分析",
+            "tone": "green"
+          },
+          {
+            "id": "recruiting",
+            "label": "採用支援",
+            "type": "idea",
+            "position": {
+              "left": "22%",
+              "top": "22%"
+            },
+            "createdBy": "ai",
+            "description": "面接要約 / 候補者マッチング",
+            "tone": "purple"
+          },
+          {
+            "id": "reports",
+            "label": "業界特化レポート",
+            "type": "idea",
+            "position": {
+              "right": "9%",
+              "top": "8%"
+            },
+            "createdBy": "ai",
+            "description": "市場予測",
+            "tone": "amber"
+          },
+          {
+            "id": "subsidy",
+            "label": "補助金申請",
+            "type": "idea",
+            "position": {
+              "right": "9%",
+              "top": "24%"
+            },
+            "createdBy": "ai",
+            "description": "要件チェック / 申請書ドラフト",
+            "tone": "blue"
+          },
+          {
+            "id": "faq",
+            "label": "社内FAQ",
+            "type": "idea",
+            "position": {
+              "left": "45%",
+              "top": "31%"
+            },
+            "createdBy": "ai",
+            "description": "実験案・未実験",
+            "icon": "💬"
+          },
+          {
+            "id": "customer",
+            "label": "顧客",
+            "type": "customer",
+            "position": {
+              "left": "18%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "👥",
+            "parentId": "faq",
+            "subitems": [
+              "50〜300名企業",
+              "情シス",
+              "バックオフィス"
+            ],
+            "tone": "green"
+          },
+          {
+            "id": "problem",
+            "label": "課題",
+            "type": "problem",
+            "position": {
+              "left": "43%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "⚠",
+            "parentId": "faq",
+            "subitems": [
+              "情報が散在",
+              "同じ質問が何度も来る",
+              "新人教育に時間"
+            ],
+            "tone": "danger"
+          },
+          {
+            "id": "solution",
+            "label": "解決策",
+            "type": "solution",
+            "position": {
+              "right": "11%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "💡",
+            "parentId": "faq",
+            "subitems": [
+              "Slack連携",
+              "Notion連携",
+              "社内文書検索"
+            ],
+            "tone": "purple"
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "faq",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": false
+    },
+    "longLabel": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "BtoB SaaS",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+            "type": "root",
+            "position": {
+              "left": "46%",
+              "top": "9%"
+            },
+            "createdBy": "ai",
+            "description": "中心テーマ",
+            "icon": "⚛"
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "faq",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": false
+    },
+    "label120": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "BtoB SaaS",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+            "type": "root",
+            "position": {
+              "left": "46%",
+              "top": "9%"
+            },
+            "createdBy": "ai",
+            "description": "中心テーマ",
+            "icon": "⚛"
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "root",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": true
+    },
+    "badCoordinate": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "BtoB SaaS",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "BtoB SaaS",
+            "type": "root",
+            "position": {
+              "left": "calc(1px)"
+            },
+            "createdBy": "ai",
+            "description": "中心テーマ",
+            "icon": "⚛"
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "root",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": false
+    },
+    "cycle": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "循環",
+        "nodes": [
+          {
+            "id": "x",
+            "label": "X",
+            "position": {
+              "left": "1%",
+              "top": "1%"
+            },
+            "parentId": "y",
+            "createdBy": "user"
+          },
+          {
+            "id": "y",
+            "label": "Y",
+            "position": {
+              "left": "2%",
+              "top": "2%"
+            },
+            "parentId": "x",
+            "createdBy": "user"
+          },
+          {
+            "id": "z",
+            "label": "Z",
+            "position": {
+              "left": "3%",
+              "top": "3%"
+            },
+            "parentId": "missing",
+            "createdBy": "user"
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "x",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": false
+    },
+    "missingSelected": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "BtoB SaaS",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "BtoB SaaS",
+            "type": "root",
+            "position": {
+              "left": "46%",
+              "top": "9%"
+            },
+            "createdBy": "ai",
+            "description": "中心テーマ",
+            "icon": "⚛"
+          },
+          {
+            "id": "sales",
+            "label": "営業支援",
+            "type": "idea",
+            "position": {
+              "left": "22%",
+              "top": "8%"
+            },
+            "createdBy": "ai",
+            "description": "提案書生成 / 顧客分析",
+            "tone": "green"
+          },
+          {
+            "id": "recruiting",
+            "label": "採用支援",
+            "type": "idea",
+            "position": {
+              "left": "22%",
+              "top": "22%"
+            },
+            "createdBy": "ai",
+            "description": "面接要約 / 候補者マッチング",
+            "tone": "purple"
+          },
+          {
+            "id": "reports",
+            "label": "業界特化レポート",
+            "type": "idea",
+            "position": {
+              "right": "9%",
+              "top": "8%"
+            },
+            "createdBy": "ai",
+            "description": "市場予測",
+            "tone": "amber"
+          },
+          {
+            "id": "subsidy",
+            "label": "補助金申請",
+            "type": "idea",
+            "position": {
+              "right": "9%",
+              "top": "24%"
+            },
+            "createdBy": "ai",
+            "description": "要件チェック / 申請書ドラフト",
+            "tone": "blue"
+          },
+          {
+            "id": "faq",
+            "label": "社内FAQ",
+            "type": "idea",
+            "position": {
+              "left": "45%",
+              "top": "31%"
+            },
+            "createdBy": "ai",
+            "description": "実験案・未実験",
+            "icon": "💬"
+          },
+          {
+            "id": "customer",
+            "label": "顧客",
+            "type": "customer",
+            "position": {
+              "left": "18%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "👥",
+            "parentId": "faq",
+            "subitems": [
+              "50〜300名企業",
+              "情シス",
+              "バックオフィス"
+            ],
+            "tone": "green"
+          },
+          {
+            "id": "problem",
+            "label": "課題",
+            "type": "problem",
+            "position": {
+              "left": "43%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "⚠",
+            "parentId": "faq",
+            "subitems": [
+              "情報が散在",
+              "同じ質問が何度も来る",
+              "新人教育に時間"
+            ],
+            "tone": "danger"
+          },
+          {
+            "id": "solution",
+            "label": "解決策",
+            "type": "solution",
+            "position": {
+              "right": "11%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "💡",
+            "parentId": "faq",
+            "subitems": [
+              "Slack連携",
+              "Notion連携",
+              "社内文書検索"
+            ],
+            "tone": "purple"
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "nope",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": false
+    },
+    "elevenSubitems": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "BtoB SaaS",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "BtoB SaaS",
+            "type": "root",
+            "position": {
+              "left": "46%",
+              "top": "9%"
+            },
+            "createdBy": "ai",
+            "description": "中心テーマ",
+            "icon": "⚛",
+            "subitems": [
+              "s0",
+              "s1",
+              "s2",
+              "s3",
+              "s4",
+              "s5",
+              "s6",
+              "s7",
+              "s8",
+              "s9",
+              "s10"
+            ]
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "root",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": false
+    },
+    "badPromptAction": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "BtoB SaaS",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "BtoB SaaS",
+            "type": "root",
+            "position": {
+              "left": "46%",
+              "top": "9%"
+            },
+            "createdBy": "ai",
+            "description": "中心テーマ",
+            "icon": "⚛"
+          },
+          {
+            "id": "sales",
+            "label": "営業支援",
+            "type": "idea",
+            "position": {
+              "left": "22%",
+              "top": "8%"
+            },
+            "createdBy": "ai",
+            "description": "提案書生成 / 顧客分析",
+            "tone": "green"
+          },
+          {
+            "id": "recruiting",
+            "label": "採用支援",
+            "type": "idea",
+            "position": {
+              "left": "22%",
+              "top": "22%"
+            },
+            "createdBy": "ai",
+            "description": "面接要約 / 候補者マッチング",
+            "tone": "purple"
+          },
+          {
+            "id": "reports",
+            "label": "業界特化レポート",
+            "type": "idea",
+            "position": {
+              "right": "9%",
+              "top": "8%"
+            },
+            "createdBy": "ai",
+            "description": "市場予測",
+            "tone": "amber"
+          },
+          {
+            "id": "subsidy",
+            "label": "補助金申請",
+            "type": "idea",
+            "position": {
+              "right": "9%",
+              "top": "24%"
+            },
+            "createdBy": "ai",
+            "description": "要件チェック / 申請書ドラフト",
+            "tone": "blue"
+          },
+          {
+            "id": "faq",
+            "label": "社内FAQ",
+            "type": "idea",
+            "position": {
+              "left": "45%",
+              "top": "31%"
+            },
+            "createdBy": "ai",
+            "description": "実験案・未実験",
+            "icon": "💬"
+          },
+          {
+            "id": "customer",
+            "label": "顧客",
+            "type": "customer",
+            "position": {
+              "left": "18%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "👥",
+            "parentId": "faq",
+            "subitems": [
+              "50〜300名企業",
+              "情シス",
+              "バックオフィス"
+            ],
+            "tone": "green"
+          },
+          {
+            "id": "problem",
+            "label": "課題",
+            "type": "problem",
+            "position": {
+              "left": "43%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "⚠",
+            "parentId": "faq",
+            "subitems": [
+              "情報が散在",
+              "同じ質問が何度も来る",
+              "新人教育に時間"
+            ],
+            "tone": "danger"
+          },
+          {
+            "id": "solution",
+            "label": "解決策",
+            "type": "solution",
+            "position": {
+              "right": "11%",
+              "bottom": "22%"
+            },
+            "createdBy": "ai",
+            "icon": "💡",
+            "parentId": "faq",
+            "subitems": [
+              "Slack連携",
+              "Notion連携",
+              "社内文書検索"
+            ],
+            "tone": "purple"
+          }
+        ],
+        "connections": [],
+        "nodeComments": [],
+        "selectedNodeId": "faq",
+        "selectedPromptActionId": "nope"
+      },
+      "valid": false
+    },
+    "connectionKind": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "中心",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "中心",
+            "type": "root",
+            "position": {
+              "left": "44%",
+              "top": "40%"
+            },
+            "createdBy": "ai"
+          },
+          {
+            "id": "b0",
+            "label": "枝0",
+            "position": {
+              "left": "0%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user",
+            "subitems": [
+              "a"
+            ]
+          },
+          {
+            "id": "b1",
+            "label": "枝1",
+            "position": {
+              "left": "10%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user"
+          },
+          {
+            "id": "b2",
+            "label": "枝2",
+            "position": {
+              "left": "20%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user",
+            "subitems": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "id": "b3",
+            "label": "枝3",
+            "position": {
+              "left": "30%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user",
+            "markdownContent": {
+              "body": "# 見出し\n- 長い本文の行がここに入ります。折り返しを伴う長さの日本語テキストです。\n- [ ] 検証する",
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            }
+          },
+          {
+            "id": "b4",
+            "label": "枝4",
+            "position": {
+              "left": "40%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user",
+            "subitems": [
+              "a",
+              "b",
+              "c"
+            ]
+          },
+          {
+            "id": "c1",
+            "label": "孫1",
+            "position": {
+              "left": "0%",
+              "top": "0%"
+            },
+            "parentId": "b1",
+            "createdBy": "user"
+          },
+          {
+            "id": "c2",
+            "label": "孫2",
+            "position": {
+              "left": "0%",
+              "top": "0%"
+            },
+            "parentId": "b1",
+            "createdBy": "user"
+          },
+          {
+            "id": "c3",
+            "label": "曾孫",
+            "position": {
+              "left": "0%",
+              "top": "0%"
+            },
+            "parentId": "c2",
+            "createdBy": "user",
+            "type": "risk"
+          },
+          {
+            "id": "loose",
+            "label": "独立",
+            "position": {
+              "right": "5%",
+              "bottom": "5%"
+            },
+            "createdBy": "user"
+          }
+        ],
+        "connections": [
+          {
+            "id": "e",
+            "sourceNodeId": "b0",
+            "targetNodeId": "c3",
+            "kind": "tree"
+          }
+        ],
+        "nodeComments": [],
+        "selectedNodeId": "b3",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": false
+    },
+    "badCommentDate": {
+      "draft": {
+        "version": 1,
+        "hasStarted": true,
+        "theme": "中心",
+        "nodes": [
+          {
+            "id": "root",
+            "label": "中心",
+            "type": "root",
+            "position": {
+              "left": "44%",
+              "top": "40%"
+            },
+            "createdBy": "ai"
+          },
+          {
+            "id": "b0",
+            "label": "枝0",
+            "position": {
+              "left": "0%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user",
+            "subitems": [
+              "a"
+            ]
+          },
+          {
+            "id": "b1",
+            "label": "枝1",
+            "position": {
+              "left": "10%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user"
+          },
+          {
+            "id": "b2",
+            "label": "枝2",
+            "position": {
+              "left": "20%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user",
+            "subitems": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "id": "b3",
+            "label": "枝3",
+            "position": {
+              "left": "30%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user",
+            "markdownContent": {
+              "body": "# 見出し\n- 長い本文の行がここに入ります。折り返しを伴う長さの日本語テキストです。\n- [ ] 検証する",
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            }
+          },
+          {
+            "id": "b4",
+            "label": "枝4",
+            "position": {
+              "left": "40%",
+              "top": "5%"
+            },
+            "parentId": "root",
+            "createdBy": "user",
+            "subitems": [
+              "a",
+              "b",
+              "c"
+            ]
+          },
+          {
+            "id": "c1",
+            "label": "孫1",
+            "position": {
+              "left": "0%",
+              "top": "0%"
+            },
+            "parentId": "b1",
+            "createdBy": "user"
+          },
+          {
+            "id": "c2",
+            "label": "孫2",
+            "position": {
+              "left": "0%",
+              "top": "0%"
+            },
+            "parentId": "b1",
+            "createdBy": "user"
+          },
+          {
+            "id": "c3",
+            "label": "曾孫",
+            "position": {
+              "left": "0%",
+              "top": "0%"
+            },
+            "parentId": "c2",
+            "createdBy": "user",
+            "type": "risk"
+          },
+          {
+            "id": "loose",
+            "label": "独立",
+            "position": {
+              "right": "5%",
+              "bottom": "5%"
+            },
+            "createdBy": "user"
+          }
+        ],
+        "connections": [
+          {
+            "id": "connection-1",
+            "sourceNodeId": "b0",
+            "targetNodeId": "c3",
+            "kind": "custom"
+          },
+          {
+            "id": "connection-2",
+            "sourceNodeId": "b0",
+            "targetNodeId": "c3",
+            "kind": "custom"
+          }
+        ],
+        "nodeComments": [
+          {
+            "id": "k",
+            "nodeId": "b0",
+            "body": "x",
+            "commenterLabel": "me",
+            "createdAtLabel": "now",
+            "createdAt": "yesterday",
+            "scope": "local_note"
+          }
+        ],
+        "selectedNodeId": "b3",
+        "selectedPromptActionId": "customer_profile"
+      },
+      "valid": false
+    }
+  },
+  "plainText": [
+    {
+      "body": "# 見出し\n> 引用\n- [x] 完了\n1. 番号\n![画像](a.png) と [リンク](https://x)\n`code` **bold** ~~s~~",
+      "lines": [
+        "見出し",
+        "引用",
+        "完了",
+        "番号",
+        "画像 と リンク",
+        "code bold s"
+      ]
+    },
+    {
+      "body": "\n\n  \n",
+      "lines": []
+    }
+  ],
+  "serverDocumentMapping": {
+    "status": "ok",
+    "draft": {
+      "version": 1,
+      "hasStarted": true,
+      "theme": "社内FAQ",
+      "nodes": [
+        {
+          "id": "root",
+          "label": "社内FAQ",
+          "icon": "⚛",
+          "type": "root",
+          "description": "入力テーマ",
+          "position": {
+            "left": "44%",
+            "top": "40%"
+          },
+          "createdBy": "ai",
+          "markdownContent": {
+            "body": "",
+            "updatedAt": "1970-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "id": "customer",
+          "label": "顧客",
+          "tone": "green",
+          "icon": "👥",
+          "subitems": [
+            "50〜300名企業",
+            "情シス"
+          ],
+          "type": "customer",
+          "description": "",
+          "position": {
+            "bottom": "22%",
+            "left": "18%"
+          },
+          "parentId": "root",
+          "createdBy": "ai",
+          "markdownContent": {
+            "body": "顧客: 情シス担当\n- [ ] ヒアリング5社",
+            "updatedAt": "2026-11-01T10:00:00.000Z"
+          }
+        },
+        {
+          "id": "problem",
+          "label": "課題",
+          "displayLabel": "痛み",
+          "type": "problem",
+          "description": "同じ質問が何度も来る",
+          "position": {
+            "bottom": "22%",
+            "right": "11%"
+          },
+          "parentId": "root",
+          "createdBy": "user",
+          "markdownContent": {
+            "body": "# 課題\n損失: 月20時間",
+            "updatedAt": "2026-11-02T10:00:00.000Z"
+          }
+        },
+        {
+          "id": "user-node-3",
+          "label": "Slack連携",
+          "type": "idea",
+          "description": "",
+          "position": {
+            "left": "84%",
+            "top": "12%"
+          },
+          "parentId": "problem",
+          "createdBy": "user",
+          "markdownContent": {
+            "body": "",
+            "updatedAt": "1970-01-01T00:00:00.000Z"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "connection-1",
+          "sourceNodeId": "customer",
+          "targetNodeId": "user-node-3",
+          "kind": "custom"
+        }
+      ],
+      "nodeComments": [
+        {
+          "id": "local-comment-1",
+          "nodeId": "problem",
+          "body": "要確認",
+          "commenterLabel": "自分",
+          "createdAtLabel": "2026-11-02 10:00",
+          "createdAt": "2026-11-02T10:00:00.000Z",
+          "scope": "local_note",
+          "createdBy": "user"
+        },
+        {
+          "id": "mcp-q-1",
+          "nodeId": "problem",
+          "body": "どの部署で最も多い？",
+          "commenterLabel": "MCP",
+          "createdAtLabel": "2026-11-03 09:00",
+          "createdAt": "2026-11-03T09:00:00.000Z",
+          "scope": "mcp",
+          "createdBy": "ai"
+        }
+      ],
+      "selectedNodeId": "problem",
+      "selectedPromptActionId": "problem_frame"
+    },
+    "remote": {
+      "mapId": "987ce910-d94f-4bd9-8f55-0678f708365b",
+      "revision": 1
+    },
+    "updatedAt": "2026-11-07T01:42:24.591Z"
+  }
+}
