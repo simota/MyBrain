@@ -8,7 +8,7 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -245,6 +245,89 @@ mod regression_tests {
                 .title,
             "newer"
         );
+    }
+
+    #[test]
+    fn parent_links_follow_the_draft_whatever_the_node_order() {
+        fn tree(nodes: &[(&str, Option<&str>)]) -> LocalIdeaMapDraft {
+            let nodes: Vec<_> = nodes
+                .iter()
+                .map(|(id, parent)| {
+                    let mut node =
+                        json!({"id": id, "label": id, "position": {}, "createdBy": "user"});
+                    if let Some(parent) = parent {
+                        node["parentId"] = json!(parent);
+                    }
+                    node
+                })
+                .collect();
+            serde_json::from_value(json!({
+                "version": 1, "hasStarted": true, "theme": "tree", "nodes": nodes,
+                "connections": [], "nodeComments": [],
+                "selectedNodeId": "a", "selectedPromptActionId": "customer_profile"
+            }))
+            .unwrap()
+        }
+        fn links(document: &PersistedMapDocument) -> Vec<(String, Option<String>)> {
+            let local = |id: &String| {
+                document
+                    .nodes
+                    .iter()
+                    .find(|node| &node.id == id)
+                    .and_then(|node| node.local_id.clone())
+                    .unwrap()
+            };
+            let mut links: Vec<_> = document
+                .nodes
+                .iter()
+                .map(|node| (local(&node.id), node.parent_id.as_ref().map(local)))
+                .collect();
+            links.sort();
+            links
+        }
+        let expected = |draft: &LocalIdeaMapDraft| {
+            let mut links: Vec<_> = draft
+                .nodes
+                .iter()
+                .map(|node| (node.id.clone(), node.parent_id.clone()))
+                .collect();
+            links.sort();
+            links
+        };
+        let db = Db::open("file::memory:", false).unwrap();
+        let map = db.create_map("test", "theme").unwrap();
+        let steps = [
+            // Children listed before their parents.
+            tree(&[("c", Some("b")), ("b", Some("a")), ("a", None)]),
+            // Stored nodes re-parented under new nodes that appear later in the draft.
+            tree(&[
+                ("a", None),
+                ("c", Some("x")),
+                ("b", Some("c")),
+                ("x", Some("a")),
+            ]),
+            // A stored parent removed; its child moves to the root.
+            tree(&[("a", None), ("b", Some("a")), ("c", Some("a"))]),
+        ];
+        for draft in &steps {
+            let SaveResult::Ok(saved) = db.save_map("test", &map.id, draft, None).unwrap() else {
+                panic!("save failed")
+            };
+            assert_eq!(links(&saved), expected(draft));
+            let (id, _) = db
+                .import_local_draft(
+                    "test",
+                    &ImportLocalDraftRequest {
+                        draft: draft.clone(),
+                        import_id: None,
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                links(&db.get_map("test", &id).unwrap().unwrap()),
+                expected(draft)
+            );
+        }
     }
 
     #[test]
@@ -831,8 +914,7 @@ fn save_map_tx(
 
     delete_removed_comments(tx, map_id, document)?;
     tx.execute("DELETE FROM edges WHERE map_id = ?1", [map_id])?;
-    upsert_nodes(tx, map_id, document, &node_ids)?;
-    set_parent_ids(tx, document, &node_ids)?;
+    upsert_nodes(tx, map_id, document, &node_ids, &existing_ids)?;
     delete_removed_nodes(tx, map_id, &node_ids)?;
     if let Some(selected) = node_ids.get(&document.selected_node_local_id) {
         tx.execute(
@@ -862,8 +944,7 @@ fn import_map_tx(
         .iter()
         .map(|node| (node.local_id.clone(), Uuid::new_v4().to_string()))
         .collect::<HashMap<_, _>>();
-    upsert_nodes(tx, map_id, document, &node_ids)?;
-    set_parent_ids(tx, document, &node_ids)?;
+    upsert_nodes(tx, map_id, document, &node_ids, &HashMap::new())?;
     if let Some(selected) = node_ids.get(&document.selected_node_local_id) {
         tx.execute(
             "UPDATE maps SET selected_node_id = ?1 WHERE id = ?2",
@@ -887,59 +968,65 @@ fn existing_node_ids(
     rows.collect()
 }
 
+/// Writes every draft node and its parent link. `stored` maps the local ids of node rows already in
+/// the map to their ids. A parent that is stored, or written earlier in this loop, is linked in the
+/// same statement (its row already exists for the foreign key); a parent that appears later in the
+/// draft is linked once every node is written. The result equals writing all nodes with no parent
+/// and then linking each one, with half the row writes.
 fn upsert_nodes(
     tx: &Transaction<'_>,
     map_id: &str,
     document: &PersistenceMapDocumentDraft,
     node_ids: &HashMap<String, String>,
+    stored: &HashMap<String, String>,
 ) -> rusqlite::Result<()> {
     let now = now();
-    for node in &document.nodes {
-        let id = required_node_id(node_ids, &node.local_id)?;
-        tx.execute(
-            r#"INSERT INTO nodes (id, map_id, local_id, parent_id, label, type, description, rich_content_json,
+    let mut statement = tx.prepare(
+        r#"INSERT INTO nodes (id, map_id, local_id, parent_id, label, type, description, rich_content_json,
                                   position_x, position_y, collapsed, created_by, created_at, updated_at, deleted_at)
-               VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, NULL)
-               ON CONFLICT(id) DO UPDATE SET local_id = excluded.local_id, parent_id = NULL, label = excluded.label,
+               VALUES (?1, ?2, ?3, ?13, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, NULL)
+               ON CONFLICT(id) DO UPDATE SET local_id = excluded.local_id, parent_id = excluded.parent_id, label = excluded.label,
                  type = excluded.type, description = excluded.description,
                  rich_content_json = excluded.rich_content_json, position_x = excluded.position_x, position_y = excluded.position_y,
                  collapsed = excluded.collapsed,
                  created_by = excluded.created_by, updated_at = excluded.updated_at, deleted_at = NULL"#,
-            params![
-                id,
-                map_id,
-                node.local_id,
-                node.label,
-                node.node_type,
-                node.description,
-                node.rich_content_json.as_ref().map(Value::to_string),
-                node.position_x,
-                node.position_y,
-                node.collapsed,
-                node.created_by,
-                now,
-            ],
-        )?;
-    }
-    Ok(())
-}
-
-fn set_parent_ids(
-    tx: &Transaction<'_>,
-    document: &PersistenceMapDocumentDraft,
-    node_ids: &HashMap<String, String>,
-) -> rusqlite::Result<()> {
+    )?;
+    let mut written = HashSet::with_capacity(document.nodes.len());
+    let mut deferred_links = Vec::new();
     for node in &document.nodes {
         let id = required_node_id(node_ids, &node.local_id)?;
-        let parent_id = node
+        let parent = node
             .parent_local_id
-            .as_ref()
-            .and_then(|local_id| node_ids.get(local_id))
-            .cloned();
-        tx.execute(
-            "UPDATE nodes SET parent_id = ?1 WHERE id = ?2",
-            params![parent_id, id],
-        )?;
+            .as_deref()
+            .and_then(|local_id| node_ids.get(local_id).map(|id| (local_id, id)));
+        let linked_now = parent
+            .filter(|(local_id, _)| written.contains(local_id) || stored.contains_key(*local_id))
+            .map(|(_, id)| id);
+        if let (Some((_, parent_id)), None) = (parent, linked_now) {
+            deferred_links.push((id.clone(), parent_id));
+        }
+        statement.execute(params![
+            id,
+            map_id,
+            node.local_id,
+            node.label,
+            node.node_type,
+            node.description,
+            node.rich_content_json.as_ref().map(Value::to_string),
+            node.position_x,
+            node.position_y,
+            node.collapsed,
+            node.created_by,
+            now,
+            linked_now,
+        ])?;
+        written.insert(node.local_id.as_str());
+    }
+    if !deferred_links.is_empty() {
+        let mut link = tx.prepare("UPDATE nodes SET parent_id = ?1 WHERE id = ?2")?;
+        for (id, parent_id) in deferred_links {
+            link.execute(params![parent_id, id])?;
+        }
     }
     Ok(())
 }
@@ -973,20 +1060,23 @@ fn insert_edges(
     document: &PersistenceMapDocumentDraft,
     node_ids: &HashMap<String, String>,
 ) -> rusqlite::Result<()> {
+    if document.edges.is_empty() {
+        return Ok(());
+    }
     let now = now();
+    let mut statement = tx.prepare(
+        r#"INSERT INTO edges (id, map_id, local_id, source_node_id, target_node_id, type, state, created_by, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, 'RELATION', 'CONFIRMED', 'USER', ?6, ?6)"#,
+    )?;
     for edge in &document.edges {
-        tx.execute(
-            r#"INSERT INTO edges (id, map_id, local_id, source_node_id, target_node_id, type, state, created_by, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, 'RELATION', 'CONFIRMED', 'USER', ?6, ?6)"#,
-            params![
-                Uuid::new_v4().to_string(),
-                map_id,
-                edge.local_id,
-                required_node_id(node_ids, &edge.source_node_local_id)?,
-                required_node_id(node_ids, &edge.target_node_local_id)?,
-                now,
-            ],
-        )?;
+        statement.execute(params![
+            Uuid::new_v4().to_string(),
+            map_id,
+            edge.local_id,
+            required_node_id(node_ids, &edge.source_node_local_id)?,
+            required_node_id(node_ids, &edge.target_node_local_id)?,
+            now,
+        ])?;
     }
     Ok(())
 }
@@ -996,39 +1086,48 @@ fn insert_comments(
     document: &PersistenceMapDocumentDraft,
     node_ids: &HashMap<String, String>,
 ) -> rusqlite::Result<()> {
+    if document.node_comments.is_empty() {
+        return Ok(());
+    }
     let now = now();
+    let mut select =
+        tx.prepare("SELECT id FROM node_comments WHERE node_id = ?1 AND local_id = ?2")?;
+    let mut update = tx.prepare(
+        "UPDATE node_comments SET body = ?1, commenter_label = ?2, scope = ?3, created_by = ?4, updated_at = ?5, deleted_at = NULL, created_at_label = ?7 WHERE id = ?6",
+    )?;
+    let mut insert = tx.prepare(
+        r#"INSERT INTO node_comments (id, node_id, local_id, body, commenter_label, scope, created_by, created_at, updated_at, created_at_label)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?8, ?10)"#,
+    )?;
     for comment in &document.node_comments {
         let node_id = required_node_id(node_ids, &comment.node_local_id)?;
-        let existing: Option<String> = tx
-            .query_row(
-                "SELECT id FROM node_comments WHERE node_id = ?1 AND local_id = ?2",
-                params![node_id, comment.local_id],
-                |row| row.get(0),
-            )
+        let existing: Option<String> = select
+            .query_row(params![node_id, comment.local_id], |row| row.get(0))
             .optional()?;
         if let Some(id) = existing {
-            tx.execute(
-                "UPDATE node_comments SET body = ?1, commenter_label = ?2, scope = ?3, created_by = ?4, updated_at = ?5, deleted_at = NULL, created_at_label = ?7 WHERE id = ?6",
-                params![comment.body, comment.commenter_label, comment.scope, comment.created_by, now, id, comment.created_at_label],
-            )?;
-            continue;
-        }
-        tx.execute(
-            r#"INSERT INTO node_comments (id, node_id, local_id, body, commenter_label, scope, created_by, created_at, updated_at, created_at_label)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?8, ?10)"#,
-            params![
-                Uuid::new_v4().to_string(),
-                node_id,
-                comment.local_id,
+            update.execute(params![
                 comment.body,
                 comment.commenter_label,
                 comment.scope,
                 comment.created_by,
                 now,
-                comment.created_at.as_deref().unwrap_or(&now),
-                comment.created_at_label,
-            ],
-        )?;
+                id,
+                comment.created_at_label
+            ])?;
+            continue;
+        }
+        insert.execute(params![
+            Uuid::new_v4().to_string(),
+            node_id,
+            comment.local_id,
+            comment.body,
+            comment.commenter_label,
+            comment.scope,
+            comment.created_by,
+            now,
+            comment.created_at.as_deref().unwrap_or(&now),
+            comment.created_at_label,
+        ])?;
     }
     Ok(())
 }
@@ -1048,12 +1147,25 @@ fn delete_removed_comments(
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    // A stored comment survives only when the draft still has a comment with the same local id on
+    // the same node; a stored comment missing either local id never matches and is removed.
+    let kept = document
+        .node_comments
+        .iter()
+        .map(|comment| (comment.local_id.as_str(), comment.node_local_id.as_str()))
+        .collect::<HashSet<_>>();
+    let mut delete = None;
     for (id, local_id, node_id) in comments {
-        if !document.node_comments.iter().any(|comment| {
-            Some(comment.local_id.as_str()) == local_id.as_deref()
-                && Some(comment.node_local_id.as_str()) == node_id.as_deref()
-        }) {
-            tx.execute("DELETE FROM node_comments WHERE id = ?1", [id])?;
+        let survives = matches!(
+            (local_id.as_deref(), node_id.as_deref()),
+            (Some(local_id), Some(node_id)) if kept.contains(&(local_id, node_id))
+        );
+        if !survives {
+            // Prepared on first use: most saves remove no comment.
+            if delete.is_none() {
+                delete = Some(tx.prepare("DELETE FROM node_comments WHERE id = ?1")?);
+            }
+            delete.as_mut().expect("prepared above").execute([id])?;
         }
     }
     Ok(())
@@ -1118,4 +1230,128 @@ fn build_map_markdown(document: &PersistedMapDocument) -> String {
 
 fn now() -> String {
     Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+/// Save/load latency benchmark for the persistence hot path. Ignored by default; run with
+/// `cargo test --release --manifest-path apps/server-rs/Cargo.toml bench_ -- --ignored --nocapture`.
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use crate::models::validate_draft;
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+
+    /// A draft at the given size: a tree (`chain` = one deep path, otherwise ~4 children per node),
+    /// one custom connection and two comments per node, Markdown bodies on every node.
+    fn sized_draft(nodes: usize, chain: bool, salt: &str) -> LocalIdeaMapDraft {
+        let nodes_json: Vec<_> = (0..nodes)
+            .map(|i| {
+                let mut node = json!({
+                    "id": format!("n{i}"), "label": format!("{salt} node {i}"),
+                    "description": "説明".repeat(20),
+                    "position": {"left": format!("{}%", i % 100), "top": format!("{}%", i / 100)},
+                    "createdBy": "user", "subitems": ["a", "b"],
+                    "markdownContent": {"body": format!("# {salt}\n\n本文 {i}"), "updatedAt": "2026-01-01T00:00:00Z"}
+                });
+                if i > 0 {
+                    let parent = if chain { i - 1 } else { (i - 1) / 4 };
+                    node["parentId"] = json!(format!("n{parent}"));
+                }
+                node
+            })
+            .collect();
+        let connections: Vec<_> = (1..nodes)
+            .map(|i| json!({"id": format!("c{i}"), "sourceNodeId": format!("n{i}"), "targetNodeId": format!("n{}", (i * 7) % nodes), "kind": "custom"}))
+            .collect();
+        let comments: Vec<_> = (0..(nodes * 2).min(400))
+            .map(|i| json!({"id": format!("m{i}"), "nodeId": format!("n{}", i % nodes), "body": format!("{salt} comment {i}"), "commenterLabel": "自分", "createdAtLabel": "2026-01-01T00:00:00Z", "scope": "local_note"}))
+            .collect();
+        serde_json::from_value(json!({
+            "version": 1, "hasStarted": true, "theme": salt, "nodes": nodes_json,
+            "connections": connections, "nodeComments": comments,
+            "selectedNodeId": "n0", "selectedPromptActionId": "customer_profile"
+        }))
+        .unwrap()
+    }
+
+    fn report(name: &str, mut samples: Vec<Duration>) {
+        samples.sort();
+        let pick = |p: f64| samples[((samples.len() as f64 - 1.0) * p).round() as usize];
+        let mean = samples.iter().sum::<Duration>() / samples.len() as u32;
+        println!(
+            "{name:<44} n={:<4} mean={:>9.3?} p50={:>9.3?} p95={:>9.3?} p99={:>9.3?} max={:>9.3?}",
+            samples.len(),
+            mean,
+            pick(0.50),
+            pick(0.95),
+            pick(0.99),
+            samples[samples.len() - 1]
+        );
+    }
+
+    fn run(label: &str, url: &str, nodes: usize, iterations: usize) {
+        let db = Db::open(url, false).unwrap();
+        let map = db.create_map("bench", "bench").unwrap();
+        let drafts = [
+            sized_draft(nodes, false, "a"),
+            sized_draft(nodes, false, "b"),
+        ];
+        // Warm up (also performs the initial full insert).
+        for step in 0..5 {
+            db.save_map("bench", &map.id, &drafts[step % 2], None)
+                .unwrap();
+        }
+        let mut saves = Vec::with_capacity(iterations);
+        let mut loads = Vec::with_capacity(iterations);
+        for step in 0..iterations {
+            let started = Instant::now();
+            let SaveResult::Ok(_) = db
+                .save_map("bench", &map.id, &drafts[step % 2], None)
+                .unwrap()
+            else {
+                panic!("save failed")
+            };
+            saves.push(started.elapsed());
+            let started = Instant::now();
+            db.get_map("bench", &map.id).unwrap().unwrap();
+            loads.push(started.elapsed());
+        }
+        report(&format!("save_map {label} {nodes} nodes"), saves);
+        report(&format!("get_map  {label} {nodes} nodes"), loads);
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_save_and_load() {
+        for nodes in [1, 10, 50, 200] {
+            run("memory", "file::memory:", nodes, 300);
+        }
+        let directory = tempfile::tempdir().unwrap();
+        for nodes in [10, 200] {
+            let url = format!(
+                "file:{}",
+                directory.path().join(format!("b{nodes}.db")).display()
+            );
+            run("file  ", &url, nodes, 150);
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_validate_draft() {
+        for (label, chain) in [("tree ", false), ("chain", true)] {
+            let draft = sized_draft(200, chain, "v");
+            for _ in 0..20 {
+                validate_draft(&draft).unwrap();
+            }
+            let samples = (0..500)
+                .map(|_| {
+                    let started = Instant::now();
+                    validate_draft(&draft).unwrap();
+                    started.elapsed()
+                })
+                .collect();
+            report(&format!("validate_draft {label} 200 nodes"), samples);
+        }
+    }
 }

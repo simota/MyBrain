@@ -145,6 +145,7 @@
     "apps/web/src/data/seed.ts",
     "apps/web/src/domain/autoLayout.test.ts",
     "apps/web/bench/autoLayout.bench.ts",
+    "apps/web/bench/canvasStorage.bench.ts",
     "apps/web/src/domain/autoLayout.ts",
     "apps/web/src/domain/autoLayoutWasm.test.ts",
     "apps/web/src/domain/autoLayoutWasm.ts",

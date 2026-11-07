@@ -8,6 +8,7 @@
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "build:wasm": "cargo build --manifest-path wasm/canvas_layout/Cargo.toml --release --target wasm32-unknown-unknown && node scripts/copy-canvas-layout-wasm.mjs",
     "bench:layout": "vitest bench bench/autoLayout.bench.ts --run",
+    "bench:storage": "vitest bench bench/canvasStorage.bench.ts --run",
     "test": "vitest run",
     "preview": "vite preview"
   },
