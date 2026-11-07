@@ -1,0 +1,8 @@
+# SwiftPM / Xcode build output and per-user state
+MyBrainKit/.build/
+MyBrainKit/.swiftpm/
+DerivedData/
+build/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcresult
