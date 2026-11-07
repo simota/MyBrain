@@ -254,12 +254,24 @@ pub struct PersistenceMapDocumentDraft {
     pub node_comments: Vec<PersistenceCommentDraft>,
 }
 
+/// Counts the bytes serde_json writes, so the size limit is checked without buffering the JSON.
+struct ByteCounter(usize);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
-    if serde_json::to_vec(draft)
-        .map_err(|_| "invalid draft JSON")?
-        .len()
-        > MAX_DRAFT_JSON_BYTES
-    {
+    let mut size = ByteCounter(0);
+    serde_json::to_writer(&mut size, draft).map_err(|_| "invalid draft JSON")?;
+    if size.0 > MAX_DRAFT_JSON_BYTES {
         return Err("invalid draft size".to_string());
     }
     enum_value(
@@ -349,22 +361,35 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
     if !node_ids.contains(draft.selected_node_id.as_str()) {
         return Err("Selected node must exist in nodes.".to_string());
     }
+    // Node ids are unique (checked above), so this is the same lookup as finding the node by id.
+    let parent_of = draft
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node.parent_id.as_deref()))
+        .collect::<std::collections::HashMap<_, _>>();
+    // Every node on a walk that ends at a root has a valid ancestor chain. A later walk that reaches
+    // such a node stops there: the rest of its chain exists, is acyclic and cannot loop back into the
+    // current walk, so the same first error (if any) is reported with a linear number of steps.
+    let mut rooted = std::collections::HashSet::with_capacity(draft.nodes.len());
     for node in &draft.nodes {
+        if rooted.contains(node.id.as_str()) {
+            continue;
+        }
         let mut visited = std::collections::HashSet::from([node.id.as_str()]);
         let mut parent = node.parent_id.as_deref();
         while let Some(parent_id) = parent {
             if !node_ids.contains(parent_id) {
                 return Err(format!("Node parent does not exist: {parent_id}"));
             }
+            if rooted.contains(parent_id) {
+                break;
+            }
             if !visited.insert(parent_id) {
                 return Err("invalid parent cycle".to_string());
             }
-            parent = draft
-                .nodes
-                .iter()
-                .find(|node| node.id == parent_id)
-                .and_then(|node| node.parent_id.as_deref());
+            parent = parent_of.get(parent_id).copied().flatten();
         }
+        rooted.extend(visited);
     }
     let mut edge_ids = std::collections::HashSet::new();
     for connection in &draft.connections {
@@ -640,5 +665,76 @@ mod tests {
                 .unwrap()["position"]["left"],
             "100px"
         );
+    }
+
+    #[test]
+    fn parent_chain_errors_match_a_per_node_walk() {
+        use super::*;
+        // The unoptimised check: walk every node's full ancestor chain, finding parents by scan.
+        fn reference(draft: &LocalIdeaMapDraft) -> Result<(), String> {
+            let ids: std::collections::HashSet<_> =
+                draft.nodes.iter().map(|node| node.id.as_str()).collect();
+            for node in &draft.nodes {
+                let mut visited = std::collections::HashSet::from([node.id.as_str()]);
+                let mut parent = node.parent_id.as_deref();
+                while let Some(parent_id) = parent {
+                    if !ids.contains(parent_id) {
+                        return Err(format!("Node parent does not exist: {parent_id}"));
+                    }
+                    if !visited.insert(parent_id) {
+                        return Err("invalid parent cycle".to_string());
+                    }
+                    parent = draft
+                        .nodes
+                        .iter()
+                        .find(|node| node.id == parent_id)
+                        .and_then(|node| node.parent_id.as_deref());
+                }
+            }
+            Ok(())
+        }
+        let mut seed: u64 = 0x5eed;
+        let mut next = |bound: u64| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) % bound
+        };
+        let mut outcomes = std::collections::HashSet::new();
+        for case in 0..3000 {
+            let count = 1 + next(12) as usize;
+            let nodes: Vec<_> = (0..count)
+                .map(|index| {
+                    let roll = next(100);
+                    let mut node = serde_json::json!({"id": format!("n{index}"), "label": "x", "createdBy": "user", "position": {}});
+                    // Mostly earlier or later parents (forward references), some roots, some
+                    // self/missing parents and, through later parents, cycles.
+                    if roll >= 15 {
+                        let parent = if roll < 20 {
+                            format!("missing{}", next(3))
+                        } else {
+                            format!("n{}", next(count as u64))
+                        };
+                        node["parentId"] = serde_json::json!(parent);
+                    }
+                    node
+                })
+                .collect();
+            let draft: LocalIdeaMapDraft = serde_json::from_value(serde_json::json!({
+                "version": 1, "hasStarted": true, "theme": "t", "selectedNodeId": "n0",
+                "selectedPromptActionId": "customer_profile", "nodes": nodes,
+                "connections": [], "nodeComments": []
+            }))
+            .unwrap();
+            let expected = reference(&draft);
+            assert_eq!(validate_draft(&draft), expected, "case {case}");
+            outcomes.insert(
+                expected
+                    .err()
+                    .map(|error| error.split(':').next().unwrap().to_string()),
+            );
+        }
+        // The generated drafts exercise valid trees, missing parents and cycles.
+        assert_eq!(outcomes.len(), 3, "{outcomes:?}");
     }
 }
