@@ -8,6 +8,7 @@ import {
   safeExportFileName,
   svgToPngBlob,
 } from '../../domain/exportContent';
+import { MAX_IMPORT_FILE_BYTES } from '../../domain/draftValidation';
 import { copyText } from '../../lib/clipboard';
 import { getDesktopRuntimeConfig } from '../../lib/desktopRuntime';
 import { openDesktopJsonFile, saveDesktopBlobFile, saveDesktopTextFile, type DesktopSaveResult } from '../../lib/desktopFile';
@@ -93,6 +94,10 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setStatus('JSON ファイルが大きすぎるため読み込めません。');
+      return;
+    }
 
     try {
       const result = await onImportExport(JSON.parse(await file.text()));
