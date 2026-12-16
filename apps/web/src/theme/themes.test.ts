@@ -70,6 +70,8 @@ describe('colorVarsForTheme', () => {
         expect.objectContaining({ id: 'blackboard', label: '黒板' }),
         expect.objectContaining({ id: 'ascii', label: 'ASCII' }),
         expect.objectContaining({ id: 'eink', label: 'E-ink' }),
+        expect.objectContaining({ id: 'hacker', label: 'Hacker' }),
+        expect.objectContaining({ id: 'sticky', label: '付箋ボード' }),
       ]),
     );
     expect(colorVarsForTheme('paper')['--color-bg']).toBe(tokens.themes.paper.background);
@@ -88,6 +90,8 @@ describe('colorVarsForTheme', () => {
     expect(colorVarsForTheme('blackboard')['--font-family']).toContain('Chalkboard SE');
     expect(colorVarsForTheme('ascii')['--font-family']).toContain('monospace');
     expect(colorVarsForTheme('eink')['--font-family']).toContain('Avenir Next');
+    expect(colorVarsForTheme('hacker')['--font-family']).toContain('monospace');
+    expect(colorVarsForTheme('sticky')['--font-family']).toContain('Hiragino Maru Gothic ProN');
   });
 
   it('falls back to the default palette for an unknown theme', () => {
@@ -230,7 +234,7 @@ describe('theme-aware node surfaces', () => {
   });
 
   it('defines node surface variables for the material themes', () => {
-    for (const id of ['paper', 'postit', 'whiteboard', 'blackboard', 'ascii', 'eink']) {
+    for (const id of ['paper', 'postit', 'whiteboard', 'blackboard', 'ascii', 'eink', 'hacker', 'sticky']) {
       expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-card-sheen:`));
       expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-card-texture:`));
       expect(appCss).toMatch(new RegExp(`\\[data-theme="${id}"\\]\\s*\\{[^}]*--node-root-sheen:`));

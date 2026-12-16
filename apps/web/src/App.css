@@ -2412,6 +2412,120 @@ button {
     linear-gradient(90deg, rgba(124, 255, 124, 0.05) 1px, transparent 1px);
 }
 
+[data-theme="hacker"] {
+  color-scheme: dark;
+  --node-card-sheen: linear-gradient(115deg, #50f4ff0a, transparent);
+  --node-card-texture: repeating-linear-gradient(0deg, #0002 0 1px, transparent 1px 4px);
+  --node-root-sheen: linear-gradient(115deg, #46ffab30, #51dfff12);
+  --node-material-shadow: 0 0 16px #28eaa414;
+  --node-selected-shadow: 0 0 0 1px var(--color-primary), 0 0 24px #46ffab38;
+  --ambient: linear-gradient(#46ffab08 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, #46ffab08 1px, transparent 1px) 0 0 / 32px 32px,
+    radial-gradient(ellipse at 50% 32%, #092630, var(--color-bg) 73%);
+}
+
+[data-theme="hacker"] :is(.top-bar, .workspace, .theme-form, .canvas-home, .branch-composer) {
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 5px;
+  --shadow-e1: 0 0 0 1px #46ffab25, 0 0 16px #46ffab0b;
+  --shadow-e2: 0 8px 20px #0006, 0 0 16px #46ffab0e;
+}
+
+[data-theme="hacker"] .brand {
+  color: var(--color-primary);
+  text-shadow: 0 0 14px #46ffab66;
+}
+
+[data-theme="hacker"] .brand .thought-mark {
+  display: none;
+}
+
+[data-theme="hacker"] .brand::before {
+  content: ">_" / "";
+  letter-spacing: 0;
+}
+
+[data-theme="hacker"] :is(.top-bar, .thinking-panel, .slim-nav) {
+  background: linear-gradient(105deg, #46ffab05, transparent), var(--color-surface);
+}
+
+[data-theme="hacker"] :is(.primary-action, .theme-form button[type="submit"]) {
+  font-weight: var(--weight-bold);
+  box-shadow: 0 0 16px #46ffab2e;
+}
+
+[data-theme="hacker"] :is(.panel-section h2, .theme-form-title, .canvas-home-title)::before {
+  content: "// " / "";
+  color: var(--color-primary);
+}
+
+[data-theme="hacker"] :is(.canvas-card, .theme-form, .branch-composer, .thought-art span) {
+  border-radius: 4px;
+  border-color: var(--color-primary-border);
+  box-shadow: 0 0 28px #46ffab12, inset 0 0 22px #46ffab08;
+}
+
+[data-theme="hacker"] :is(.canvas, .card-art) {
+  background: repeating-linear-gradient(0deg, #0002 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at center, #09202a, var(--color-bg) 78%);
+}
+
+[data-theme="hacker"] :is(.node-context-menu, .connection-cancel) {
+  background: var(--color-surface);
+}
+
+[data-theme="sticky"] {
+  --node-card-sheen: linear-gradient(176deg, #fff4, transparent 38%, #7248140a);
+  --node-card-texture: linear-gradient(#805d1510 0 12px, transparent 12px);
+  --node-root-sheen: linear-gradient(164deg, #fff4a0, #ffdf67);
+  --node-material-shadow: 0 1px 2px #47351726, 1px 6px 7px -4px #4d331757;
+  --node-selected-shadow: 0 0 0 2px var(--color-primary), 1px 9px 14px -5px #4d331757;
+  --ambient: radial-gradient(circle, #8b73473b 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(130deg, #fbf6ea, var(--color-bg));
+}
+
+[data-theme="sticky"] :is(.canvas-card, .theme-form, .thought-art span) {
+  position: relative;
+  border-radius: 2px 2px 12px 2px;
+  box-shadow: var(--node-material-shadow);
+}
+
+[data-theme="sticky"] .canvas-home-grid li:nth-child(3n + 1) .canvas-card { background: #fff1a0; }
+[data-theme="sticky"] .canvas-home-grid li:nth-child(3n + 2) .canvas-card { background: #f8dfeb; }
+[data-theme="sticky"] .canvas-home-grid li:nth-child(3n) .canvas-card { background: #c8efdf; }
+
+[data-theme="sticky"] .card-art {
+  background: transparent;
+}
+
+[data-theme="sticky"] :is(.canvas-card, .theme-form, .thought-art span)::before,
+[data-theme="sticky"] .canvas[data-structure] .map-node::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: -6px auto auto 50%;
+  z-index: 1;
+  width: min(48%, 74px);
+  height: 14px;
+  background: repeating-linear-gradient(105deg, #ffffff24 0 2px, transparent 2px 5px), #e4d7b6cb;
+  border-radius: 0;
+  box-shadow: 0 1px 1px #4d33171a;
+  opacity: 1;
+  transform: translateX(-50%) rotate(-4deg);
+  pointer-events: none;
+}
+
+[data-theme="sticky"] .canvas[data-structure="free"] .map-node::before {
+  height: 9px;
+  top: -7px;
+}
+
+[data-theme="sticky"] .canvas {
+  background: linear-gradient(135deg, #fff9ed, #eee6d4);
+}
+
 [data-theme="eink"] .canvas {
   background:
     radial-gradient(circle at 30% 20%, rgba(28, 28, 26, 0.028), transparent 30%),

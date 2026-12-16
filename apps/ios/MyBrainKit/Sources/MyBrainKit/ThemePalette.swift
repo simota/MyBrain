@@ -115,6 +115,7 @@ public enum ThemeCatalog {
   public static let order: [(id: String, label: String)] = [
     ("default", "Default"), ("dark", "Dark"), ("ocean", "Ocean"), ("forest", "Forest"), ("paper", "ペーパー"),
     ("postit", "Post-it"), ("whiteboard", "ホワイトボード"), ("blackboard", "黒板"), ("ascii", "ASCII"), ("eink", "E-ink"),
+    ("hacker", "Hacker"), ("sticky", "付箋ボード"),
   ]
 
   /// Decodes `design_tokens.json`. `default` is the base `colors` palette; named themes override it.

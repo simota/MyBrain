@@ -1272,3 +1272,143 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Terminal display */
+[data-theme="hacker"] .canvas[data-structure] .canvas-grid {
+  opacity: .8;
+  background-image:
+    radial-gradient(circle, #6cffe25c 1px, transparent 1.4px),
+    linear-gradient(#41eabd13 1px, transparent 1px),
+    linear-gradient(90deg, #41eabd13 1px, transparent 1px);
+}
+
+[data-theme="hacker"] .canvas :is(.canvas-zoom-controls, .canvas-history-controls, .structure-dock, .canvas-view-options) {
+  border-radius: 4px;
+  border-color: var(--color-primary-border);
+  box-shadow: var(--shadow-e1);
+}
+
+[data-theme="hacker"] .canvas[data-structure] .map-node[data-depth] {
+  --signal: var(--node-accent, var(--branch-color, var(--color-primary)));
+  border-radius: 3px;
+  background: var(--node-card-texture), var(--node-card-sheen),
+    color-mix(in srgb, var(--signal) 7%, var(--color-surface));
+}
+
+[data-theme="hacker"] .canvas[data-structure] .map-node[data-depth]:not(.connection-source, .mcp-highlight, [aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--signal) 64%, var(--color-bg));
+  box-shadow: inset 3px 0 var(--signal), var(--node-material-shadow);
+}
+
+[data-theme="hacker"] .canvas[data-structure] .map-node.root {
+  background: var(--node-root-sheen), var(--color-surface);
+}
+
+[data-theme="hacker"] .canvas[data-structure] .map-node.root :is(.node-title, .node-icon, .node-eyebrow, .node-description, .node-markdown-preview *, input.node-label-input) {
+  color: var(--color-primary);
+  border-bottom-color: currentColor;
+}
+
+[data-theme="hacker"] .canvas[data-structure] .map-node[aria-pressed="true"]:not(.connection-source) {
+  box-shadow: var(--node-selected-shadow);
+  text-shadow: 0 0 10px #46ffab44;
+}
+
+[data-theme="hacker"] .canvas[data-structure] .map-node[aria-pressed="true"]::before {
+  display: block;
+  inset: -6px;
+  border-radius: 0;
+  opacity: 1;
+  transform: none;
+  pointer-events: none;
+  --bracket: linear-gradient(var(--color-primary) 0 0);
+  background:
+    var(--bracket) left top, var(--bracket) right top, var(--bracket) left bottom, var(--bracket) right bottom,
+    var(--bracket) left top, var(--bracket) right top, var(--bracket) left bottom, var(--bracket) right bottom;
+  background-size: 10px 2px, 10px 2px, 10px 2px, 10px 2px, 2px 10px, 2px 10px, 2px 10px, 2px 10px;
+  background-repeat: no-repeat;
+}
+
+[data-theme="hacker"] .canvas .map-link.tree-link {
+  stroke-width: 1.5;
+  filter: var(--connector-shadow);
+}
+
+[data-theme="hacker"] .canvas .map-link.tree-link.on-path {
+  stroke-width: 3;
+  filter: drop-shadow(0 0 5px #46ffab88);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme="hacker"] .map-node[aria-pressed="true"]::after {
+    inset: 0;
+    border: 0;
+    background: linear-gradient(90deg, transparent, #60ffbc3d 85%, #7effcf99);
+    animation: terminal-scan 420ms ease-out forwards;
+  }
+
+  @keyframes terminal-scan {
+    from { clip-path: inset(0 100% 0 0); }
+    58% { clip-path: inset(0); opacity: 1; }
+    to { clip-path: inset(0 0 0 100%); opacity: 0; }
+  }
+}
+
+/* Sticky notes */
+[data-theme="sticky"] .canvas[data-structure] .canvas-grid {
+  opacity: .9;
+  background-image: radial-gradient(circle, #8b734740 1.25px, transparent 1.5px),
+    radial-gradient(circle, #8b734733 1px, transparent 1.4px);
+}
+
+[data-theme="sticky"] .canvas[data-structure] .map-node[data-depth] {
+  --paper-color: var(--branch-color, #ffcb26);
+  --node-supporting-text: #443d35;
+  border-radius: 2px 2px 12px 2px;
+  background: var(--node-card-texture), var(--node-card-sheen), var(--note-sheet, color-mix(in srgb, var(--paper-color) 32%, #fffef1));
+}
+
+[data-theme="sticky"] .map-node.blue { --note-sheet: #bde8ff; }
+[data-theme="sticky"] .map-node.green { --note-sheet: #bdf2d2; }
+[data-theme="sticky"] .map-node.purple { --note-sheet: #e4d4ff; }
+[data-theme="sticky"] .map-node.amber { --note-sheet: #ffe0a2; }
+[data-theme="sticky"] .map-node.danger { --note-sheet: #ffcbc6; }
+
+[data-theme="sticky"] .map-node .node-eyebrow {
+  color: color-mix(in srgb, var(--node-accent, var(--color-text)) 44%, var(--color-text));
+}
+
+[data-theme="sticky"] .canvas[data-structure] .map-node[data-depth]:not([aria-pressed="true"], .connection-source, .mcp-highlight) {
+  box-shadow: var(--node-material-shadow);
+  border-color: #65401812;
+}
+
+[data-theme="sticky"] .canvas[data-structure] .map-node.root {
+  background: var(--node-card-texture), var(--node-root-sheen);
+}
+
+[data-theme="sticky"] .canvas[data-structure] .map-node.root :is(.node-title, .node-icon, .node-eyebrow, .node-description, .node-markdown-preview *, input.node-label-input) {
+  color: var(--color-text);
+  border-bottom-color: var(--color-primary);
+}
+
+[data-theme="sticky"] .canvas[data-structure] .map-node[aria-pressed="true"]:not(.connection-source) {
+  box-shadow: var(--node-selected-shadow);
+}
+
+[data-theme="sticky"] .canvas[data-structure] .map-node:nth-child(even)::before {
+  transform: translateX(-50%) rotate(4deg);
+}
+
+[data-theme="sticky"] .canvas:not([data-structure="free"]) .map-node {
+  padding-block: 16px 12px;
+}
+
+[data-theme="sticky"] .preview-tree :is(strong, button:not(:hover, [aria-current="true"])) {
+  border-radius: 2px 2px 8px 2px;
+  box-shadow: var(--node-material-shadow);
+}
+
+[data-theme="sticky"] .preview-tree li button:not(:hover, [aria-current="true"]) {
+  background: color-mix(in srgb, var(--twig) 24%, var(--color-surface));
+}

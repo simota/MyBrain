@@ -14,6 +14,8 @@ export const THEMES = [
   { id: 'blackboard', label: '黒板' },
   { id: 'ascii', label: 'ASCII' },
   { id: 'eink', label: 'E-ink' },
+  { id: 'hacker', label: 'Hacker' },
+  { id: 'sticky', label: '付箋ボード' },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]['id'];
@@ -73,6 +75,8 @@ const PALETTES: Record<ThemeId, Palette> = {
   blackboard: tokens.themes.blackboard,
   ascii: tokens.themes.ascii,
   eink: tokens.themes.eink,
+  hacker: tokens.themes.hacker,
+  sticky: tokens.themes.sticky,
 };
 
 const DEFAULT_FONT_FAMILY = tokens.typography.fontFamily;
@@ -88,6 +92,8 @@ const THEME_FONT_FAMILIES: Record<ThemeId, string> = {
   blackboard: '"Chalkboard SE", "Hiragino Maru Gothic ProN", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif',
   ascii: '"SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", monospace',
   eink: '"Avenir Next", "Helvetica Neue", "Noto Sans JP", system-ui, sans-serif',
+  hacker: '"SF Mono", "Menlo", "Consolas", "Noto Sans Mono CJK JP", monospace',
+  sticky: '"Avenir Next", "Hiragino Maru Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif',
 };
 
 function luminance(hex: string): number | null {

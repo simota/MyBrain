@@ -40,6 +40,82 @@
     }
   },
   "themes": {
+    "hacker": {
+      "background": "#030A10",
+      "surface": "#08151D",
+      "textPrimary": "#E0FFF5",
+      "textSecondary": "#99C9C6",
+      "textMuted": "#78AAA9",
+      "border": "#214049",
+      "borderSoft": "#193842",
+      "primary": "#46FFAB",
+      "primarySoft": "#164937",
+      "primaryTint": "#0D302B",
+      "primaryBorder": "#278761",
+      "success": "#71FFA3",
+      "warning": "#FFD561",
+      "danger": "#FF718F",
+      "purple": "#BD98FF",
+      "focusRingColor": "#79FFCB",
+      "connector": {
+        "stroke": "#347178",
+        "activeStroke": "#46FFAB",
+        "customStroke": "#C584FF",
+        "customActiveStroke": "#E4BAFF",
+        "strokeWidth": "1.6",
+        "activeStrokeWidth": "2.8",
+        "customStrokeWidth": "2",
+        "customActiveStrokeWidth": "3",
+        "customDasharray": "6 4",
+        "shadow": "drop-shadow(0 0 4px #46ffab44)",
+        "depthStrokes": [
+          "#51DFFF",
+          "#46FFAB",
+          "#C78BFF",
+          "#FFD561",
+          "#FF718F",
+          "#A6EF57"
+        ]
+      }
+    },
+    "sticky": {
+      "background": "#F1EADC",
+      "surface": "#FFFCF5",
+      "textPrimary": "#302C25",
+      "textSecondary": "#585044",
+      "textMuted": "#70675B",
+      "border": "#DAD0BF",
+      "borderSoft": "#E5DCCC",
+      "primary": "#18584D",
+      "primarySoft": "#C5E2D2",
+      "primaryTint": "#E1F0E6",
+      "primaryBorder": "#7DAF9F",
+      "success": "#30835F",
+      "warning": "#BF7516",
+      "danger": "#B84644",
+      "purple": "#815198",
+      "focusRingColor": "#114E47",
+      "connector": {
+        "stroke": "#988C76",
+        "activeStroke": "#18584D",
+        "customStroke": "#935BA4",
+        "customActiveStroke": "#6B337B",
+        "strokeWidth": "2",
+        "activeStrokeWidth": "3",
+        "customStrokeWidth": "2.6",
+        "customActiveStrokeWidth": "3.5",
+        "customDasharray": "5 5",
+        "shadow": "none",
+        "depthStrokes": [
+          "#3895CA",
+          "#41AB82",
+          "#AB76D9",
+          "#E79E32",
+          "#E06E75",
+          "#E68858"
+        ]
+      }
+    },
     "dark": {
       "background": "#0B1120",
       "surface": "#18233A",
