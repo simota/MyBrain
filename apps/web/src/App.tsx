@@ -23,7 +23,6 @@ function App() {
         remoteMapId={library.activeCanvas?.remoteMapId}
         remoteRevision={library.activeCanvas?.remoteRevision}
         mcpMapChange={library.lastMcpMapChange}
-        onPersist={library.recordActiveMeta}
         onDraftPersist={library.recordActiveDraft}
         onSync={library.syncActiveCanvas}
         saveStatus={library.activeSaveStatus}

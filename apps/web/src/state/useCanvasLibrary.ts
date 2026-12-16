@@ -4,7 +4,8 @@ import { parseIdeaMapExport } from '../domain/exportContent';
 import { isTreeImport, parseTreeImport } from '../domain/treeImport';
 import { makeRootNode } from '../data/seed';
 import { isLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
-import { MapSaveQueue, sameDraft, type SaveAttempt } from '../lib/mapSaveQueue';
+import { sameDraft } from '../domain/draftJson';
+import { MapSaveQueue, type SaveAttempt } from '../lib/mapSaveQueue';
 import { CanvasStorage, type CanvasIndexEntry } from '../lib/canvasStorage';
 import { buildIdeaMapExport } from '../domain/exportContent';
 import { isRootNode } from '../domain/nodeContent';
@@ -19,14 +20,6 @@ export const UNTITLED_CANVAS_TITLE = '無題のキャンバス';
 
 // The canvas index entry is the storage record's shape; re-exported for existing importers.
 export type { CanvasIndexEntry } from '../lib/canvasStorage';
-
-// Metadata reported by the active canvas's document whenever it autosaves, so the home screen can
-// reflect the DB-backed document without reloading the full map on every keystroke.
-export interface ActiveCanvasMeta {
-  title: string;
-  nodeCount: number;
-  updatedAt: number;
-}
 
 export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'conflict' | 'unconfigured' | 'invalid' | 'too_large';
 export type CanvasImportResult =
@@ -195,7 +188,8 @@ export function useCanvasLibrary() {
     return queue;
   }
 
-  function storeDraft(id: string, draft: LocalIdeaMapDraft) {
+  // `touch` counts looking at the map as recent use, even when its content is unchanged.
+  function storeDraft(id: string, draft: LocalIdeaMapDraft, touch = false) {
     const entry = entriesRef.current.find((item) => item.id === id);
     if (!entry || entry.deleted) return;
     const changed = !sameDraft(drafts.current.get(id), draft);
@@ -204,7 +198,7 @@ export function useCanvasLibrary() {
     drafts.current.set(id, draft);
     updateEntries((items) => items.map((item) => item.id === id ? {
       ...item, title: draft.theme.trim() || UNTITLED_CANVAS_TITLE, nodeCount: draft.nodes.length,
-      updatedAt: changed ? Date.now() : item.updatedAt, dirty: changed || item.dirty === true,
+      updatedAt: changed || touch ? Date.now() : item.updatedAt, dirty: changed || item.dirty === true,
     } : item));
     if (activeId.current === id) setActiveDraft(draft);
     if (draft.hasStarted) setPendingCanvasId((current) => current === id ? null : current);
@@ -416,12 +410,7 @@ export function useCanvasLibrary() {
   }
 
   function recordActiveDraft(draft: LocalIdeaMapDraft) {
-    if (activeCanvasId) storeDraft(activeCanvasId, draft);
-  }
-
-  function recordActiveMeta(meta: ActiveCanvasMeta) {
-    if (!activeCanvasId || followingPeers.current.has(activeCanvasId)) return;
-    updateEntries((items) => items.map((item) => item.id === activeCanvasId ? { ...item, ...meta } : item));
+    if (activeCanvasId) storeDraft(activeCanvasId, draft, true);
   }
 
   const activeEntry = canvases.find((entry) => entry.id === activeCanvasId) ?? null;
@@ -429,7 +418,11 @@ export function useCanvasLibrary() {
   const activeStatus = syncStatusById[activeCanvasId ?? ''] ?? (activeEntry?.remoteMapId && !activeEntry.dirty ? 'synced' as const : undefined);
   return {
     storageError, recoveries,
-    recoveryBackups: storageError ? [...drafts.current].map(([id, draft]) => ({ id, title: draft.theme, raw: JSON.stringify(buildIdeaMapExport(draft), null, 2) })) : [],
+    recoveryBackups: storageError ? [...drafts.current].map(([id, draft]) => ({
+      id, title: draft.theme,
+      // Written out only when the user asks for it, not on every render of every map.
+      get raw() { return JSON.stringify(buildIdeaMapExport(draft), null, 2); },
+    })) : [],
     recoverDraft: (raw: string): CanvasImportResult => {
       try {
         const parsed: unknown = JSON.parse(raw);
@@ -448,7 +441,7 @@ export function useCanvasLibrary() {
     openCanvas, goHome, cancelActiveCanvasCreation,
     markActiveCanvasStarted: () => setPendingCanvasId(null),
     renameCanvas, deleteCanvas, importCanvasExport, syncStatusById,
-    recordActiveMeta, recordActiveDraft,
+    recordActiveDraft,
     syncActiveCanvas: () => activeCanvasId ? syncCanvas(activeCanvasId, true) : Promise.resolve(),
   };
 }

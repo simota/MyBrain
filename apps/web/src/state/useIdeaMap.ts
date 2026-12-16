@@ -3,9 +3,9 @@ import { UNTITLED_CANVAS_TITLE } from './useCanvasLibrary';
 import { promptActions, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
 import { childSlotPosition, computeAutoLayout, type AutoLayoutOptions } from '../domain/autoLayout';
+import { draftJson } from '../domain/draftJson';
 import { localMinuteLabel } from '../domain/commentTime';
 import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
-import { buildHypothesis } from '../domain/hypothesis';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
 import { deriveNodeDisplayMarker, isRootNode, normalizeNodeMarkdownContent } from '../domain/nodeContent';
 import { makeNode } from '../domain/nodeFactory';
@@ -26,7 +26,7 @@ import {
 import { copyText } from '../lib/clipboard';
 import { getDesktopRuntimeConfig } from '../lib/desktopRuntime';
 import { MapSaveQueue, type MapSaveStatus } from '../lib/mapSaveQueue';
-import { isLocalIdeaMapDraft, MAX_NODES, DRAFT_LIMITS, withinTextLimit, utf8Bytes, draftFitsRequest, isNodePosition } from '../domain/draftValidation';
+import { isLocalIdeaMapDraft, MAX_NODES, DRAFT_LIMITS, withinTextLimit, utf8Bytes, ownDraftFitsRequest, isNodePosition } from '../domain/draftValidation';
 
 export type RemoteSaveStatus = MapSaveStatus;
 
@@ -35,17 +35,9 @@ export interface BranchDraft {
   children: BranchDraft[];
 }
 
-// Lightweight metadata the document reports to its owner (the canvas library) on every autosave.
-export interface PersistedCanvasMeta {
-  title: string;
-  nodeCount: number;
-  updatedAt: number;
-}
-
 interface UseIdeaMapOptions {
   initialDraft?: LocalIdeaMapDraft;
-  // Notified on each autosave so the canvas index can track title / node count / recency.
-  onPersist?: (meta: PersistedCanvasMeta) => void;
+  // Called on every autosave with the whole document; its owner (the canvas library) keeps it on this device.
   onDraftPersist?: (draft: LocalIdeaMapDraft) => void;
   remoteMapId?: string;
   remoteRevision?: number;
@@ -87,7 +79,7 @@ function readLegacyLocalDraft(): LocalIdeaMapDraft | undefined {
 }
 
 function writeLegacyLocalDraft(draft: LocalIdeaMapDraft): boolean {
-  try { localStorage.setItem(LEGACY_LOCAL_DRAFT_KEY, JSON.stringify(draft)); return true; }
+  try { localStorage.setItem(LEGACY_LOCAL_DRAFT_KEY, draftJson(draft)); return true; }
   catch { return false; }
 }
 
@@ -137,9 +129,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     () => options.persistenceClient ?? createPersistenceClient(),
     [options.persistenceClient],
   );
-  // Held in a ref so a fresh onPersist identity each render does not re-trigger the autosave effect.
-  const onPersistRef = useRef(options.onPersist);
-  onPersistRef.current = options.onPersist;
+  // Held in a ref so a fresh callback identity each render does not re-trigger the autosave effect.
   const onDraftPersistRef = useRef(options.onDraftPersist);
   onDraftPersistRef.current = options.onDraftPersist;
   const onRemotePersistRef = useRef(options.onRemotePersist);
@@ -230,12 +220,10 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
   const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
   const selectedNodeMarkdownContent = useMemo(() => normalizeMarkdownContent(selectedNode.markdownContent), [selectedNode.markdownContent]);
-  const hypothesis = useMemo(() => buildHypothesis(selectedNode, nodes), [nodes, selectedNode]);
   const currentDraft = useMemo(
     () => buildCurrentDraft({ hasStarted, theme, nodes, connections, nodeComments, selectedNodeId: selectedNode.id, selectedPromptActionId }),
     [connections, hasStarted, nodeComments, nodes, selectedNode.id, selectedPromptActionId, theme],
   );
-  const markdownDraft = useMemo(() => buildExportMarkdown(currentDraft), [currentDraft]);
 
   function acceptEdit(valid: boolean, message: string): boolean {
     setEditingError(valid ? null : message);
@@ -247,7 +235,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   }
 
   function acceptNodes(next: IdeaNode[], nextTheme = theme): boolean {
-    return acceptEdit(draftFitsRequest({ ...currentDraft, nodes: next, theme: nextTheme }), 'キャンバス全体の保存上限（8 MiB）を超えています。本文を短くしてください。');
+    return acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodes: next, theme: nextTheme }), 'キャンバス全体の保存上限（8 MiB）を超えています。本文を短くしてください。');
   }
 
   const currentSnapshot: DocumentSnapshot = {
@@ -270,12 +258,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     if (isDragging.current) return;
 
     if (!hasStarted) return;
-
-    onPersistRef.current?.({
-      title: theme.trim() || UNTITLED_CANVAS_TITLE,
-      nodeCount: nodes.length,
-      updatedAt: Date.now(),
-    });
 
     const draft = currentDraft;
     onDraftPersistRef.current?.(draft);
@@ -832,7 +814,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
         kind: 'custom',
       },
     ];
-    if (!acceptEdit(draftFitsRequest({ ...currentDraft, connections: nextConnections }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
+    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, connections: nextConnections }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
     connectionsRef.current = nextConnections;
     setConnections(nextConnections);
     return true;
@@ -856,7 +838,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
       id: `local-comment-${commentSequence.current}`, nodeId: selectedNode.id, body,
       commenterLabel: '自分', createdAtLabel: localMinuteLabel(new Date()), createdAt: new Date().toISOString(), scope: 'local_note',
     };
-    if (!acceptEdit(draftFitsRequest({ ...currentDraft, nodeComments: [comment, ...nodeComments] }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
+    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodeComments: [comment, ...nodeComments] }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
     setNodeComments((current) => [comment, ...current]);
     return true;
   }
@@ -865,7 +847,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     const body = rawBody.trim();
     if (!body) return false;
     if (!acceptEdit(utf8Bytes(body) <= DRAFT_LIMITS.commentBytes, 'コメントは4,000 UTF-8バイト以内です。')) return false;
-    if (!acceptEdit(draftFitsRequest({ ...currentDraft, nodeComments: nodeComments.map((comment) => comment.id === id ? { ...comment, body } : comment) }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
+    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodeComments: nodeComments.map((comment) => comment.id === id ? { ...comment, body } : comment) }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
 
     const hasComment = nodeComments.some(
       (c) => c.id === id && c.scope === 'local_note' && c.nodeId === selectedNode.id
@@ -897,7 +879,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   }
 
   async function copyMarkdownToClipboard() {
-    return copyText(markdownDraft);
+    return copyText(buildExportMarkdown(currentDraft));
   }
 
   // The library also handles first-time imports; standalone hooks require a remote map.
@@ -920,11 +902,11 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     selectedNodeComments,
     selectedNodeMarkdownContent,
     acceptedCount: acceptedNodes.length,
-    hypothesis,
     remoteSaveStatus: options.saveStatus ?? remoteSaveStatus,
     syncNow,
     currentDraft,
-    markdownDraft,
+    // Built on request: it reads every note of the map, which is too much work to repeat on each edit.
+    buildMarkdownDraft: () => buildExportMarkdown(currentDraft),
     selectedPromptAction,
     selectedPromptActionId,
     pendingEditNodeId,

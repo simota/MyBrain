@@ -14,7 +14,7 @@ import { structureInsights } from '../../domain/structureInsights';
 import { ancestorIds, buildTree, type StructureView } from '../../domain/treeStructure';
 import { readCanvasViewState, writeCanvasViewState, type CanvasViewState } from '../../lib/canvasViewState';
 import { StructureIcon, structureViews } from './structureViews';
-import { type PersistedCanvasMeta, type RemoteSaveStatus, useIdeaMap } from '../../state/useIdeaMap';
+import { type RemoteSaveStatus, useIdeaMap } from '../../state/useIdeaMap';
 import type { LocalIdeaMapDraft, MapChangeEvent, RemoteMapRef } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
@@ -28,7 +28,6 @@ interface WorkspaceProps {
   remoteMapId?: string;
   remoteRevision?: number;
   mcpMapChange?: MapChangeEvent | null;
-  onPersist: (meta: PersistedCanvasMeta) => void;
   onDraftPersist: (draft: LocalIdeaMapDraft) => void;
   onRemotePersist?: (remote: RemoteMapRef) => void;
   onSync?: () => void;
@@ -40,8 +39,8 @@ interface WorkspaceProps {
   onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
 }
 
-export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
-  const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus });
+export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision, mcpMapChange, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+  const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onDraftPersist, onRemotePersist, onSync, saveStatus });
   const { deletion, deleteNode, undoDeletion, dismissDeletion } = useDeletionNotice(ideaMap);
   const [offlineNoticeClosed, setOfflineNoticeClosed] = useState(false);
   // Retries pass through "saving" every few seconds; the notice stays put until a save gets through.

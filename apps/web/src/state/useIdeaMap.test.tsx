@@ -204,7 +204,7 @@ describe('useIdeaMap', () => {
       expect(result.current.updateNodeMarkdown('faq', '更新した本文')).toBe(true);
     });
     expect(result.current.nodes.find((node) => node.id === 'faq')?.description).toBe('既存説明');
-    expect(result.current.markdownDraft).toContain('更新した本文');
+    expect(result.current.buildMarkdownDraft()).toContain('更新した本文');
 
     act(() => {
       expect(result.current.updateNodeMarkdown('faq', '')).toBe(true);
@@ -823,12 +823,12 @@ describe('useIdeaMap', () => {
       result.current.startTheme('教育現場の業務改善');
     });
 
-    expect(result.current.markdownDraft).toContain('# 教育現場の業務改善');
-    expect(result.current.markdownDraft).toContain('## 概要');
-    expect(result.current.markdownDraft).toContain('## 仮説');
-    expect(result.current.markdownDraft).toContain('## マップ');
-    expect(result.current.markdownDraft).toContain('教育現場の業務改善');
-    expect(result.current.markdownDraft).toContain('## 次の実験アクション');
+    expect(result.current.buildMarkdownDraft()).toContain('# 教育現場の業務改善');
+    expect(result.current.buildMarkdownDraft()).toContain('## 概要');
+    expect(result.current.buildMarkdownDraft()).toContain('## 仮説');
+    expect(result.current.buildMarkdownDraft()).toContain('## マップ');
+    expect(result.current.buildMarkdownDraft()).toContain('教育現場の業務改善');
+    expect(result.current.buildMarkdownDraft()).toContain('## 次の実験アクション');
   });
 
   test('includes markdown body in the Markdown draft', () => {
@@ -838,9 +838,9 @@ describe('useIdeaMap', () => {
       result.current.updateNodeMarkdown('faq', '### 根拠\n3社がFAQ工数を課題に挙げた\n\n| 項目 | 値 |\n| --- | --- |\n| 削減時間 | 30% |');
     });
 
-    expect(result.current.markdownDraft).toContain('## 選択ノード本文');
-    expect(result.current.markdownDraft).toContain('### 根拠');
-    expect(result.current.markdownDraft).toContain('| 項目 | 値 |');
+    expect(result.current.buildMarkdownDraft()).toContain('## 選択ノード本文');
+    expect(result.current.buildMarkdownDraft()).toContain('### 根拠');
+    expect(result.current.buildMarkdownDraft()).toContain('| 項目 | 値 |');
   });
 
   test('starts with an empty undo/redo history', () => {

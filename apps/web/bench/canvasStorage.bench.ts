@@ -1,6 +1,6 @@
 import { bench, describe } from 'vitest';
 import { CanvasStorage, type CanvasIndexEntry } from '../src/lib/canvasStorage';
-import { sameDraft } from '../src/lib/mapSaveQueue';
+import { sameDraft } from '../src/domain/draftJson';
 import type { LocalIdeaMapDraft } from '../src/lib/persistence';
 
 // Every committed edit writes the active canvas record (draft + index entry) to localStorage and

@@ -1,5 +1,8 @@
 import { promptActions } from '../data/constants';
+import { draftBytes, utf8Bytes } from './draftJson';
 import type { LocalIdeaMapDraft, NodeTone, NodeType } from './types';
+
+export { utf8Bytes } from './draftJson';
 
 export const MAX_NODES = 200;
 export const MAX_DRAFT_JSON_BYTES = 8 * 1024 * 1024;
@@ -7,8 +10,10 @@ export const MAX_DRAFT_JSON_BYTES = 8 * 1024 * 1024;
 // beyond that cannot hold a valid draft and is refused before it is read into memory.
 export const MAX_IMPORT_FILE_BYTES = 4 * MAX_DRAFT_JSON_BYTES;
 export const DRAFT_LIMITS = { label: 120, description: 1000, icon: 40, subitems: 10, markdownBytes: 20_000, commentBytes: 4000 } as const;
-export const utf8Bytes = (value: string) => new TextEncoder().encode(value).length;
 export const withinTextLimit = (value: string, max: number) => [...value].length <= max;
+/** The same limit for a draft the app built itself, whose unchanged parts need no second look. */
+export const ownDraftFitsRequest = (draft: LocalIdeaMapDraft) => draftBytes(draft) <= MAX_DRAFT_JSON_BYTES;
+/** For data from outside, which may not even serialise. */
 export function draftFitsRequest(value: unknown): boolean {
   try { return utf8Bytes(JSON.stringify(value)) <= MAX_DRAFT_JSON_BYTES; } catch { return false; }
 }

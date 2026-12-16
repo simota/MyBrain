@@ -1,4 +1,6 @@
+import { draftJson } from '../domain/draftJson';
 import { isLocalIdeaMapDraft } from '../domain/draftValidation';
+import { fromDelta, toDelta } from './draftDelta';
 import type { SaveAttempt } from './mapSaveQueue';
 import type { LocalIdeaMapDraft } from './persistence';
 
@@ -32,6 +34,8 @@ interface Snapshot { entry: CanvasIndexEntry; raw: string | null; previous?: str
 export class CanvasStorage {
   error: string | null = null;
   private heads = new Map<string, string>();
+  // Off once space has run out: from then on the second copy of each map gives way to the first.
+  private mirroring = true;
   private clock = 0;
 
   private failed() {
@@ -73,7 +77,7 @@ export class CanvasStorage {
         if (raw === null) continue;
         try {
           const value: unknown = JSON.parse(raw);
-          const entry = record(value) ? readEntry(value.entry) : null;
+          const entry = record(value) ? readEntry(value.delta === true ? withFullDrafts(value.entry, value.raw) : value.entry) : null;
           if (!record(value) || !entry || (value.raw !== null && typeof value.raw !== 'string') || typeof value.writtenAt !== 'number') throw new Error('record shape');
           snapshots.set(key, { entry, raw: value.raw as string | null, writtenAt: value.writtenAt, ...(typeof value.previous === 'string' ? { previous: value.previous } : {}) });
         } catch {
@@ -122,7 +126,8 @@ export class CanvasStorage {
     try {
       const previous = this.heads.get(entry.id);
       // Metadata updates must never replace an unreadable draft with an empty value.
-      let raw = draft ? JSON.stringify(draft) : null;
+      const json = draft && draftJson(draft);
+      let raw = json ?? null;
       if (!draft && !entry.deletionComplete) {
         if (previous) {
           const stored: unknown = JSON.parse(localStorage.getItem(previous) ?? 'null');
@@ -131,21 +136,72 @@ export class CanvasStorage {
       }
       const key = `${PREFIX}${crypto.randomUUID()}`;
       this.clock = Math.max(Date.now(), this.clock + 1);
-      const snapshot: Snapshot = { entry, raw, previous, writtenAt: this.clock };
-      localStorage.setItem(key, JSON.stringify(snapshot));
+      const snapshot = { entry: draft ? withDeltas(entry, draft) : entry, raw, previous, writtenAt: this.clock, ...(draft ? { delta: true } : {}) };
+      const value = JSON.stringify(snapshot);
+      try { localStorage.setItem(key, value); }
+      catch (error) {
+        if (!this.dropMirrors()) throw error;
+        localStorage.setItem(key, value);
+      }
       this.heads.set(entry.id, key);
       if (previous) localStorage.removeItem(previous);
       // Retain the v1 mirror for migration/downgrade. It is no longer the source of the index.
-      if (draft && !entry.deleted) localStorage.setItem(legacyKey(entry.id), JSON.stringify(draft));
       if (entry.deleted) localStorage.removeItem(legacyKey(entry.id));
+      else if (json !== undefined) this.mirror(entry.id, json);
       return true;
     } catch { this.failed(); return false; }
   }
 
+  // The map is already stored when this runs, so a mirror that does not fit is no loss; a stale one would be.
+  private mirror(id: string, json: string) {
+    if (this.mirroring) {
+      try { localStorage.setItem(legacyKey(id), json); return; }
+      catch { this.mirroring = false; }
+    }
+    localStorage.removeItem(legacyKey(id));
+  }
+
+  // Frees the space taken by v1 mirrors, only where a current record holds exactly the same map.
+  private dropMirrors(): boolean {
+    this.mirroring = false;
+    let dropped = false;
+    for (const [id, key] of this.heads) {
+      const mirror = localStorage.getItem(legacyKey(id));
+      if (mirror === null) continue;
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (!record(stored) || stored.raw !== mirror) continue;
+      localStorage.removeItem(legacyKey(id));
+      dropped = true;
+    }
+    return dropped;
+  }
+
   mirrorIndex(entries: CanvasIndexEntry[]) {
-    try { localStorage.setItem(INDEX, JSON.stringify({ version: 1, activeId: null, canvases: entries })); }
+    // The maps of saves in flight stay in the records; the index only lists.
+    const canvases = entries.map(({ importDraft: _importDraft, saveAttempt: _saveAttempt, ...entry }) => entry);
+    try { localStorage.setItem(INDEX, JSON.stringify({ version: 1, activeId: null, canvases })); }
     catch { this.failed(); }
   }
+}
+
+function withDeltas(entry: CanvasIndexEntry, base: LocalIdeaMapDraft) {
+  return {
+    ...entry,
+    ...(entry.importDraft ? { importDraft: toDelta(entry.importDraft, base) } : {}),
+    ...(entry.saveAttempt ? { saveAttempt: { ...entry.saveAttempt, draft: toDelta(entry.saveAttempt.draft, base) } } : {}),
+  };
+}
+
+function withFullDrafts(entry: unknown, raw: unknown): unknown {
+  if (!record(entry) || typeof raw !== 'string' || (!entry.importDraft && !entry.saveAttempt)) return entry;
+  let base: unknown;
+  // An unreadable map is reported as such by the reader; its deltas simply fail validation.
+  try { base = JSON.parse(raw); } catch { return entry; }
+  return {
+    ...entry,
+    importDraft: fromDelta(entry.importDraft, base),
+    ...(record(entry.saveAttempt) ? { saveAttempt: { ...entry.saveAttempt, draft: fromDelta(entry.saveAttempt.draft, base) } } : {}),
+  };
 }
 
 function readEntry(value: unknown): CanvasIndexEntry | null {
