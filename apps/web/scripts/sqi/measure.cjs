@@ -93,7 +93,7 @@ async function snap(page, name, record) {
 }
 
 async function startCanvas(page) {
-  await page.getByRole('button', { name: /思考実験を始める/ }).click();
+  await page.getByRole('button', { name: /新しいマップを作る/ }).click();
   await page.locator('#theme-input').fill(THEME_NAME);
   await page.locator('#theme-input').press('Enter');
   await page.locator('.map-node').first().waitFor();
@@ -113,10 +113,10 @@ async function startCanvas(page) {
       const p = `${vpName}-${theme}`;
       const t0 = Date.now();
       await page.goto(BASE, { waitUntil: 'load' });
-      await page.getByRole('button', { name: /思考実験を始める/ }).waitFor();
+      await page.getByRole('button', { name: /新しいマップを作る/ }).waitFor();
       if (vpName === 'desktop' && theme === 'default') perf.homeReadyMs = Date.now() - t0;
       await snap(page, `${p}-01-home-empty`, record);
-      await page.getByRole('button', { name: /思考実験を始める/ }).click();
+      await page.getByRole('button', { name: /新しいマップを作る/ }).click();
       await page.locator('#theme-input').waitFor();
       await snap(page, `${p}-02-theme-start`, record);
       await page.locator('#theme-input').fill(THEME_NAME);
@@ -138,7 +138,7 @@ async function startCanvas(page) {
       await snap(page, `${p}-03-workspace`, record);
       if (vpName === 'desktop') record[`${p}-03-workspace`].focus = await focusAudit(page);
       // Search drawer
-      await page.getByRole('button', { name: '思考実験を検索' }).click().catch(() => {});
+      await page.getByRole('button', { name: 'アウトラインと検索' }).click().catch(() => {});
       await snap(page, `${p}-04-search-drawer`, record);
       await page.getByRole('button', { name: 'ドロワーを閉じる' }).click().catch(() => {});
       // Settings drawer
@@ -150,7 +150,7 @@ async function startCanvas(page) {
       await snap(page, `${p}-06-export`, record);
       await page.getByRole('button', { name: '出力を閉じる' }).click().catch(() => {});
       // Home with one canvas
-      await page.getByRole('button', { name: /キャンバス一覧/ }).first().click();
+      await page.getByRole('button', { name: /マップ一覧/ }).first().click();
       await page.locator('.canvas-card').first().waitFor();
       await snap(page, `${p}-07-home-list`, record);
       if (vpName === 'desktop') record[`${p}-07-home-list`].focus = await focusAudit(page);

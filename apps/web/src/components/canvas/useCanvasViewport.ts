@@ -6,6 +6,8 @@
  * by the caller (MindMapCanvas) so this hook does not own the DOM ref.
  */
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import tokens from '../../../design_tokens.json';
+import type { TreeLayout } from '../../domain/treeLayout';
 import { type IdeaNode } from '../../domain/types';
 import {
   IDENTITY_VIEWPORT,
@@ -36,6 +38,9 @@ interface UseCanvasViewportOptions {
   nodes: IdeaNode[];
   selectedNodeId: string;
   showDetails: boolean;
+  // Extent of an auto-arranged tree in map px. When given, fit-to-view frames it instead of the
+  // nodes' stored positions.
+  treeBounds?: TreeLayout['bounds'] | null;
 }
 
 interface UseCanvasViewportResult {
@@ -50,18 +55,21 @@ interface UseCanvasViewportResult {
     originPanY: number;
   } | null>;
   handleZoomButton: (factor: number) => void;
-  fitView: () => void;
+  // `keepReadable` is the map-px point to centre on when framing everything would make text illegible.
+  fitView: (options?: { keepReadable?: { x: number; y: number } }) => void;
   cycleFocusMode: (selectedBase?: LinkPoint | null) => void;
   // Pan the viewport so that `base` (identity-space center) is centred on screen,
   // but only when it is currently off-screen. No-ops when already visible.
   revealNode: (base: LinkPoint) => void;
+  // Pan just far enough to bring a map-px rectangle fully on screen.
+  revealBox: (box: { x: number; y: number; width: number; height: number }) => void;
   focusNode: (base: LinkPoint, mode?: FocusViewportMode) => void;
   handleCanvasPointerDown: (event: PointerEvent<HTMLElement>) => void;
   handleCanvasPointerMove: (event: PointerEvent<HTMLElement>) => void;
   handleCanvasPointerEnd: (event: PointerEvent<HTMLElement>) => void;
 }
 
-export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetails }: UseCanvasViewportOptions): UseCanvasViewportResult {
+export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetails, treeBounds }: UseCanvasViewportOptions): UseCanvasViewportResult {
   const [viewport, setViewport] = useState<Viewport>(IDENTITY_VIEWPORT);
   const [focusMode, setFocusMode] = useState<FocusViewportMode>('off');
   const [isPanning, setIsPanning] = useState(false);
@@ -108,11 +116,29 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
   // this also runs right after auto-layout while cards are still gliding into place; card sizes come
   // from the rendered layout box (unaffected by the glide or by viewport transforms), with the model
   // size for a card not rendered yet. Falls back to the identity viewport when there is nothing to fit.
-  function fitView() {
+  function fitView(options: { keepReadable?: { x: number; y: number } } = {}) {
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0 || nodes.length === 0) {
       setViewport(IDENTITY_VIEWPORT);
+      return;
+    }
+
+    if (treeBounds) {
+      const spanWidth = Math.max(treeBounds.right - treeBounds.left, 1);
+      const spanHeight = Math.max(treeBounds.bottom - treeBounds.top, 1);
+      // Keep clear of the controls floating over the canvas's top and bottom edges.
+      const { inline, top, bottom } = tokens.tree.fitInset;
+      const fitting = Math.min((rect.width - inline * 2) / spanWidth, (rect.height - top - bottom) / spanHeight);
+      // Opening a large map at a size nobody can read helps no one: show the part being worked on instead.
+      const center = options.keepReadable && fitting < tokens.tree.readableZoom
+        ? { zoom: tokens.tree.readableZoom, ...options.keepReadable }
+        : { zoom: clamp(fitting, MIN_ZOOM, FIT_MAX_ZOOM), x: (treeBounds.left + treeBounds.right) / 2, y: (treeBounds.top + treeBounds.bottom) / 2 };
+      setViewport({
+        zoom: center.zoom,
+        panX: rect.width / 2 - center.x * center.zoom,
+        panY: (rect.height + top - bottom) / 2 - center.y * center.zoom,
+      });
       return;
     }
 
@@ -166,6 +192,23 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
       if (isNodeVisible(base, current, size)) return current;
       const { dx, dy } = panDeltaToCenter(base, current, size);
       return { ...current, panX: current.panX + dx, panY: current.panY + dy };
+    });
+  }
+
+  function revealBox(box: { x: number; y: number; width: number; height: number }) {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    const shift = (start: number, length: number, limit: number) => {
+      const margin = Math.min(tokens.tree.revealMargin, Math.max((limit - length) / 2, 0));
+      if (start < margin) return margin - start;
+      if (start + length > limit - margin) return limit - margin - start - length;
+      return 0;
+    };
+    setViewport((current) => {
+      const dx = shift(box.x * current.zoom + current.panX, box.width * current.zoom, rect.width);
+      const dy = shift(box.y * current.zoom + current.panY, box.height * current.zoom, rect.height);
+      return dx === 0 && dy === 0 ? current : { ...current, panX: current.panX + dx, panY: current.panY + dy };
     });
   }
 
@@ -239,6 +282,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     fitView,
     cycleFocusMode,
     revealNode,
+    revealBox,
     focusNode,
     handleCanvasPointerDown,
     handleCanvasPointerMove,

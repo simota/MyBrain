@@ -24,7 +24,7 @@ describe('CanvasHome', () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: /思考実験を始める/ }));
+    await userEvent.click(screen.getByRole('button', { name: /新しいマップを作る/ }));
 
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
@@ -59,7 +59,7 @@ describe('CanvasHome', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: /思考実験を始める/ });
+    const button = screen.getByRole('button', { name: /新しいマップを作る/ });
     expect(button).toBeDisabled();
     expect(screen.getByRole('status')).toHaveTextContent('ローカルDBに接続できません');
 

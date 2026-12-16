@@ -6,6 +6,8 @@ import { cssVars } from './cssVars';
 import { colorVarsForTheme, DEFAULT_THEME, isThemeId, readableTextColor, SEMANTIC_DISPLAY_TOKEN_KEYS, THEMES } from './themes';
 
 const appCss = readFileSync(resolve(process.cwd(), 'src/App.css'), 'utf8');
+const structureCss = readFileSync(resolve(process.cwd(), 'src/structure.css'), 'utf8');
+const allCss = `${appCss}\n${structureCss}`;
 
 function luminance(hex: string): number {
   const match = /^#([0-9a-fA-F]{6})$/.exec(hex);
@@ -188,9 +190,9 @@ describe('colorVarsForTheme', () => {
     const defined = new Set([
       ...Object.keys(cssVars),
       ...Object.keys(colorVarsForTheme(DEFAULT_THEME)),
-      ...[...appCss.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((match) => match[1]),
+      ...[...allCss.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((match) => match[1]),
     ]);
-    const readWithoutFallback = [...appCss.matchAll(/var\((--[a-z0-9-]+)\s*\)/g)].map((match) => match[1]);
+    const readWithoutFallback = [...allCss.matchAll(/var\((--[a-z0-9-]+)\s*\)/g)].map((match) => match[1]);
     expect([...new Set(readWithoutFallback.filter((name) => !defined.has(name)))]).toEqual([]);
   });
 });
@@ -252,9 +254,7 @@ describe('top bar responsive layout', () => {
     expect(appCss).toMatch(/@media \(max-width: 1180px\)\s*\{[\s\S]*\.top-bar\s*\{[\s\S]*overflow-x: auto;/);
   });
 
-  it('keeps display filter labels visible by letting only the tab group shrink', () => {
-    expect(appCss).toMatch(/\.display-filter-tabs\s*\{[\s\S]*flex: 0 1 420px;[\s\S]*min-width: 0;/);
-    expect(appCss).toMatch(/\.display-filter-tabs \.display-filter-tab\s*\{[\s\S]*flex: 1 1 0;[\s\S]*min-width: 0;/);
-    expect(appCss).toMatch(/@media \(max-width: 1180px\)\s*\{[\s\S]*\.display-filter-tabs\s*\{[\s\S]*min-width: 240px;/);
+  it('keeps the current view named when the switch shrinks to icons', () => {
+    expect(structureCss).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.structure-switch button:not\(\[aria-pressed="true"\]\) span/);
   });
 });

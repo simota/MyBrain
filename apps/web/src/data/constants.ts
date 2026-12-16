@@ -7,15 +7,18 @@ export interface DisplayFilter {
 }
 
 export const displayFilters: DisplayFilter[] = [
-  { id: 'parents', label: '主要', description: '中心テーマと主要ノードだけを表示' },
-  { id: 'children', label: '子まで', description: '主要ノードと直下のノードまで表示' },
-  { id: 'all', label: 'すべて', description: '正式ノードをすべて表示' },
+  { id: 'parents', label: '1階層', description: 'テーマと主要な枝だけを表示' },
+  { id: 'children', label: '2階層', description: '主要な枝とその直下まで表示' },
+  { id: 'all', label: 'すべて', description: 'すべての階層を表示' },
 ];
 
+// Deepest level each filter draws; the theme is level 0.
+export const displayFilterMaxDepth: Record<DisplayFilterId, number> = { parents: 1, children: 2, all: Infinity };
+
 // Left rail items. `id` is a stable key for wiring/active state; `label` is the visible glyph/text.
-// `add` and `idea` are momentary actions (they act and keep the map view active); `map`/`search`/
-// `memo`/`settings` toggle the canvas view or a side drawer.
-export type NavItemId = 'add' | 'map' | 'idea' | 'memo' | 'search';
+// `add` is a momentary action (it acts and keeps the map view active); `map`/`search`/`memo`/
+// `settings` toggle the canvas view or a side drawer.
+export type NavItemId = 'add' | 'map' | 'memo' | 'search';
 
 export interface NavItem {
   id: NavItemId;
@@ -24,11 +27,10 @@ export interface NavItem {
 }
 
 export const navItems: NavItem[] = [
-  { id: 'add', label: '＋', hint: '正式ノードを追加' },
-  { id: 'map', label: 'キャンバス', hint: '思考キャンバス' },
-  { id: 'idea', label: '次へ', hint: '次の思考実験へ移動' },
-  { id: 'memo', label: 'メモ', hint: '選択実験案のメモ' },
-  { id: 'search', label: '検索', hint: '思考実験を検索' },
+  { id: 'add', label: '追加', hint: '選択ノードに子を追加' },
+  { id: 'map', label: 'マップ', hint: 'マップだけを表示' },
+  { id: 'search', label: '一覧', hint: 'アウトラインと検索' },
+  { id: 'memo', label: 'メモ', hint: '選択ノードのメモ' },
 ];
 
 export type PromptActionId =

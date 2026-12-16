@@ -180,7 +180,7 @@ export function captureCanvasSvg(canvasElement: HTMLElement): string {
 
   clone
     .querySelectorAll(
-      '.canvas-history-controls, .canvas-zoom-controls, .shortcut-help-overlay, .node-context-menu, .add-child-handle, .connect-handle',
+      '.canvas-history-controls, .canvas-zoom-controls, .shortcut-help-overlay, .node-context-menu, .add-child-handle, .connect-handle, .structure-dock, .canvas-view-options, .drop-indicator, .branch-toggle[aria-expanded="true"]',
     )
     .forEach((node) => node.remove());
   removeBlurEffects(clone);
@@ -402,7 +402,8 @@ function canvasContentBounds(canvasElement: HTMLElement, origin: DOMRect) {
     const box = element.getBoundingClientRect();
     boxes.push({ left: box.left - origin.left, top: box.top - origin.top, width: box.width, height: box.height });
   });
-  canvasElement.querySelectorAll<SVGGraphicsElement>('.map-links path').forEach((path) => {
+  // Tree-view connectors sit in a transformed group and never reach past the cards they join.
+  canvasElement.querySelectorAll<SVGGraphicsElement>('.map-links > path').forEach((path) => {
     const box = path.getBBox();
     boxes.push({ left: box.x, top: box.y, width: box.width, height: box.height });
   });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { displayFilters, type DisplayFilterId } from '../../data/constants';
 import type { IdeaNode, NodeComment } from '../../domain/types';
+import { ancestorIds, buildTree, outlineOrder } from '../../domain/treeStructure';
 import { THEMES, type ThemeId } from '../../theme/themes';
 
 export type DrawerKind = 'search' | 'memo' | 'settings';
@@ -9,6 +10,7 @@ export type SettingsPanelChoice = 'detail' | 'mini' | 'closed';
 interface NavDrawerProps {
   kind: DrawerKind;
   nodes: IdeaNode[];
+  selectedNodeId: string;
   selectedNodeLabel: string;
   selectedNodeComments: NodeComment[];
   theme: ThemeId;
@@ -27,14 +29,15 @@ interface NavDrawerProps {
 }
 
 const DRAWER_TITLES: Record<DrawerKind, string> = {
-  search: '思考実験を検索',
-  memo: '選択実験案メモ',
+  search: 'アウトライン',
+  memo: '選択ノードのメモ',
   settings: '設定',
 };
 
 export function NavDrawer({
   kind,
   nodes,
+  selectedNodeId,
   selectedNodeLabel,
   selectedNodeComments,
   theme,
@@ -60,7 +63,7 @@ export function NavDrawer({
         </button>
       </header>
 
-      {kind === 'search' ? <SearchDrawer nodes={nodes} onSelectNode={onSelectNode} onClose={onClose} /> : null}
+      {kind === 'search' ? <SearchDrawer nodes={nodes} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} onClose={onClose} /> : null}
       {kind === 'memo' ? (
         <MemoDrawer
           selectedNodeLabel={selectedNodeLabel}
@@ -88,19 +91,27 @@ export function NavDrawer({
 
 function SearchDrawer({
   nodes,
+  selectedNodeId,
   onSelectNode,
   onClose,
 }: {
   nodes: IdeaNode[];
+  selectedNodeId: string;
   onSelectNode: (nodeId: string) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
   const trimmed = query.trim().toLocaleLowerCase();
   const results = useMemo(() => {
-    if (!trimmed) return nodes;
-    return nodes.filter(
-      (node) =>
+    const tree = buildTree(nodes);
+    const entries = outlineOrder(tree).map((id) => ({
+      node: tree.nodeById.get(id)!,
+      depth: tree.depthOf.get(id) ?? 0,
+      path: ancestorIds(tree, id).map((ancestor) => tree.nodeById.get(ancestor)!.label).join(' › '),
+    }));
+    if (!trimmed) return entries;
+    return entries.filter(
+      ({ node }) =>
         node.label.toLocaleLowerCase().includes(trimmed) ||
         (node.description?.toLocaleLowerCase().includes(trimmed) ?? false),
     );
@@ -111,28 +122,30 @@ function SearchDrawer({
       <input
         type="search"
         className="nav-drawer-search"
-        aria-label="思考実験検索キーワード"
-        placeholder="実験案名で検索"
+        aria-label="ノードを検索"
+        placeholder="ノード名や概要で検索"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         autoFocus
       />
       {results.length === 0 ? (
-        <p className="nav-drawer-empty">一致する思考実験がありません。</p>
+        <p className="nav-drawer-empty">一致するノードがありません。</p>
       ) : (
-        <ul className="nav-drawer-results" aria-label="検索結果">
-          {results.map((node) => (
-            <li key={node.id}>
+        <ul className="nav-drawer-results" aria-label={trimmed ? '検索結果' : 'アウトライン'} data-outline={trimmed ? undefined : 'true'}>
+          {results.map(({ node, depth, path }) => (
+            <li key={node.id} style={trimmed ? undefined : { paddingInlineStart: `${Math.min(depth, 6) * 14}px` }}>
               <button
                 type="button"
                 className="nav-drawer-result"
+                aria-current={node.id === selectedNodeId ? 'true' : undefined}
                 onClick={() => {
                   onSelectNode(node.id);
                   onClose();
                 }}
               >
                 <span className="nav-drawer-result-label">{node.label}</span>
-                {node.description ? <span className="nav-drawer-result-desc">{node.description}</span> : null}
+                {trimmed && path ? <span className="nav-drawer-result-desc">{path}</span> : null}
+                {trimmed && node.description ? <span className="nav-drawer-result-desc">{node.description}</span> : null}
               </button>
             </li>
           ))}
@@ -202,7 +215,7 @@ function MemoDrawer({
 
   return (
     <div className="nav-drawer-body">
-      <p className="nav-drawer-context">対象実験案: {selectedNodeLabel}</p>
+      <p className="nav-drawer-context">対象: {selectedNodeLabel}</p>
       <form className="nav-drawer-memo-form" onSubmit={handleSubmit}>
         <label htmlFor="nav-drawer-memo-input">メモを追加</label>
         <textarea
@@ -217,7 +230,7 @@ function MemoDrawer({
       </form>
       <p className="nav-drawer-status" role="status">{notice}</p>
       {selectedNodeComments.length === 0 ? (
-        <p className="nav-drawer-empty">この実験案のメモはまだありません。</p>
+        <p className="nav-drawer-empty">このノードのメモはまだありません。</p>
       ) : (
         <ul className="nav-drawer-memo-list" aria-label="メモ一覧">
           {selectedNodeComments.map((comment) => {
@@ -324,8 +337,8 @@ function SettingsDrawer({
       </section>
 
       <section className="settings-section" aria-labelledby="settings-display-title">
-        <h3 id="settings-display-title">思考キャンバス表示</h3>
-        <div className="settings-button-grid" role="group" aria-label="設定 表示フィルター">
+        <h3 id="settings-display-title">マップの表示</h3>
+        <div className="settings-button-grid" role="group" aria-label="設定 表示する階層">
           {displayFilters.map((item) => (
             <button
               key={item.id}

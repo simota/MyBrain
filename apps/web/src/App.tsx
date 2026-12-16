@@ -18,6 +18,7 @@ function App() {
     return (
       <>{recovery}<Workspace
         key={`${library.activeCanvasId}:${library.activeDraftVersion}`}
+        canvasId={library.activeCanvasId}
         initialDraft={library.activeDraft}
         remoteMapId={library.activeCanvas?.remoteMapId}
         remoteRevision={library.activeCanvas?.remoteRevision}

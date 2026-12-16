@@ -1,0 +1,760 @@
+/* Mind map / logic tree: the auto-arranged views, the controls that build the tree, and the chrome
+   around them. Cards are flat here — the connectors and the level carry the structure, so shadows and
+   selection growth from the free view are switched off. */
+
+/* ---- Top bar ---------------------------------------------------------- */
+.structure-switch {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  margin: 0 auto;
+  padding: 3px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.structure-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 0 var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.structure-switch button:hover {
+  color: var(--color-text);
+}
+
+.structure-switch button[aria-pressed="true"] {
+  color: var(--color-primary);
+  font-weight: var(--weight-bold);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-e1);
+}
+
+.workspace-title {
+  flex: 0 1 auto;
+}
+
+.nav-item {
+  align-content: center;
+  gap: 3px;
+}
+
+.nav-item-label {
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* ---- Canvas surface --------------------------------------------------- */
+.canvas:not([data-structure="free"]) .canvas-grid {
+  opacity: 0.22;
+}
+
+.canvas:not([data-structure="free"]) .map-node {
+  --line: var(--node-accent, var(--branch-color, var(--color-border)));
+  width: max-content;
+  min-width: 72px;
+  max-width: max(var(--node-card-max-width, 0px), var(--tree-node-max-width));
+  min-height: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  background:
+    linear-gradient(var(--node-tint, transparent), var(--node-tint, transparent)),
+    var(--node-card-sheen),
+    var(--node-surface, var(--color-surface));
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  backdrop-filter: none;
+  --node-scale: 1;
+}
+
+.canvas:not([data-structure="free"]) .map-node .node-title {
+  font-weight: inherit;
+  line-height: var(--leading-snug);
+}
+
+.canvas:not([data-structure="free"]) .map-node::before {
+  display: none;
+}
+
+.canvas:not([data-structure="free"]) .map-node:hover {
+  --node-hover-y: 0px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+.canvas:not([data-structure="free"]) .map-node.root {
+  max-width: var(--tree-root-max-width);
+  padding: var(--space-3) var(--space-5);
+  color: var(--color-surface);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-extrabold);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.canvas:not([data-structure="free"]) .map-node.root :is(.node-title, .node-icon, .node-eyebrow, .node-description, .node-markdown-preview, .node-markdown-preview *, small) {
+  color: var(--color-surface);
+}
+
+.canvas:not([data-structure="free"]) .map-node[aria-pressed="true"] {
+  z-index: 4;
+  border-color: var(--node-selected-border, var(--color-primary));
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 5px color-mix(in srgb, var(--color-primary) 62%, transparent);
+}
+
+/* The selection ring already marks the focused card; a second outline around it would be noise. */
+.canvas:not([data-structure="free"]) .map-node[aria-pressed="true"]:focus-visible {
+  outline: 2px solid var(--node-focus-ring, var(--color-focus-ring));
+  outline-offset: 5px;
+}
+
+.canvas:not([data-structure="free"]) .map-node.mcp-highlight {
+  box-shadow: 0 0 0 3px var(--node-mcp-border);
+}
+
+.canvas:not([data-structure="free"]) .map-node.connection-source {
+  border-color: var(--node-connection-source);
+  box-shadow: 0 0 0 4px var(--node-connection-source-ring);
+}
+
+.canvas:not([data-structure="free"]) .map-node.dragging {
+  z-index: 8;
+  filter: opacity(0.55);
+  pointer-events: none;
+}
+
+.map-node input.node-label-input {
+  field-sizing: content;
+  min-width: 7em;
+  max-width: 100%;
+}
+
+.canvas:not([data-structure="free"]) .map-node.root input.node-label-input {
+  color: var(--color-surface);
+  border-bottom-color: var(--color-surface);
+}
+
+/* Mind map: each main branch owns a hue, strongest next to the theme and lighter further out. */
+.canvas[data-structure="mindmap"] .map-node.root {
+  border-radius: var(--radius-xl);
+}
+
+.canvas[data-structure="mindmap"] .map-node[data-depth="1"] {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  background:
+    linear-gradient(color-mix(in srgb, var(--line) 26%, transparent), color-mix(in srgb, var(--line) 26%, transparent)),
+    var(--node-surface, var(--color-surface));
+  border-width: 2px;
+  border-radius: var(--radius-lg);
+}
+
+.canvas[data-structure="mindmap"] .map-node:not([data-depth="0"], [data-depth="1"], [aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--line) 62%, transparent);
+}
+
+/* Logic tree: square-cornered cards in even columns, read left to right. */
+.canvas[data-structure="logic"] .map-node {
+  min-width: 132px;
+  text-align: start;
+  border-radius: var(--radius-xs);
+}
+
+.canvas[data-structure="logic"] .map-node :is(.node-eyebrow, .node-description, .node-origin-badge) {
+  justify-self: start;
+}
+
+.canvas[data-structure="logic"] .map-node input.node-label-input {
+  text-align: start;
+}
+
+.canvas[data-structure="logic"] .map-node[data-depth="1"] {
+  font-weight: var(--weight-bold);
+  background:
+    linear-gradient(var(--node-tint, var(--color-primary-tint)), var(--node-tint, var(--color-primary-tint))),
+    var(--node-surface, var(--color-surface));
+}
+
+.canvas[data-structure="logic"] .map-node:is(.green, .purple, .amber, .blue, .danger) {
+  border-inline-start-width: 5px;
+}
+
+.tree-column-label {
+  position: absolute;
+  min-width: max-content;
+  padding-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  border-bottom: 1px solid var(--color-border);
+  transition: left 200ms ease, top 200ms ease, width 200ms ease;
+}
+
+/* ---- Connectors ------------------------------------------------------- */
+.map-link.tree-link {
+  stroke-width: 2;
+  filter: none;
+}
+
+.canvas[data-structure="mindmap"] .tree-link[data-depth="1"] { stroke-width: 4; }
+.canvas[data-structure="mindmap"] .tree-link[data-depth="2"] { stroke-width: 2.5; }
+.canvas[data-structure="mindmap"] .tree-link.on-path { stroke-width: 5; }
+
+.canvas[data-structure="logic"] .tree-link {
+  stroke: color-mix(in srgb, var(--color-text-secondary) 46%, transparent);
+  stroke-width: 1.5;
+}
+
+.canvas[data-structure="logic"] .tree-link.on-path {
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+}
+
+.tree-link.floating {
+  stroke-dasharray: 4 6;
+}
+
+/* Cards and connectors glide together when the tree is re-arranged. */
+.canvas:not([data-structure="free"]) .map-node {
+  transition:
+    left 200ms ease,
+    top 200ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    opacity 160ms ease;
+}
+
+.map-link.tree-link {
+  transition: d 200ms ease, stroke 160ms ease, stroke-width 160ms ease;
+}
+
+.canvas[data-dragging="true"]:not([data-structure="free"]) :is(.map-node, .tree-link) {
+  transition: none;
+}
+
+/* ---- On-map handles --------------------------------------------------- */
+.branch-toggle {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  background: var(--color-surface);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  transition: left 200ms ease, top 200ms ease, opacity 120ms ease;
+}
+
+.branch-toggle[aria-expanded="true"] {
+  opacity: 0;
+}
+
+.branch-toggle.of-selected,
+.branch-toggle:hover,
+.branch-toggle:focus-visible {
+  opacity: 1;
+}
+
+.branch-toggle[aria-expanded="false"] {
+  color: var(--color-surface);
+  background: var(--color-primary);
+  border-color: var(--color-surface);
+}
+
+.branch-toggle:hover {
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border-color: var(--color-primary);
+}
+
+.canvas:not([data-structure="free"]) .add-child-handle {
+  width: 24px;
+  height: 24px;
+  font-size: var(--text-md);
+  line-height: 1;
+  border-width: 1.5px;
+}
+
+.drop-indicator {
+  position: absolute;
+  z-index: 9;
+  background: var(--color-primary);
+  border-radius: var(--radius-pill);
+  pointer-events: none !important;
+}
+
+.drop-indicator.child {
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-lg);
+}
+
+/* ---- Canvas controls -------------------------------------------------- */
+.structure-dock,
+.canvas-view-options {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-e2);
+  cursor: default;
+}
+
+.structure-dock {
+  bottom: var(--space-5);
+  left: 50%;
+  gap: 2px;
+  padding: var(--space-1);
+  transform: translateX(-50%);
+}
+
+.structure-dock button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0 var(--space-3);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.structure-dock button:hover:not(:disabled) {
+  color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+.structure-dock button.danger:hover:not(:disabled) {
+  color: var(--color-danger-text);
+  background: var(--color-danger-tint);
+}
+
+.structure-dock button:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.structure-dock kbd {
+  padding: 1px 6px;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+}
+
+.canvas-view-options {
+  top: var(--space-6);
+  right: var(--space-6);
+  gap: var(--space-1);
+  padding: 3px;
+}
+
+.canvas-view-options > div {
+  display: flex;
+  padding-inline-end: var(--space-1);
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.canvas-view-options button {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.canvas-view-options button:hover {
+  color: var(--color-text);
+}
+
+.canvas-view-options button[aria-pressed="true"] {
+  color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+:is(.structure-switch, .structure-dock, .canvas-view-options, .panel-path, .structure-insight-nodes) button:focus-visible,
+.branch-toggle:focus-visible,
+.panel-more summary:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---- Thinking panel --------------------------------------------------- */
+.workspace:not(.fullscreen, [data-panel-collapsed]) {
+  grid-template-columns: 78px minmax(0, 1fr) 328px;
+}
+
+.workspace:not([data-panel-collapsed]) .export-drawer {
+  right: 328px;
+}
+
+.thinking-panel {
+  padding: var(--space-5);
+}
+
+.thinking-panel h1 {
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+}
+
+.panel-section {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.panel-section h2 {
+  font-size: var(--text-md);
+}
+
+.panel-section.mcp-insight {
+  padding-top: var(--space-4);
+}
+
+.panel-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel-path li {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.panel-path li::after {
+  margin-inline: 2px;
+  color: var(--color-text-muted);
+  content: "›";
+}
+
+.panel-path button {
+  max-width: 180px;
+  min-height: 28px;
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  color: var(--panel-muted-text, var(--color-text-secondary));
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+
+.panel-path button:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.panel-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.panel-section-head h2 {
+  margin: 0;
+}
+
+.panel-section-head .secondary-action {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.panel-count {
+  margin-inline-start: var(--space-2);
+  color: var(--panel-muted-text, var(--color-text-secondary));
+  font-weight: var(--weight-medium);
+}
+
+.panel-branches .node-detail-list {
+  margin-top: var(--space-3);
+}
+
+.panel-more summary {
+  color: var(--panel-muted-text, var(--color-text-secondary));
+  font-size: var(--text-sm);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.panel-more[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.panel-more .node-detail-form + .node-detail-form {
+  margin-top: var(--space-3);
+}
+
+.structure-insights ul {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.structure-insights p {
+  color: var(--panel-text, var(--color-text));
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.structure-insight-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.structure-insight-nodes button {
+  max-width: 100%;
+  min-height: 28px;
+  padding: 2px var(--space-2);
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+}
+
+.structure-insight-nodes button:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+/* ---- Outline ---------------------------------------------------------- */
+.nav-drawer-results[data-outline] {
+  gap: 0;
+}
+
+.nav-drawer-results[data-outline] .nav-drawer-result {
+  min-height: 34px;
+  justify-content: center;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  border-color: transparent;
+}
+
+.nav-drawer-results[data-outline] .nav-drawer-result:hover {
+  background: var(--color-bg);
+}
+
+.nav-drawer-results .nav-drawer-result[aria-current="true"] {
+  color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+.nav-drawer-results[data-outline] li:first-child .nav-drawer-result-label {
+  font-weight: var(--weight-extrabold);
+}
+
+/* ---- Start form and home ---------------------------------------------- */
+.theme-start {
+  background: var(--color-bg);
+}
+
+.structure-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.structure-choice legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.theme-form .structure-choice-card {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  color: var(--color-text-secondary);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.theme-form .structure-choice-card:has(:checked) {
+  color: var(--color-primary);
+  background: var(--color-primary-tint);
+  border-color: var(--color-primary);
+}
+
+.theme-form .structure-choice-card:has(:focus-visible) {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.structure-choice-card input {
+  position: absolute;
+  opacity: 0;
+}
+
+.structure-choice-title {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.structure-choice-description {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
+}
+
+.theme-form textarea {
+  min-height: 84px;
+  font-size: var(--text-lg);
+}
+
+.canvas-home-lead {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.canvas-home-empty p {
+  margin: var(--space-4) 0 0;
+}
+
+.canvas-home-empty-views {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-8);
+  color: var(--color-primary);
+}
+
+/* ---- Narrow windows --------------------------------------------------- */
+@media (max-width: 1280px) {
+  .structure-dock kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .structure-switch {
+    margin: 0;
+  }
+
+  .structure-switch button {
+    min-height: 44px;
+    padding-inline: var(--space-3);
+  }
+
+  .workspace:not(.fullscreen, [data-panel-collapsed]) {
+    grid-template-columns: 64px minmax(0, 1fr) 300px;
+  }
+
+  .workspace:not([data-panel-collapsed]) .export-drawer {
+    right: 300px;
+    width: min(420px, calc(100% - 64px - 300px));
+  }
+}
+
+@media (max-width: 1000px) {
+  .structure-switch button:not([aria-pressed="true"]) span,
+  .structure-dock button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 760px) {
+  .workspace:not(.fullscreen, [data-panel-collapsed]) {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .structure-switch button {
+    padding-inline: var(--space-2);
+  }
+
+  .structure-switch button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .canvas-view-options {
+    display: none;
+  }
+
+  .workspace:not([data-panel-collapsed]) .export-drawer {
+    right: 0;
+    width: auto;
+  }
+
+  .structure-dock {
+    bottom: var(--space-3);
+  }
+}
+
+@media (max-width: 560px) {
+  .top-bar:has(.structure-switch) :is(.brand, .fullscreen-action) {
+    display: none;
+  }
+
+  .structure-choice {
+    grid-template-columns: 1fr;
+  }
+}

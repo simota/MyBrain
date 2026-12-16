@@ -5,6 +5,8 @@ import App from './App';
 import { initialNodes } from './data/seed';
 import { buildIdeaMapExport } from './domain/exportContent';
 import { MAX_IMPORT_FILE_BYTES } from './domain/draftValidation';
+import type { StructureView } from './domain/treeStructure';
+import { writeCanvasViewState } from './lib/canvasViewState';
 import type { LocalIdeaMapDraft } from './lib/persistence';
 
 const CANVAS_ID = 'canvas-1';
@@ -40,9 +42,10 @@ function seedSampleCanvas(theme: string) {
   );
 }
 
-async function renderStartedApp(theme = 'BtoB SaaS') {
+async function renderStartedApp(theme = 'BtoB SaaS', structure: StructureView = 'mindmap') {
   const user = userEvent.setup();
   seedSampleCanvas(theme);
+  writeCanvasViewState(CANVAS_ID, { structure, collapsedIds: [] });
   render(<App />);
   // The TOP page is the canvas list; open the seeded canvas to reach its workspace.
   await user.click(screen.getByRole('button', { name: `${theme} を開く` }));
@@ -50,11 +53,14 @@ async function renderStartedApp(theme = 'BtoB SaaS') {
   return user;
 }
 
+// A card on the canvas; the Thinking Panel may offer a button with the same name.
+const mapNode = (name: RegExp) => within(screen.getByLabelText('思考キャンバス領域')).getByRole('button', { name });
+
 // Start from an empty home and create a fresh canvas, landing on its (blank) theme-input form.
 async function renderNewCanvas() {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('button', { name: /思考実験を始める/ }));
+  await user.click(screen.getByRole('button', { name: /新しいマップを作る/ }));
 
   return user;
 }
@@ -102,7 +108,7 @@ describe('App behavior', () => {
     render(<App />);
 
     expect(screen.getByLabelText('思考キャンバス一覧')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /思考実験を始める/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /新しいマップを作る/ })).toBeInTheDocument();
     expect(screen.queryByLabelText('思考キャンバス領域')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('思考テーマ')).not.toBeInTheDocument();
   });
@@ -121,9 +127,9 @@ describe('App behavior', () => {
     await renderNewCanvas();
 
     expect(screen.getByLabelText('思考テーマ')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'テーマを作成' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'マップを作る' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'キャンセル' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('表示フィルター')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('表示する階層')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '出力' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('思考キャンバス領域')).not.toBeInTheDocument();
@@ -137,7 +143,7 @@ describe('App behavior', () => {
 
     expect(screen.getByLabelText('思考キャンバス一覧')).toBeInTheDocument();
     expect(screen.queryByLabelText('思考テーマ')).not.toBeInTheDocument();
-    expect(screen.getByText('まだ思考キャンバスはありません。最初の思考実験を始めましょう。')).toBeInTheDocument();
+    expect(screen.getByText('まだマップはありません。考えたいテーマを1つ書くところから始めましょう。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /無題のキャンバス を開く/ })).not.toBeInTheDocument();
   });
 
@@ -145,7 +151,7 @@ describe('App behavior', () => {
     const user = await renderNewCanvas();
 
     await user.type(screen.getByLabelText('思考テーマ'), '教育現場の業務改善');
-    await user.click(screen.getByRole('button', { name: 'テーマを作成' }));
+    await user.click(screen.getByRole('button', { name: 'マップを作る' }));
 
     const selectedThemeNode = screen
       .getAllByRole('button', { name: /教育現場の業務改善/ })
@@ -183,7 +189,7 @@ describe('App behavior', () => {
 
     expect(selectedThemeNode).toBeInTheDocument();
     expect(selectedThemeNode).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /社内FAQ/ })).toBeInTheDocument();
+    expect(mapNode(/社内FAQ/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'BtoB SaaS' })).toBeInTheDocument();
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
   });
@@ -252,7 +258,7 @@ describe('App behavior', () => {
     const user = await renderNewCanvas();
 
     await user.type(screen.getByLabelText('思考テーマ'), '医療事務支援');
-    await user.click(screen.getByRole('button', { name: 'テーマを作成' }));
+    await user.click(screen.getByRole('button', { name: 'マップを作る' }));
 
     expect(screen.getByRole('heading', { level: 1, name: '医療事務支援' })).toBeInTheDocument();
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
@@ -264,7 +270,7 @@ describe('App behavior', () => {
     const user = await renderStartedApp('製造業向け業務支援');
     expect(screen.getByRole('heading', { level: 1, name: '製造業向け業務支援' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /キャンバス一覧/ }));
+    await user.click(screen.getByRole('button', { name: /マップ一覧/ }));
 
     expect(screen.getByLabelText('思考キャンバス一覧')).toBeInTheDocument();
     expect(screen.queryByLabelText('思考キャンバス領域')).not.toBeInTheDocument();
@@ -293,16 +299,16 @@ describe('App behavior', () => {
   test('selecting a node updates canvas focus and the Thinking Panel', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: /営業支援/ }));
+    await user.click(mapNode(/営業支援/));
 
-    expect(screen.getByRole('button', { name: /営業支援/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(mapNode(/営業支援/)).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
   });
 
   test('moves a node with pointer drag and keeps links reactive', async () => {
-    await renderStartedApp();
+    await renderStartedApp('BtoB SaaS', 'free');
     const canvas = screen.getByLabelText('思考キャンバス領域');
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+    const salesNode = mapNode(/営業支援/);
 
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
       x: 0,
@@ -326,8 +332,8 @@ describe('App behavior', () => {
   });
 
   test('nudges the focused node with Alt+arrow keys as a keyboard alternative', async () => {
-    const user = await renderStartedApp();
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+    const user = await renderStartedApp('BtoB SaaS', 'free');
+    const salesNode = mapNode(/営業支援/);
 
     salesNode.focus();
     // Alt+Arrow nudges (plain arrows now navigate the selection instead); Shift+Alt for a big step.
@@ -337,28 +343,29 @@ describe('App behavior', () => {
     expect(salesNode).toHaveStyle({ left: '24%', top: '13%' });
   });
 
-  test('plain arrow keys navigate the selection across the tree (↓ child, → sibling, ↑ parent)', async () => {
-    const user = await renderStartedApp();
-    // Query by data-node-id: labels like 顧客 also appear inside other nodes' descriptions.
-    const nodeById = (id: string) => document.querySelector(`[data-node-id="${id}"]`);
-    const faqNode = screen.getByRole('button', { name: /社内FAQ/ });
+  test('arrow keys select the card that lies in that direction', async () => {
+    const user = await renderStartedApp('BtoB SaaS', 'logic');
+    const nodeById = (id: string) => document.querySelector<HTMLElement>(`[data-node-id="${id}"]`)!;
+    nodeById('root').focus();
 
-    await user.click(faqNode);
-    faqNode.focus();
+    await user.keyboard('{ArrowRight}{ArrowDown}');
+    const onFirstLevel = document.querySelector('[aria-pressed="true"][data-node-id]');
+    expect(onFirstLevel).toHaveAttribute('data-depth', '1');
 
-    await user.keyboard('{ArrowDown}');
-    expect(nodeById('customer')).toHaveAttribute('aria-pressed', 'true');
-
+    await user.click(nodeById('faq'));
+    nodeById('faq').focus();
     await user.keyboard('{ArrowRight}');
     expect(nodeById('problem')).toHaveAttribute('aria-pressed', 'true');
-
-    await user.keyboard('{ArrowUp}');
+    await waitFor(() => expect(nodeById('problem')).toHaveFocus());
+    await user.keyboard('{ArrowDown}');
+    expect(nodeById('solution')).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{ArrowLeft}');
     expect(nodeById('faq')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('Alt+arrow nudges without also navigating the selection (stopPropagation isolates the chords)', async () => {
-    const user = await renderStartedApp();
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
+    const user = await renderStartedApp('BtoB SaaS', 'free');
+    await user.click(mapNode(/社内FAQ/));
     (document.querySelector('[data-node-id="faq"]') as HTMLElement).focus();
 
     // faq has children; a plain ArrowDown would navigate to a child. Alt+ArrowDown must only nudge,
@@ -379,7 +386,7 @@ describe('App behavior', () => {
 
   test('Delete removes the selected node and its descendants, and undo restores them', async () => {
     const user = await renderStartedApp();
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
+    await user.click(mapNode(/社内FAQ/));
 
     expect(document.querySelector('[data-node-id="faq"]')).toBeInTheDocument();
     expect(document.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
@@ -407,7 +414,7 @@ describe('App behavior', () => {
 
   test('Delete is skipped while a connection is in progress', async () => {
     const user = await renderStartedApp();
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+    const salesNode = mapNode(/営業支援/);
 
     fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
     await user.click(screen.getByRole('menuitem', { name: 'ここから接続開始' }));
@@ -429,34 +436,105 @@ describe('App behavior', () => {
     expect(document.querySelectorAll('[data-node-id]').length).toBe(nodeCount);
   });
 
-  test('Shift+Tab cycles the selection backward (reverse of Tab)', async () => {
+  test('Tab adds a child of the focused node and Enter a node on the same level', async () => {
     const user = await renderStartedApp();
+    const labels = () => [...document.querySelectorAll('.map-node')].map((node) => [node.getAttribute('data-depth'), node.querySelector('.node-title')?.textContent]);
+    const faq = document.querySelector<HTMLElement>('[data-node-id="recruiting"]')!;
+    await user.click(faq);
+    faq.focus();
 
-    // Root is selected by default; assert via aria-pressed (root keeps its `root` variant, not `focus`).
     await user.keyboard('{Tab}');
-    expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'false');
+    await screen.findByLabelText('ノードのラベルを編集');
+    await user.keyboard('書類選考{Enter}');
+    expect(labels()).toContainEqual(['2', '書類選考']);
 
-    await user.keyboard('{Shift>}{Tab}{/Shift}');
-    expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Enter}');
+    await screen.findByLabelText('ノードのラベルを編集');
+    await user.keyboard('面接{Enter}');
+    expect(labels()).toContainEqual(['2', '面接']);
   });
 
-  test('Tab at the end of the node cycle leaves the canvas instead of trapping focus', async () => {
+  test('abandoning the first title of a new node takes the node back', async () => {
     const user = await renderStartedApp();
-    const lastNodeId = initialNodes[initialNodes.length - 1].id;
+    const sales = document.querySelector<HTMLElement>('[data-node-id="sales"]')!;
+    await user.click(sales);
+    sales.focus();
+    const count = document.querySelectorAll('.map-node').length;
 
-    // Shift+Tab from the first node (root) is the backward edge: the selection stays put and the
-    // browser moves focus out of the canvas.
+    await user.keyboard('{Tab}');
+    await screen.findByLabelText('ノードのラベルを編集');
+    await user.keyboard('途中{Escape}');
+
+    expect(document.querySelectorAll('.map-node')).toHaveLength(count);
+    expect(document.querySelector('[data-node-id="sales"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('folding a branch hides its nodes until it is opened or one of them is selected', async () => {
+    const user = await renderStartedApp();
+    const faq = document.querySelector<HTMLElement>('[data-node-id="faq"]')!;
+    await user.click(faq);
+    faq.focus();
+
+    await user.keyboard(' ');
+    expect(document.querySelector('[data-node-id="customer"]')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '枝を開く（3件）' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'アウトラインと検索' }));
+    await user.click(within(screen.getByLabelText('アウトラインドロワー')).getByRole('button', { name: '顧客' }));
+    expect(document.querySelector('[data-node-id="customer"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Alt+arrow re-orders and re-parents a node in the tree views, and undo takes it back', async () => {
+    const user = await renderStartedApp('BtoB SaaS', 'logic');
+    const depthOf = (id: string) => document.querySelector(`[data-node-id="${id}"]`)?.getAttribute('data-depth');
+    const order = () => [...document.querySelectorAll('.map-node')].map((node) => node.getAttribute('data-node-id'));
+    const problem = document.querySelector<HTMLElement>('[data-node-id="problem"]')!;
+    await user.click(problem);
+    problem.focus();
+
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    expect(order().indexOf('problem')).toBeLessThan(order().indexOf('customer'));
+    await waitFor(() => expect(document.querySelector('[data-node-id="problem"]')).toHaveFocus());
+
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    expect(depthOf('problem')).toBe('1');
+    await user.keyboard('{Meta>}z{/Meta}');
+    expect(depthOf('problem')).toBe('2');
+  });
+
+  test('switching the view keeps the map and is remembered for that map', async () => {
+    const user = await renderStartedApp();
+    const count = document.querySelectorAll('.map-node').length;
+    const stored = localStorage.getItem(CANVAS_DOC_KEY);
+
+    await user.click(screen.getByRole('button', { name: 'ロジックツリー' }));
+    expect(screen.getByLabelText('思考キャンバス領域')).toHaveAttribute('data-structure', 'logic');
+    expect(document.querySelectorAll('.map-node')).toHaveLength(count);
+    expect(JSON.parse(localStorage.getItem(CANVAS_DOC_KEY)!).nodes.map((node: { position: unknown }) => node.position))
+      .toEqual(JSON.parse(stored!).nodes.map((node: { position: unknown }) => node.position));
+
+    await user.click(screen.getByRole('button', { name: /マップ一覧/ }));
+    await user.click(screen.getByRole('button', { name: 'BtoB SaaS を開く' }));
+    expect(screen.getByLabelText('思考キャンバス領域')).toHaveAttribute('data-structure', 'logic');
+  });
+
+  test('the canvas is not a keyboard trap: Shift+Tab steps out and Esc moves on', async () => {
+    const user = await renderStartedApp();
+    const root = document.querySelector<HTMLElement>('[data-node-id="root"]')!;
+    const inCanvas = () => screen.getByLabelText('思考キャンバス領域').contains(document.activeElement);
+
+    root.focus();
     await user.keyboard('{Shift>}{Tab}{/Shift}');
-    expect(document.querySelector('[data-node-id="root"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(inCanvas()).toBe(false);
     expect(document.activeElement).not.toBe(document.body);
 
-    // Forward edge: with the last node selected and focused, Tab no longer wraps to the root.
-    act(() => (document.activeElement as HTMLElement | null)?.blur());
-    await user.keyboard('{Control>}p{/Control}');
-    await waitFor(() => expect(document.querySelector(`.map-node[data-node-id="${lastNodeId}"]`)).toHaveFocus());
-    await user.keyboard('{Tab}');
-    expect(document.querySelector(`[data-node-id="${lastNodeId}"]`)).toHaveAttribute('aria-pressed', 'true');
-    expect(document.querySelector(`.map-node[data-node-id="${lastNodeId}"]`)).not.toHaveFocus();
+    root.focus();
+    const count = document.querySelectorAll('.map-node').length;
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: '縮小' })).toHaveFocus();
+    for (let step = 0; step < 20 && inCanvas(); step += 1) await user.keyboard('{Tab}');
+    expect(inCanvas()).toBe(false);
+    expect(document.querySelectorAll('.map-node')).toHaveLength(count);
   });
 
   test('keyboard focus follows the selection back onto the root node', async () => {
@@ -486,7 +564,7 @@ describe('App behavior', () => {
     const canvas = screen.getByLabelText('思考キャンバス領域');
     canvas.getBoundingClientRect = () =>
       ({ x: 0, y: 0, left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, toJSON: () => ({}) }) as DOMRect;
-    const node = screen.getByRole('button', { name: /営業支援/ });
+    const node = mapNode(/営業支援/);
 
     vi.useFakeTimers();
     try {
@@ -522,8 +600,8 @@ describe('App behavior', () => {
   test('creates and removes custom connections from the node context menu', async () => {
     const user = await renderStartedApp();
     const canvas = screen.getByLabelText('思考キャンバス領域');
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
-    const reportsNode = screen.getByRole('button', { name: /業界特化レポート/ });
+    const salesNode = mapNode(/営業支援/);
+    const reportsNode = mapNode(/業界特化レポート/);
 
     fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
     await user.click(screen.getByRole('menuitem', { name: 'ここから接続開始' }));
@@ -544,7 +622,7 @@ describe('App behavior', () => {
   test('cancels an in-progress connection with the cancel button', async () => {
     const user = await renderStartedApp();
     const canvas = screen.getByLabelText('思考キャンバス領域');
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+    const salesNode = mapNode(/営業支援/);
 
     // Connections are started from the node context menu (the 🔗 canvas handle is hidden).
     fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
@@ -557,7 +635,7 @@ describe('App behavior', () => {
 
   test('adds a branch from the context menu for the target node', async () => {
     const user = await renderStartedApp();
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+    const salesNode = mapNode(/営業支援/);
 
     fireEvent.contextMenu(salesNode, { clientX: 280, clientY: 120 });
     await user.click(screen.getByRole('menuitem', { name: 'ノードを追加' }));
@@ -569,7 +647,7 @@ describe('App behavior', () => {
   test('edits the selected node title from the thinking panel', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: /営業支援/ }));
+    await user.click(mapNode(/営業支援/));
     await user.clear(screen.getByLabelText('タイトル'));
     await user.type(screen.getByLabelText('タイトル'), '営業支援ツール');
 
@@ -579,8 +657,8 @@ describe('App behavior', () => {
   test('edits the optional node display label from the thinking panel', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: /営業支援/ }));
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+    await user.click(mapNode(/営業支援/));
+    const salesNode = mapNode(/営業支援/);
     expect(within(salesNode).queryByText('アイデア')).not.toBeInTheDocument();
 
     const detailRegion = screen.getByRole('region', { name: '選択ノードの基本情報' });
@@ -592,7 +670,7 @@ describe('App behavior', () => {
   test('shows selected node summary from the map data and edits the description', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
+    await user.click(mapNode(/社内FAQ/));
 
     const detailRegion = screen.getByRole('region', { name: '選択ノードの基本情報' });
     expect(within(detailRegion).getByLabelText('タイトル')).toHaveValue('社内FAQ');
@@ -654,7 +732,7 @@ describe('App behavior', () => {
   test('autosaves the local map and restores it after remount', async () => {
     const user = await renderStartedApp('製造業向け業務支援');
 
-    await user.click(screen.getByRole('button', { name: /営業支援/ }));
+    await user.click(mapNode(/営業支援/));
     await user.clear(screen.getByLabelText('タイトル'));
     await user.type(screen.getByLabelText('タイトル'), '製造業営業支援');
 
@@ -667,15 +745,9 @@ describe('App behavior', () => {
     expect(screen.getAllByRole('heading', { level: 1, name: '製造業営業支援' }).length).toBeGreaterThan(0);
   });
 
-  test('supports keyboard shortcuts for node navigation and creation', async () => {
-    const user = await renderStartedApp();
-
-    await user.keyboard('{Tab}');
-    expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
-    await waitFor(() => expect(document.querySelector('.map-node[data-node-id="sales"]')).toHaveFocus());
-
-    await user.keyboard('{Enter}');
-    expect(screen.getByRole('heading', { level: 1, name: '新規ノード' })).toBeInTheDocument();
+  test('puts the keyboard on the selected node when a map opens', async () => {
+    await renderStartedApp();
+    await waitFor(() => expect(document.querySelector('.map-node[data-node-id="root"]')).toHaveFocus());
   });
 
   test('toggles fullscreen to hide app chrome and restores it on exit', async () => {
@@ -713,7 +785,7 @@ describe('App behavior', () => {
     // jsdom returns zero-sized rects; provide a real one so the pointer→logical-point math succeeds.
     canvas.getBoundingClientRect = () =>
       ({ x: 0, y: 0, left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, toJSON: () => ({}) }) as DOMRect;
-    const salesNode = screen.getByRole('button', { name: /営業支援/ });
+    const salesNode = mapNode(/営業支援/);
 
     vi.useFakeTimers();
     try {
@@ -734,11 +806,11 @@ describe('App behavior', () => {
     await renderStartedApp();
 
     const canvas = screen.getByLabelText('思考キャンバス領域');
-    expect(within(screen.getByLabelText('表示フィルター')).getByRole('button', { name: 'すべて' })).toHaveAttribute(
+    expect(within(screen.getByRole('group', { name: '表示する階層' })).getByRole('button', { name: 'すべて' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(within(screen.getByLabelText('Top Bar')).getByRole('button', { name: '詳細' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -749,15 +821,15 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
     const canvas = screen.getByLabelText('思考キャンバス領域');
 
-    await user.click(screen.getByRole('button', { name: '主要' }));
+    await user.click(screen.getByRole('button', { name: '1階層' }));
 
-    expect(screen.getByRole('button', { name: '主要' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '1階層' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(canvas).getByRole('button', { name: /社内FAQ/ })).toBeInTheDocument();
     expect(canvas.querySelector('[data-node-id="customer"]')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '子まで' }));
+    await user.click(screen.getByRole('button', { name: '2階層' }));
 
-    expect(screen.getByRole('button', { name: '子まで' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '2階層' })).toHaveAttribute('aria-pressed', 'true');
     expect(canvas.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'すべて' }));
@@ -766,19 +838,16 @@ describe('App behavior', () => {
     expect(canvas.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
     expect(within(canvas).getByText('提案書生成 / 顧客分析')).toBeInTheDocument();
 
-    await user.click(within(screen.getByLabelText('Top Bar')).getByRole('button', { name: '詳細' }));
+    await user.click(screen.getByRole('button', { name: '詳細' }));
 
-    expect(within(screen.getByLabelText('Top Bar')).getByRole('button', { name: 'シンプル' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute('aria-pressed', 'false');
     expect(within(canvas).queryByText('提案書生成 / 顧客分析')).not.toBeInTheDocument();
   });
 
   test('left rail + button adds a new node to the canvas', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: '正式ノードを追加' }));
+    await user.click(screen.getByRole('button', { name: '選択ノードに子を追加' }));
 
     expect(screen.getByRole('heading', { level: 1, name: '新規ノード' })).toBeInTheDocument();
     const addedNode = screen
@@ -790,11 +859,11 @@ describe('App behavior', () => {
   test('left rail search drawer filters nodes by label and focuses the picked one', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: '思考実験を検索' }));
-    const drawer = screen.getByLabelText('思考実験を検索ドロワー');
-    expect(within(drawer).getByLabelText('検索結果')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'アウトラインと検索' }));
+    const drawer = screen.getByLabelText('アウトラインドロワー');
+    expect(within(drawer).getByRole('list', { name: 'アウトライン' })).toBeInTheDocument();
 
-    await user.type(within(drawer).getByLabelText('思考実験検索キーワード'), '営業');
+    await user.type(within(drawer).getByLabelText('ノードを検索'), '営業');
     const results = within(within(drawer).getByLabelText('検索結果')).getAllByRole('button');
     expect(results.some((button) => /営業支援/.test(button.textContent ?? ''))).toBe(true);
     expect(results.some((button) => /社内FAQ/.test(button.textContent ?? ''))).toBe(false);
@@ -802,17 +871,17 @@ describe('App behavior', () => {
     await user.click(within(drawer).getByRole('button', { name: /営業支援/ }));
 
     // Picking a result selects the node and closes the drawer.
-    expect(screen.queryByLabelText('思考実験を検索ドロワー')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('アウトラインドロワー')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
   });
 
   test('left rail memo drawer adds a memo to the selected node', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: /営業支援/ }));
-    await user.click(screen.getByRole('button', { name: '選択実験案のメモ' }));
-    const drawer = screen.getByLabelText('選択実験案メモドロワー');
-    expect(within(drawer).getByText('対象実験案: 営業支援')).toBeInTheDocument();
+    await user.click(mapNode(/営業支援/));
+    await user.click(screen.getByRole('button', { name: '選択ノードのメモ' }));
+    const drawer = screen.getByLabelText('選択ノードのメモドロワー');
+    expect(within(drawer).getByText('対象: 営業支援')).toBeInTheDocument();
 
     await user.type(within(drawer).getByLabelText('メモを追加'), 'ヒアリング前にKPIを確認');
     await user.click(within(drawer).getByRole('button', { name: 'メモを追加' }));
@@ -833,18 +902,15 @@ describe('App behavior', () => {
     await user.selectOptions(within(drawer).getByLabelText('設定 カラーテーマ'), 'blackboard');
     expect(document.querySelector('.studio-shell')).toHaveAttribute('data-theme', 'blackboard');
 
-    await user.click(within(drawer).getByRole('button', { name: '子まで' }));
-    expect(within(screen.getByLabelText('表示フィルター')).getByRole('button', { name: '子まで' })).toHaveAttribute(
+    await user.click(within(drawer).getByRole('button', { name: '2階層' }));
+    expect(within(screen.getByRole('group', { name: '表示する階層' })).getByRole('button', { name: '2階層' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     expect(screen.getByLabelText('思考キャンバス領域').querySelector('[data-node-id="customer"]')).toBeInTheDocument();
 
     await user.click(within(drawer).getByRole('button', { name: '詳細を表示' }));
-    expect(within(screen.getByLabelText('Top Bar')).getByRole('button', { name: 'シンプル' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(within(screen.getByLabelText('思考キャンバス領域')).getByRole('button', { name: '詳細' })).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(within(drawer).getByRole('button', { name: 'ミニ' }));
     expect(within(drawer).getByRole('button', { name: 'ミニ' })).toHaveAttribute('aria-pressed', 'true');
@@ -884,11 +950,11 @@ describe('App behavior', () => {
   test('left rail map button closes an open drawer', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: '思考実験を検索' }));
-    expect(screen.getByLabelText('思考実験を検索ドロワー')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'アウトラインと検索' }));
+    expect(screen.getByLabelText('アウトラインドロワー')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '思考キャンバス' }));
-    expect(screen.queryByLabelText('思考実験を検索ドロワー')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'マップだけを表示' }));
+    expect(screen.queryByLabelText('アウトラインドロワー')).not.toBeInTheDocument();
   });
 
   test('right column (thinking panel) collapses and reopens via the toggle', async () => {
@@ -911,10 +977,10 @@ describe('App behavior', () => {
   test('updates the panel title when selecting another node', async () => {
     const user = await renderStartedApp();
 
-    await user.click(screen.getByRole('button', { name: /社内FAQ/ }));
+    await user.click(mapNode(/社内FAQ/));
     expect(screen.getByRole('heading', { level: 1, name: '社内FAQ' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /営業支援/ }));
+    await user.click(mapNode(/営業支援/));
 
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
   });
@@ -1075,7 +1141,7 @@ describe('Canvas home CRUD', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /思考実験を始める/ }));
+    await user.click(screen.getByRole('button', { name: /新しいマップを作る/ }));
 
     // A brand-new canvas lands on its blank theme form.
     expect(screen.getByLabelText('思考テーマ')).toBeInTheDocument();
@@ -1086,14 +1152,14 @@ describe('Canvas home CRUD', () => {
     seedHome([{ id: 'c-existing', title: '既存キャンバス', updatedAt: 1000 }]);
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /思考実験を始める/ }));
+    await user.click(screen.getByRole('button', { name: /新しいマップを作る/ }));
     await user.type(screen.getByLabelText('思考テーマ'), '新規実験テーマ');
-    await user.click(screen.getByRole('button', { name: 'テーマを作成' }));
+    await user.click(screen.getByRole('button', { name: 'マップを作る' }));
 
     expect(screen.getByRole('heading', { level: 1, name: '新規実験テーマ' })).toBeInTheDocument();
     await waitFor(() => expect(localStorage.getItem('ideamap.canvas-index.v1')).toContain('新規実験テーマ'));
 
-    await user.click(screen.getByRole('button', { name: /キャンバス一覧/ }));
+    await user.click(screen.getByRole('button', { name: /マップ一覧/ }));
 
     expect(screen.getByRole('button', { name: /既存キャンバス を開く/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /新規実験テーマ を開く/ })).toBeInTheDocument();

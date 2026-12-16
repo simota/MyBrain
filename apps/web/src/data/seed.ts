@@ -3,10 +3,7 @@ import type { IdeaNode } from '../domain/types';
 
 // A fresh map starts blank: just the central theme node, no demo branches.
 export function makeRootNode(theme: string): IdeaNode {
-  return makeNode('root', theme, 'root', { left: '44%', top: '40%' }, {
-    description: '入力テーマ',
-    icon: '⚛',
-  });
+  return makeNode('root', theme, 'root', { left: '44%', top: '40%' });
 }
 
 export const initialNodes: IdeaNode[] = [

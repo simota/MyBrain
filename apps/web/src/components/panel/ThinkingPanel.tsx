@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import { deriveNodeDisplayMarker } from '../../domain/nodeContent';
 import { DRAFT_LIMITS, withinTextLimit, utf8Bytes } from '../../domain/draftValidation';
+import type { StructureInsight } from '../../domain/structureInsights';
 import type { IdeaNode, NodeComment, NodeMarkdownContent } from '../../domain/types';
 
 interface MarkdownNodeEditorProps {
@@ -19,9 +20,9 @@ function MarkdownNodeEditor({ nodeId, markdownContent, onUpdateMarkdown }: Markd
         <label htmlFor="markdown-body">Markdown</label>
         <textarea
           id="markdown-body"
-          rows={10}
+          rows={6}
           value={markdownContent.body}
-          placeholder={'## 実験案\n- 顧客:\n- 課題:\n\n| 項目 | 内容 |\n| --- | --- |'}
+          placeholder={'考えの根拠、確かめたいこと、次の一手など'}
           onChange={(event) => {
             const value = event.target.value;
             if (utf8Bytes(value) > DRAFT_LIMITS.markdownBytes) { setError('本文はUTF-8で20,000バイト以内にしてください。'); return; }
@@ -31,9 +32,11 @@ function MarkdownNodeEditor({ nodeId, markdownContent, onUpdateMarkdown }: Markd
         />
         {error && <p role="alert">{error}</p>}
       </div>
-      <div className="markdown-preview-pane" aria-label="Markdown preview">
-        {markdownContent.body.trim() ? <MarkdownPreview body={markdownContent.body} /> : <p className="panel-note">本文はまだありません。</p>}
-      </div>
+      {markdownContent.body.trim() ? (
+        <div className="markdown-preview-pane" aria-label="Markdown preview">
+          <MarkdownPreview body={markdownContent.body} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -97,6 +100,12 @@ function ChildNodeEditor({ node, checkLength, onEditLabel, onEditDescription }: 
 interface ThinkingPanelProps {
   selectedNode: IdeaNode;
   childNodes: IdeaNode[];
+  // Nodes from the theme down to the selected node's parent.
+  path?: IdeaNode[];
+  insights?: StructureInsight[];
+  nodeLabel?: (nodeId: string) => string;
+  onSelectNode?: (nodeId: string) => void;
+  onAddChildNode?: () => void;
   panelState: 'mini' | 'detail';
   markdownContent: NodeMarkdownContent;
   selectedNodeComments?: NodeComment[];
@@ -116,6 +125,11 @@ interface ThinkingPanelProps {
 export function ThinkingPanel({
   selectedNode,
   childNodes,
+  path = [],
+  insights = [],
+  nodeLabel = () => '',
+  onSelectNode,
+  onAddChildNode,
   panelState,
   markdownContent,
   selectedNodeComments = [],
@@ -137,6 +151,9 @@ export function ThinkingPanel({
   const committedSubitems = (selectedNode.subitems ?? []).join('\n');
   const [editSubitems, setEditSubitems] = useState(committedSubitems);
   const [inputError, setInputError] = useState<string | null>(null);
+  // Opens by itself for a node that uses these fields; afterwards it is the user's to fold.
+  const usesExtras = Boolean(selectedNode.displayLabel || selectedNode.subitems?.length);
+  const [extrasOpen, setExtrasOpen] = useState(usesExtras);
   const mcpComments = selectedNodeComments.filter((comment) => comment.scope === 'mcp');
 
   useEffect(() => {
@@ -144,6 +161,11 @@ export function ThinkingPanel({
     setEditDisplayLabel(selectedNode.displayLabel ?? '');
     setEditDescription(selectedNode.description ?? '');
   }, [selectedNode.description, selectedNode.displayLabel, selectedNode.id, selectedNode.label]);
+
+  useEffect(() => {
+    setExtrasOpen(usesExtras);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newly selected node decides; emptying a field must not fold it away mid-edit.
+  }, [selectedNode.id]);
 
   useEffect(() => {
     setEditSubitems(committedSubitems);
@@ -230,21 +252,24 @@ export function ThinkingPanel({
           ) : null}
         </div>
       </div>
+      {path.length > 0 ? (
+        <nav className="panel-path" aria-label="テーマからの道筋">
+          <ol>
+            {path.map((node) => (
+              <li key={node.id}>
+                <button type="button" onClick={() => onSelectNode?.(node.id)}>{node.label}</button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      ) : null}
+
       <section className="panel-section node-detail" aria-label="選択ノードの基本情報">
-        <h2>基本情報</h2>
+        <h2>このノード</h2>
         {inputError && <p role="alert">{inputError}</p>}
         <div className="node-detail-form">
           <label htmlFor="edit-node-title">タイトル</label>
           <input id="edit-node-title" value={editNodeLabel} onChange={(event) => handleTitleChange(event.target.value)} />
-        </div>
-        <div className="node-detail-form">
-          <label htmlFor="edit-node-display-label">ラベル</label>
-          <input
-            id="edit-node-display-label"
-            value={editDisplayLabel}
-            placeholder="任意で入力"
-            onChange={(event) => handleDisplayLabelChange(event.target.value)}
-          />
         </div>
         <div className="node-detail-form">
           <label htmlFor="edit-node-description">概要</label>
@@ -254,6 +279,17 @@ export function ThinkingPanel({
             value={editDescription}
             placeholder="概要を入力"
             onChange={(event) => handleDescriptionChange(event.target.value)}
+          />
+        </div>
+        <details className="panel-more" open={extrasOpen} onToggle={(event) => setExtrasOpen(event.currentTarget.open)}>
+          <summary>ラベルと詳細項目</summary>
+        <div className="node-detail-form">
+          <label htmlFor="edit-node-display-label">ラベル</label>
+          <input
+            id="edit-node-display-label"
+            value={editDisplayLabel}
+            placeholder="任意で入力"
+            onChange={(event) => handleDisplayLabelChange(event.target.value)}
           />
         </div>
         <div className="node-detail-form">
@@ -266,8 +302,16 @@ export function ThinkingPanel({
             onChange={(event) => handleSubitemsChange(event.target.value)}
           />
         </div>
+        </details>
+      </section>
+
+      <section className="panel-section panel-branches" aria-label="このノードの枝">
+        <div className="panel-section-head">
+          <h2>枝{childNodes.length > 0 ? <span className="panel-count">{childNodes.length}</span> : null}</h2>
+          {onAddChildNode ? <button type="button" className="secondary-action" onClick={onAddChildNode}>＋ 枝を追加</button> : null}
+        </div>
         {childNodes.length > 0 ? (
-          <ul className="node-detail-list" aria-label="ノード">
+          <ul className="node-detail-list" aria-label="枝の一覧">
             {childNodes.map((node) => (
               <ChildNodeEditor
                 key={node.id}
@@ -280,6 +324,26 @@ export function ThinkingPanel({
           </ul>
         ) : null}
       </section>
+
+      {insights.length > 0 ? (
+        <section className="panel-section structure-insights" aria-label="構造への問い">
+          <h2>構造への問い</h2>
+          <ul>
+            {insights.map((insight) => (
+              <li key={insight.id}>
+                <p>{insight.message}</p>
+                {insight.nodeIds.length > 0 ? (
+                  <div className="structure-insight-nodes">
+                    {insight.nodeIds.map((id) => (
+                      <button key={id} type="button" onClick={() => onSelectNode?.(id)}>{nodeLabel(id)}</button>
+                    ))}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {mcpChangeActive || mcpComments.length > 0 ? (
         <section className="panel-section mcp-insight" aria-label="MCPから届いた問い" aria-live={mcpChangeActive ? 'polite' : undefined}>

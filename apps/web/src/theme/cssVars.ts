@@ -29,6 +29,8 @@ export const cssVars: CssVars = {
   '--node-focused-width': `${tokens.node.focused.width}px`,
   '--node-focused-height': `${tokens.node.focused.height}px`,
   '--node-child-width': `${tokens.node.child.width}px`,
+  '--tree-node-max-width': `${tokens.tree.nodeMaxWidth}px`,
+  '--tree-root-max-width': `${tokens.tree.rootMaxWidth}px`,
   '--font-family': tokens.typography.fontFamily,
   '--text-xs': `${tokens.typography.size.xs}px`,
   '--text-sm': `${tokens.typography.size.sm}px`,

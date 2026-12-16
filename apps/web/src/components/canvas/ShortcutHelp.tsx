@@ -8,30 +8,36 @@ interface ShortcutHelpProps {
 // "what can I do" rather than a flat key dump. Mirrors the handlers in App.tsx and MindMapCanvas.
 const shortcutGroups: { title: string; items: { keys: string; label: string }[] }[] = [
   {
-    title: 'ノード操作',
+    title: '枝を育てる',
     items: [
-      { keys: 'Enter', label: '選択ノードにノードを追加（そのまま名前を入力）' },
-      { keys: 'F2 / ダブルクリック', label: 'ラベルを編集' },
-      { keys: 'Delete / Backspace', label: '選択ノードを削除（子孫ごと・⌘/Ctrl+Zで復元）' },
-      { keys: 'Alt + 矢印', label: 'ノードを微移動（Shift+Alt+矢印で大きく）' },
-      { keys: 'ドラッグ', label: 'ノードを移動' },
-      { keys: '右クリック / 長押し', label: 'メニュー（接続・子追加・削除）。タッチは長押し' },
+      { keys: 'Tab', label: '選択ノードに子を追加（名前の入力中も可）' },
+      { keys: 'Enter', label: '同じ階層にノードを追加（入力中は確定）' },
+      { keys: 'F2 / ダブルクリック', label: '名前を編集' },
+      { keys: 'Delete / Backspace', label: '選択ノードを枝ごと削除（⌘/Ctrl+Zで復元）' },
+      { keys: '空白をダブルクリック', label: '主要な枝を追加（自由配置ではその場に追加）' },
+    ],
+  },
+  {
+    title: '枝を組み替える',
+    items: [
+      { keys: 'ドラッグ', label: '別のノードに重ねると子に、上下の端に寄せると前後へ移動' },
+      { keys: 'Alt + ↑ / ↓', label: '同じ階層の中で順番を入れ替え' },
+      { keys: 'Alt + ← / →', label: '階層を1つ上げる / 下げる（枝の伸びる向きが下げる方向）' },
+      { keys: '右クリック / 長押し', label: 'メニュー（接続・追加・削除）' },
+      { keys: '自由配置のとき', label: 'ドラッグとAlt + 矢印は位置の移動（Shiftで大きく）' },
     ],
   },
   {
     title: '移動・表示',
     items: [
-      { keys: '矢印キー', label: '選択を移動（↑親 / ↓最初の子 / ←→兄弟）' },
-      { keys: 'Tab', label: '次のノードへフォーカス移動' },
-      { keys: 'Shift + Tab', label: '前のノードへフォーカス移動' },
-      { keys: 'Ctrl + N / Ctrl + P', label: '次 / 前のノードへ移動' },
-      { keys: 'Shift + F', label: 'フォーカスモードを切り替え（中央固定 / 中央 + ズーム）' },
-      { keys: 'L', label: 'ノードを自動整列（放射状）' },
+      { keys: '矢印キー', label: 'その方向にあるノードを選択' },
+      { keys: 'Space', label: '枝をたたむ / 開く（自由配置を除く）' },
       { keys: 'F', label: '全体をウィンドウに合わせて表示' },
+      { keys: 'Shift + F', label: 'フォーカスモードを切り替え（中央固定 / 中央 + ズーム）' },
+      { keys: 'L', label: '自由配置のノードを自動整列' },
       { keys: 'P', label: 'Thinkingパネルを折りたたむ / 開く' },
-      { keys: '空白をドラッグ', label: 'キャンバスをパン' },
-      { keys: '⌘/Ctrl + ホイール', label: 'ズーム（ホイールのみでパン）' },
-      { keys: '空白をダブルクリック', label: 'その場に新しい実験案を作成' },
+      { keys: 'Ctrl + N / Ctrl + P', label: '次 / 前のノードへ移動' },
+      { keys: '空白をドラッグ / ホイール', label: 'マップを動かす（⌘/Ctrl + ホイールでズーム）' },
     ],
   },
   {
@@ -39,7 +45,7 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
     items: [
       { keys: '⌘/Ctrl + Z', label: '元に戻す' },
       { keys: '⌘/Ctrl + Shift + Z', label: 'やり直し' },
-      { keys: '⌘/Ctrl + K', label: 'コマンドバーへ移動' },
+      { keys: 'Esc / Shift + Tab', label: 'マップから出て、次 / 前の操作部品へ移動' },
       { keys: '?', label: 'このヘルプを開閉' },
     ],
   },

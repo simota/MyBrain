@@ -83,9 +83,9 @@ function markdownVisualLineCount(node: IdeaNode): number {
  *
  * Outward is the parent's side of its own parent. A top-level parent (the theme) has no side, so the
  * child goes to whichever side currently holds fewer of its children (right on a tie), matching the
- * auto-layout's left/right balancing.
+ * auto-layout's left/right balancing, unless `topLevelSide` asks for one.
  */
-export function childSlotPosition(nodes: IdeaNode[], parent: IdeaNode): NodePosition {
+export function childSlotPosition(nodes: IdeaNode[], parent: IdeaNode, topLevelSide?: -1 | 1): NodePosition {
   const pointOf = (node: IdeaNode) => positionToCanvasPoint(node.position, { x: 0, y: 0 });
   const parentPoint = pointOf(parent);
   const grandParent = parent.parentId ? nodes.find((node) => node.id === parent.parentId) : undefined;
@@ -93,6 +93,8 @@ export function childSlotPosition(nodes: IdeaNode[], parent: IdeaNode): NodePosi
   let sign: number;
   if (grandParent) {
     sign = parentPoint.x >= pointOf(grandParent).x ? 1 : -1;
+  } else if (topLevelSide) {
+    sign = topLevelSide;
   } else {
     const children = nodes.filter((node) => node.parentId === parent.id);
     const rightCount = children.filter((child) => pointOf(child).x >= parentPoint.x).length;

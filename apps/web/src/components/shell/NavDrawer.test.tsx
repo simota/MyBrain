@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { NodeComment } from '../../domain/types';
@@ -18,6 +18,7 @@ function renderDrawer(overrides: Partial<Parameters<typeof NavDrawer>[0]> = {}) 
   const props: Parameters<typeof NavDrawer>[0] = {
     kind: 'memo',
     nodes: [makeNode('root', '中心テーマ', 'root', { left: '40%', top: '40%' }), makeNode('a', '顧客', 'customer', { left: '10%', top: '10%' }, { description: '情シス' })],
+    selectedNodeId: 'root',
     selectedNodeLabel: '中心テーマ',
     selectedNodeComments: [memo],
     theme: 'default',
@@ -62,21 +63,39 @@ describe('NavDrawer search', () => {
   test('filters nodes by label or description and selects the chosen one', async () => {
     const props = renderDrawer({ kind: 'search' });
 
-    await userEvent.type(screen.getByLabelText('思考実験検索キーワード'), '情シス');
+    await userEvent.type(screen.getByLabelText('ノードを検索'), '情シス');
     const results = screen.getByRole('list', { name: '検索結果' });
-    expect(results).toHaveTextContent('顧客');
-    expect(results).not.toHaveTextContent('中心テーマ');
+    // The match shows where it sits in the tree; the theme itself is not a match.
+    expect(within(results).getAllByRole('button').map((item) => item.textContent)).toEqual(['顧客中心テーマ情シス']);
 
     await userEvent.click(screen.getByRole('button', { name: /顧客/ }));
     expect(props.onSelectNode).toHaveBeenCalledWith('a');
     expect(props.onClose).toHaveBeenCalled();
   });
 
+  test('lists the whole map as an outline in reading order until something is typed', () => {
+    renderDrawer({
+      kind: 'search',
+      selectedNodeId: 'b1',
+      nodes: [
+        makeNode('root', 'テーマ', 'root', { left: '40%', top: '40%' }),
+        makeNode('a', '枝A', 'idea', { left: '10%', top: '10%' }, { parentId: 'root' }),
+        makeNode('b', '枝B', 'idea', { left: '10%', top: '20%' }, { parentId: 'root' }),
+        makeNode('b1', '枝Bの子', 'idea', { left: '10%', top: '20%' }, { parentId: 'b' }),
+        makeNode('a1', '枝Aの子', 'idea', { left: '10%', top: '20%' }, { parentId: 'a' }),
+      ],
+    });
+
+    const items = within(screen.getByRole('list', { name: 'アウトライン' })).getAllByRole('button');
+    expect(items.map((item) => item.textContent)).toEqual(['テーマ', '枝A', '枝Aの子', '枝B', '枝Bの子']);
+    expect(items[4]).toHaveAttribute('aria-current', 'true');
+  });
+
   test('shows an empty state when nothing matches', async () => {
     renderDrawer({ kind: 'search' });
 
-    await userEvent.type(screen.getByLabelText('思考実験検索キーワード'), '該当なし');
+    await userEvent.type(screen.getByLabelText('ノードを検索'), '該当なし');
 
-    expect(screen.getByText('一致する思考実験がありません。')).toBeInTheDocument();
+    expect(screen.getByText('一致するノードがありません。')).toBeInTheDocument();
   });
 });

@@ -345,63 +345,64 @@ describe('useIdeaMap', () => {
     expect(result.current.selectedNode.id).toBe(startId);
   });
 
-  test('selectInDirection walks the tree (↓ child, → sibling, ↑ parent) and no-ops at edges', () => {
+  test('addSiblingNodeFor inserts after the node on the same level; the theme gets a child instead', () => {
     const { result } = renderHook(() => useIdeaMap());
 
-    act(() => {
-      result.current.setSelectedNodeId('faq');
-    });
-    act(() => {
-      result.current.selectInDirection('down');
-    });
-    expect(result.current.selectedNode.id).toBe('customer');
+    act(() => { expect(result.current.addSiblingNodeFor('customer', '代理店')).toBe(true); });
+    const ids = result.current.nodes.map((node) => node.id);
+    expect(result.current.selectedNode).toMatchObject({ label: '代理店', parentId: 'faq' });
+    expect(ids.indexOf('user-node-1')).toBe(ids.indexOf('customer') + 1);
 
-    act(() => {
-      result.current.selectInDirection('right');
-    });
-    expect(result.current.selectedNode.id).toBe('problem');
-
-    act(() => {
-      result.current.selectInDirection('up');
-    });
-    expect(result.current.selectedNode.id).toBe('faq');
-
-    // Root has no parent, so ↑ is a clean no-op rather than a surprising jump.
-    act(() => {
-      result.current.setSelectedNodeId('root');
-    });
-    act(() => {
-      result.current.selectInDirection('up');
-    });
-    expect(result.current.selectedNode.id).toBe('root');
+    act(() => { expect(result.current.addSiblingNodeFor('root', '主要な枝')).toBe(true); });
+    expect(result.current.selectedNode.parentId).toBe('root');
   });
 
-  test('selectInDirection: ← moves to the previous sibling and the sibling edges are no-ops', () => {
+  test('cancelCreation removes only the node just created and restores the previous selection', () => {
+    const { result } = renderHook(() => useIdeaMap());
+    const before = result.current.nodes;
+
+    act(() => { result.current.setSelectedNodeId('sales'); });
+    act(() => { result.current.addChildNode('新規ノード'); });
+    const createdId = result.current.selectedNode.id;
+    act(() => { expect(result.current.cancelCreation('sales')).toBe(false); });
+    act(() => { expect(result.current.cancelCreation(createdId)).toBe(true); });
+
+    expect(result.current.nodes).toEqual(before);
+    expect(result.current.selectedNode.id).toBe('sales');
+    act(() => { expect(result.current.cancelCreation(createdId)).toBe(false); });
+  });
+
+  test('moveInTree re-parents a whole branch as one undoable step and refuses cycles and no-ops', () => {
+    const { result } = renderHook(() => useIdeaMap());
+    const parentOf = (id: string) => result.current.nodes.find((node) => node.id === id)?.parentId;
+    const before = result.current.nodes;
+
+    act(() => {
+      expect(result.current.moveInTree('faq', { parentId: 'customer' })).toBe(false);
+      expect(result.current.moveInTree('root', { parentId: 'faq' })).toBe(false);
+      expect(result.current.moveInTree('solution', { parentId: 'faq' })).toBe(false);
+    });
+    expect(result.current.nodes).toBe(before);
+
+    act(() => { expect(result.current.moveInTree('faq', { parentId: 'sales' })).toBe(true); });
+    expect(parentOf('faq')).toBe('sales');
+    expect(parentOf('customer')).toBe('faq');
+
+    act(() => { expect(result.current.moveInTree('solution', { parentId: 'faq', beforeId: 'customer' })).toBe(true); });
+    expect(result.current.nodes.filter((node) => node.parentId === 'faq').map((node) => node.id)).toEqual(['solution', 'customer', 'problem']);
+
+    act(() => { result.current.undo(); });
+    act(() => { result.current.undo(); });
+    expect(result.current.nodes).toEqual(before);
+  });
+
+  test('moveInTree drops a custom line that the new parent link makes redundant', () => {
     const { result } = renderHook(() => useIdeaMap());
 
-    // customer / problem / solution are siblings (parentId 'faq') in that order.
-    act(() => {
-      result.current.setSelectedNodeId('problem');
-    });
-    act(() => {
-      result.current.selectInDirection('left');
-    });
-    expect(result.current.selectedNode.id).toBe('customer');
-
-    // 'customer' is the first sibling, so ← is a clean no-op.
-    act(() => {
-      result.current.selectInDirection('left');
-    });
-    expect(result.current.selectedNode.id).toBe('customer');
-
-    // 'solution' is the last sibling, so → is a clean no-op.
-    act(() => {
-      result.current.setSelectedNodeId('solution');
-    });
-    act(() => {
-      result.current.selectInDirection('right');
-    });
-    expect(result.current.selectedNode.id).toBe('solution');
+    act(() => { result.current.addConnection('sales', 'customer'); });
+    expect(result.current.connections).toHaveLength(1);
+    act(() => { result.current.moveInTree('customer', { parentId: 'sales' }); });
+    expect(result.current.connections).toHaveLength(0);
   });
 
   test('stores node comments per node and removes them with deleted nodes', () => {

@@ -111,51 +111,6 @@ button {
   white-space: nowrap;
 }
 
-.display-filter-tabs {
-  display: flex;
-  margin: 0 auto;
-  flex: 0 1 420px;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.display-filter-tab {
-  flex: 0 0 auto;
-  min-width: 118px;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-4);
-  color: var(--color-text-secondary);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.node-detail-mode-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-}
-
-.mode-toggle-icon {
-  font-weight: var(--weight-bold);
-}
-
-.display-filter-tabs .display-filter-tab {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.display-filter-tab.active {
-  color: var(--color-primary);
-  font-weight: var(--weight-bold);
-  background: var(--color-primary-tint);
-}
-
 .secondary-action,
 .primary-action {
   border: 1px solid var(--color-border);
@@ -187,8 +142,7 @@ button {
   .brand,
   .secondary-action,
   .primary-action,
-  .sync-control,
-  .top-bar > .display-filter-tab {
+  .sync-control {
     flex: 0 0 auto;
   }
 
@@ -196,32 +150,16 @@ button {
     flex: 1 1 120px;
   }
 
-  .display-filter-tabs {
-    flex: 0 1 360px;
-    min-width: 240px;
-    max-width: 420px;
-    margin: 0;
-  }
-
-  .display-filter-tab,
   .secondary-action,
   .primary-action {
     padding-inline: var(--space-3);
   }
 
-  .top-bar > .display-filter-tab {
-    min-width: 72px;
-  }
 }
 
 @media (max-width: 760px) {
   .workspace-title {
     max-width: 160px;
-  }
-
-  .display-filter-tabs {
-    flex-basis: 240px;
-    min-width: 240px;
   }
 }
 
@@ -232,11 +170,6 @@ button {
 
   .workspace-title {
     display: none;
-  }
-
-  .display-filter-tabs {
-    flex-basis: 240px;
-    min-width: 240px;
   }
 }
 
@@ -915,15 +848,7 @@ button {
   /* clip, not hidden: a hidden box is still a scroll container, so focusing an off-screen card's
      editor would scroll the canvas and misalign cards against the links and the pan/zoom math. */
   overflow: clip;
-  /* A flat, near-uniform wash (no centre spotlight) so the surface reads as one endless plane
-     rather than a lit, bounded card. Built from the theme's background and primary so each theme's
-     canvas carries its own hue. */
-  background: linear-gradient(
-    150deg,
-    var(--color-bg) 0%,
-    color-mix(in srgb, var(--color-bg) 94%, var(--color-primary) 6%) 52%,
-    var(--color-bg) 100%
-  );
+  background: var(--color-bg);
   isolation: isolate;
   user-select: none;
   cursor: grab;
@@ -1151,7 +1076,6 @@ button {
 .markdown-editor-grid textarea:focus-visible,
 .panel-collapse:focus-visible,
 .panel-reopen:focus-visible,
-.display-filter-tab:focus-visible,
 .nav-item:focus-visible,
 .nav-drawer-close:focus-visible,
 .export-drawer-close:focus-visible,
@@ -2491,12 +2415,6 @@ button {
   background: rgba(255, 255, 255, 0.06);
 }
 
-[data-theme="dark"] .display-filter-tab,
-[data-theme="blackboard"] .display-filter-tab,
-[data-theme="ascii"] .display-filter-tab {
-  color: var(--color-text-secondary);
-}
-
 /* Canvas home (multi-canvas list) */
 .canvas-home {
   min-height: calc(100vh - 64px);
@@ -2717,13 +2635,6 @@ button {
 /* Phones: the Thinking Panel moves under the canvas (bottom sheet) so the map keeps the full width;
    drawers overlay the canvas next to the rail. */
 @media (max-width: 760px) {
-  /* The display filter and node-detail toggle are also in the rail's 設定 drawer; on phones they live
-     only there so the top bar fits without sideways scrolling. */
-  .top-bar .display-filter-tabs,
-  .top-bar .node-detail-mode-toggle {
-    display: none;
-  }
-
   .workspace {
     grid-template-columns: 56px minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;

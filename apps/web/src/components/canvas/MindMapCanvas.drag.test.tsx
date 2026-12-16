@@ -71,6 +71,39 @@ describe('MindMapCanvas drag commit', () => {
   });
 });
 
+describe('MindMapCanvas drag in an auto-arranged view', () => {
+  const root: IdeaNode = { ...salesNode, id: 'root', label: 'テーマ', type: 'root', position: { left: '44%', top: '40%' } };
+  const first: IdeaNode = { ...salesNode, id: 'first', label: '枝1', parentId: 'root' };
+  const second: IdeaNode = { ...salesNode, id: 'second', label: '枝2', parentId: 'root' };
+
+  function dragSecond(to: { clientX: number; clientY: number }) {
+    const onMoveInTree = vi.fn(() => true);
+    const props = renderCanvas({ nodes: [root, first, second], selectedNode: second, structure: 'logic', onMoveInTree });
+    const node = screen.getByRole('button', { name: '枝2' });
+    fireEvent.pointerDown(node, { button: 0, clientX: 150, clientY: 30, pointerId: 1 });
+    fireEvent.pointerMove(node, { ...to, pointerId: 1 });
+    const indicator = document.querySelector('.drop-indicator');
+    fireEvent.pointerUp(node, { ...to, pointerId: 1 });
+    return { onMoveInTree, onMoveNode: props.onMoveNode, indicator };
+  }
+
+  test('dropping a card on another makes it a child and leaves stored positions alone', () => {
+    // 100% zoom, theme centred on (0, 0): 枝1 spans x 114–238 and y -51–-7.
+    const { onMoveInTree, onMoveNode, indicator } = dragSecond({ clientX: 170, clientY: -29 });
+    expect(indicator).toHaveClass('child');
+    expect(onMoveInTree).toHaveBeenCalledWith('second', { parentId: 'first' });
+    expect(onMoveNode).not.toHaveBeenCalled();
+  });
+
+  test('a click that trembles is not a drag', () => {
+    expect(dragSecond({ clientX: 153, clientY: 31 }).onMoveInTree).not.toHaveBeenCalled();
+  });
+
+  test('a drop on empty space changes nothing', () => {
+    expect(dragSecond({ clientX: 900, clientY: 700 }).onMoveInTree).not.toHaveBeenCalled();
+  });
+});
+
 describe('MindMapCanvas single-key shortcuts', () => {
   test.each(['?', 'l', 'f', 'F'])('ignore "%s" while a form control such as a select has focus', (key) => {
     const childNode: IdeaNode = { ...salesNode, id: 'child', label: '子', parentId: 'sales', position: { left: '60%', top: '40%' } };

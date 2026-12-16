@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
-import type { DisplayFilterId } from '../../data/constants';
-import { computeNodeDepths } from '../../domain/depth';
+import tokens from '../../../design_tokens.json';
+import { displayFilterMaxDepth, type DisplayFilterId } from '../../data/constants';
+import { findDropTarget, layoutTree, treeLinkPath, type DropTarget, type NodeSize } from '../../domain/treeLayout';
+import {
+  ancestorIds,
+  buildTree,
+  descendantIds,
+  keyboardMove,
+  navigate,
+  visibleNodeIds as computeVisibleNodeIds,
+  type Direction,
+  type StructureView,
+  type TreeMove,
+} from '../../domain/treeStructure';
 import { effectiveTone, isRootNode } from '../../domain/nodeContent';
 import type { IdeaNode, MindMapConnection } from '../../domain/types';
 import { toneLinkStroke } from '../../theme/depthStyle';
@@ -23,7 +35,10 @@ import {
 } from './MindMapCanvas.geometry';
 import { MindMapNode } from './MindMapNode';
 import { CanvasControlIcon } from './CanvasControlIcon';
+import { CanvasViewOptions } from './CanvasViewOptions';
 import { ShortcutHelp } from './ShortcutHelp';
+import { StructureDock } from './StructureDock';
+import { useNodeSizes } from './useNodeSizes';
 import { useCanvasCenters } from './useCanvasCenters';
 import { useCanvasViewport } from './useCanvasViewport';
 
@@ -37,10 +52,17 @@ const SHOW_CONNECT_HANDLE = false;
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_MOVE_TOLERANCE = 8;
 
-function isVisibleForDisplayFilter(node: IdeaNode, depth: number, displayFilter: DisplayFilterId) {
-  if (displayFilter === 'parents') return node.id === 'root' || !node.parentId;
-  if (displayFilter === 'children') return node.id === 'root' || !node.parentId || depth <= 1;
-  return true;
+// Pointer travel (screen px) that turns a press on a card into a drag in the auto-arranged views.
+const TREE_DRAG_THRESHOLD = 6;
+// Connector hues used for main branches: the theme's connector palette minus its red, which is
+// reserved for nodes the user marked as problems or risks.
+const BRANCH_HUES = [0, 1, 2, 3, 5];
+const NO_COLLAPSED_BRANCHES: ReadonlySet<string> = new Set();
+
+const arrowDirections: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+
+function focusSelectedCard() {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>('.map-node[aria-pressed="true"]')?.focus({ preventScroll: true }));
 }
 
 // Re-export viewport types/functions so existing test imports keep working.
@@ -73,6 +95,28 @@ interface MindMapCanvasProps {
   pendingEditNodeId: string | null;
   onConsumePendingEdit: () => void;
   highlightMcpAiNodes?: boolean;
+  // How the tree is drawn. `free` places cards at their stored positions; the other views arrange
+  // them from the tree alone and turn dragging into re-parenting and reordering.
+  structure?: StructureView;
+  collapsedIds?: ReadonlySet<string>;
+  onAddSiblingNode?: (nodeId: string, label: string) => boolean;
+  onMoveInTree?: (nodeId: string, move: TreeMove) => boolean;
+  onToggleCollapse?: (nodeId: string) => void;
+  onCancelCreation?: (nodeId: string) => boolean;
+  onSelectDisplayFilter?: (filter: DisplayFilterId) => void;
+  onToggleNodeDetails?: () => void;
+}
+
+interface TreeDragState {
+  nodeId: string;
+  startX: number;
+  startY: number;
+  // Offset of the dragged branch from its place in the layout, in map px.
+  dx: number;
+  dy: number;
+  // False until the pointer has travelled far enough to mean a drag rather than a click.
+  active: boolean;
+  target: DropTarget | null;
 }
 
 interface DragState {
@@ -115,6 +159,14 @@ export function MindMapCanvas({
   pendingEditNodeId,
   onConsumePendingEdit,
   highlightMcpAiNodes = false,
+  structure = 'free',
+  collapsedIds = NO_COLLAPSED_BRANCHES,
+  onAddSiblingNode,
+  onMoveInTree,
+  onToggleCollapse,
+  onCancelCreation,
+  onSelectDisplayFilter,
+  onToggleNodeDetails,
 }: MindMapCanvasProps) {
   const canvasRef = useRef<HTMLElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -143,21 +195,66 @@ export function MindMapCanvas({
   // Set true by an auto-layout action so the post-commit effect frames the tidied tree exactly once.
   const fitAfterLayoutRef = useRef(false);
   const initialFitRef = useRef(false);
-  const nodeDepths = useMemo(() => computeNodeDepths(nodes), [nodes]);
-  const visibleNodeIds = useMemo(() => {
-    const ids = new Set<string>();
-    nodes.forEach((node) => {
-      if (isVisibleForDisplayFilter(node, nodeDepths.get(node.id) ?? 0, displayFilter)) ids.add(node.id);
-    });
-    return ids;
-  }, [displayFilter, nodeDepths, nodes]);
+  const tree = useMemo(() => buildTree(nodes), [nodes]);
+  const treeView = structure === 'free' ? null : structure;
+  const visibleNodeIds = useMemo(
+    () => computeVisibleNodeIds(tree, {
+      // The free view has no fold controls, so it never hides a branch without a way to open it.
+      collapsedIds: treeView ? collapsedIds : NO_COLLAPSED_BRANCHES,
+      maxDepth: displayFilterMaxDepth[displayFilter],
+      selectedId: selectedNode.id,
+    }),
+    [tree, treeView, collapsedIds, displayFilter, selectedNode.id],
+  );
   const visibleNodes = useMemo(() => nodes.filter((node) => visibleNodeIds.has(node.id)), [nodes, visibleNodeIds]);
-  const selectedNodeIsVisible = visibleNodeIds.has(selectedNode.id);
 
-  const { viewport, focusMode, isPanning, handleZoomButton, fitView, cycleFocusMode, revealNode, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
-    useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id, showDetails: showNodeDetails });
+  const [treeDrag, setTreeDrag] = useState<TreeDragState | null>(null);
+  const treeDragRef = useRef<TreeDragState | null>(null);
+  const nodeSizes = useNodeSizes(canvasRef, { enabled: treeView !== null, nodes: visibleNodes, showDetails: showNodeDetails });
+  const layout = useMemo(() => {
+    if (!treeView) return null;
+    const sizeOf = (id: string): NodeSize =>
+      nodeSizes.get(id) ?? nodeDimensionsPx(tree.nodeById.get(id)!, false, { showDetails: showNodeDetails });
+    return layoutTree(tree, treeView, visibleNodeIds, sizeOf);
+  }, [treeView, tree, visibleNodeIds, nodeSizes, showNodeDetails]);
+  const draggedIds = useMemo(
+    () => new Set(treeDrag?.active ? [treeDrag.nodeId, ...descendantIds(tree, treeDrag.nodeId)] : []),
+    [tree, treeDrag?.active, treeDrag?.nodeId],
+  );
+  // A main branch keeps one hue to its tips: its own colour if the user gave it one.
+  const branchColorOf = (branch: number) => {
+    const branchNode = tree.nodeById.get(tree.childrenOf.get(tree.rootId)![branch])!;
+    return toneLinkStroke(effectiveTone(branchNode)) ?? `var(--connector-depth-${BRANCH_HUES[branch % BRANCH_HUES.length]})`;
+  };
+  // Nodes as drawn: stored positions in the free view, layout positions otherwise. Unmoved cards keep
+  // their object identity so memoised cards skip re-rendering.
+  const placedNodesRef = useRef(new Map<string, { source: IdeaNode; placed: IdeaNode }>());
+  const drawnNodes = visibleNodes.map((node) => {
+    const box = layout?.boxes.get(node.id);
+    if (!box) return node;
+    const shift = draggedIds.has(node.id) ? treeDrag! : { dx: 0, dy: 0 };
+    // A root card is anchored at its horizontal centre (CSS translateX(-50%)), the others at their corner.
+    const left = `${box.x + shift.dx + (isRootNode(node) ? box.width / 2 : 0)}px`;
+    const top = `${box.y + shift.dy}px`;
+    const cached = placedNodesRef.current.get(node.id);
+    if (cached?.source === node && cached.placed.position.left === left && cached.placed.position.top === top) return cached.placed;
+    const placed = { ...node, position: { left, top } };
+    placedNodesRef.current.set(node.id, { source: node, placed });
+    return placed;
+  });
 
-  const { canvasSize, baseCenters } = useCanvasCenters({
+  // The logic tree's level names stand above the cards and belong in the frame.
+  const framedBounds = layout && { ...layout.bounds, top: layout.bounds.top - (layout.columns.length > 0 ? tokens.tree.columnLabelOffset : 0) };
+  const { viewport, focusMode, isPanning, handleZoomButton, fitView, cycleFocusMode, revealNode, revealBox, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
+    useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id, showDetails: showNodeDetails, treeBounds: framedBounds });
+  const frameMap = () => {
+    const box = layout?.boxes.get(selectedNode.id);
+    fitView(box ? { keepReadable: { x: box.x + box.width / 2, y: box.y + box.height / 2 } } : {});
+  };
+  const frameMapRef = useRef(frameMap);
+  frameMapRef.current = frameMap;
+
+  const { canvasSize, baseCenters: measuredCenters } = useCanvasCenters({
     canvasRef,
     nodes: visibleNodes,
     selectedNodeId: selectedNode.id,
@@ -165,6 +262,14 @@ export function MindMapCanvas({
     viewport,
     measureTick: layoutTick,
   });
+  // The layout already knows where every card ends up, including while cards are still gliding there.
+  const baseCenters = useMemo(() => {
+    if (!layout || !canvasSize) return measuredCenters;
+    return new Map<string, LinkPoint>([...layout.boxes].map(([id, box]) => [
+      id,
+      { x: ((box.x + box.width / 2) / canvasSize.width) * 100, y: ((box.y + box.height / 2) / canvasSize.height) * 100 },
+    ]));
+  }, [layout, canvasSize, measuredCenters]);
 
   // Keep live refs in sync so memoised callbacks below always read the current value without listing
   // it as a useCallback dependency (which would re-create the closure each render they change).
@@ -174,7 +279,7 @@ export function MindMapCanvas({
   connectionSourceIdRef.current = connectionSourceId;
 
   const nodeLookup = useMemo(() => new Map(visibleNodes.map((node) => [node.id, node])), [visibleNodes]);
-  const depthOf = (nodeId: string) => nodeDepths.get(nodeId) ?? 0;
+  const depthOf = (nodeId: string) => tree.depthOf.get(nodeId) ?? 0;
   const rendersAsFocusedNode = (node: IdeaNode) => node.id === selectedNode.id && !isRootNode(node);
 
   // Live on-screen link endpoints: re-apply the viewport transform to the viewport-independent base
@@ -209,7 +314,7 @@ export function MindMapCanvas({
 
   const nodeLinks = useMemo(
     () =>
-      visibleNodes.flatMap((node) => {
+      (layout ? [] : visibleNodes).flatMap((node) => {
         if (!node.parentId) return [];
         const parent = nodeLookup.get(node.parentId);
         if (!parent) return [];
@@ -223,8 +328,25 @@ export function MindMapCanvas({
         });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween is a stable derivation of (centers, nodeLookup); listing the inputs it reads keeps this correct without re-creating the closure.
-    [visibleNodes, centers, nodeLookup, selectedNode.id],
+    [layout, visibleNodes, centers, nodeLookup, selectedNode.id],
   );
+  const selectedPath = new Set([...ancestorIds(tree, selectedNode.id), selectedNode.id]);
+  const treeLinks = layout && treeView
+    ? [...layout.boxes].flatMap(([id, box]) => {
+        const parentId = tree.parentOf.get(id);
+        const parentBox = parentId === undefined ? undefined : layout.boxes.get(parentId);
+        if (!parentBox || draggedIds.has(id)) return [];
+        const tone = effectiveTone(tree.nodeById.get(id)!);
+        return [{
+          id,
+          d: treeLinkPath(treeView, parentBox, box),
+          depth: box.depth,
+          onPath: selectedPath.has(id),
+          floating: tree.floatingIds.has(id),
+          color: treeView === 'mindmap' ? toneLinkStroke(tone) ?? branchColorOf(box.branch) : undefined,
+        }];
+      })
+    : [];
   const customLinks = useMemo(
     () =>
       connections.flatMap((connection) => {
@@ -269,12 +391,30 @@ export function MindMapCanvas({
         return;
       }
       initialFitRef.current = true;
-      fitView();
+      frameMapRef.current();
     };
     frame = requestAnimationFrame(run);
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot initial frame; fitView reads fresh nodes from this render.
   }, [visibleNodes.length]);
+
+  // Changing what is drawn, or how, changes the extent of the map: frame the new one.
+  const drawnAsRef = useRef({ structure, displayFilter, showNodeDetails });
+  useEffect(() => {
+    const previous = drawnAsRef.current;
+    drawnAsRef.current = { structure, displayFilter, showNodeDetails };
+    const changed = previous.structure !== structure ||
+      (structure !== 'free' && (previous.displayFilter !== displayFilter || previous.showNodeDetails !== showNodeDetails));
+    if (!changed) return undefined;
+    const frame = requestAnimationFrame(() => frameMapRef.current());
+    return () => cancelAnimationFrame(frame);
+  }, [structure, displayFilter, showNodeDetails]);
+
+  // Opening a map puts the keyboard on the selected card, so typing a structure can start at once.
+  useEffect(() => {
+    if (document.activeElement !== document.body) return;
+    canvasRef.current?.querySelector<HTMLElement>('.map-node[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }, []);
 
   // Older flows may still pass a transient edit intent. Clear it after render so it never
   // re-triggers; new manual nodes are named from the details panel instead.
@@ -307,15 +447,17 @@ export function MindMapCanvas({
     if (fitAfterLayoutRef.current) return;
     // A drag-initiated select happens on a visible on-canvas node — reveal would be a no-op
     // anyway, but bail early to avoid any risk of pan-during-drag coordinate corruption.
-    if (dragStateRef.current) return;
+    if (dragStateRef.current || treeDragRef.current) return;
     const base = baseCenters.get(selectedNode.id);
     if (!base) return;
-    if (focusMode === 'off') revealNode(base);
+    const box = layout?.boxes.get(selectedNode.id);
+    if (focusMode === 'off' && box) revealBox(box);
+    else if (focusMode === 'off') revealNode(base);
     else focusNode(base, focusMode);
-    // Run only when the selected node changes; baseCenters is intentionally excluded so a
+    // Run only when the selected node changes or the layout moves it; baseCenters is intentionally excluded so a
     // pan/zoom frame (which rebuilds baseCenters analytically) never triggers another reveal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedNode.id]);
+  }, [selectedNode.id, layout?.boxes.get(selectedNode.id)?.x, layout?.boxes.get(selectedNode.id)?.y]);
 
   // "?" toggles the shortcut legend from anywhere on the canvas, except while typing in a field
   // (where "?" is a literal character). The overlay owns its own Esc handling once open.
@@ -336,6 +478,11 @@ export function MindMapCanvas({
   // change — otherwise the browser snaps instead of gliding. Guarded like the button's disabled
   // state so an "L" press on a 0/1-node map is a clean no-op.
   function handleAutoLayout() {
+    // The auto-arranged views are always tidy, so there "tidy up" means bringing all of it into view.
+    if (layout) {
+      fitView();
+      return;
+    }
     if (nodes.length <= 1) return;
     setIsLayingOut(true);
   }
@@ -421,6 +568,24 @@ export function MindMapCanvas({
     return () => window.removeEventListener('keydown', handleFocusModeKey);
   }, [baseCenters, cycleFocusMode, selectedNode.id]);
 
+  // Arrow keys move the selection to the card that lies in that direction.
+  useEffect(() => {
+    function handleArrowKey(event: globalThis.KeyboardEvent) {
+      const direction = arrowDirections[event.key];
+      if (!direction || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (isEditableTarget(event.target)) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.classList.contains('map-node')) return;
+      event.preventDefault();
+      const next = navigate(tree, baseCenters, selectedNode.id, direction);
+      if (next) onSelectNode(next);
+      focusSelectedCard();
+    }
+
+    window.addEventListener('keydown', handleArrowKey);
+    return () => window.removeEventListener('keydown', handleArrowKey);
+  }, [tree, baseCenters, selectedNode.id, onSelectNode]);
+
   // Read the pointer position in logical (%) canvas space, inverting the viewport transform.
   // Reads canvasRef and viewportRef directly so it is stable across renders that change viewport.
   const getPointerPoint = useCallback((clientX: number, clientY: number): CanvasPoint | null => {
@@ -451,6 +616,25 @@ export function MindMapCanvas({
   // onSelectNode is a stable prop; connectionSourceIdRef/completeConnectionRef never change identity.
   }, [onSelectNode]);
 
+  // Touch/pen: a long press opens the node's context menu — the touch parity for a right-click. It
+  // first ends the optimistic drag with a no-op commit (clears the hook's drag flag, records no
+  // history since the position is unchanged), then opens the menu at the press point. A drag
+  // (pointer-move past the tolerance) or an early lift cancels it via clearLongPress.
+  const armLongPress = useCallback((node: IdeaNode, event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
+    const { clientX, clientY } = event;
+    longPressOriginRef.current = { x: clientX, y: clientY };
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      if (treeDragRef.current) treeDragRef.current = null;
+      else onCommitMove(node.id, node.position);
+      dragStateRef.current = null;
+      setDragState(null);
+      setContextMenu({ nodeId: node.id, x: clientX, y: clientY });
+    }, LONG_PRESS_MS);
+  }, [onCommitMove]);
+
   const handleNodePointerDown = useCallback((node: IdeaNode, event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     // In connection mode, do not start a drag/select on pointer-down — let the click land as
@@ -462,8 +646,13 @@ export function MindMapCanvas({
 
     event.currentTarget.setPointerCapture?.(event.pointerId);
     onSelectNode(node.id);
-    onStartMove(node.id);
     setContextMenu(null);
+    if (treeView) {
+      treeDragRef.current = { nodeId: node.id, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, active: false, target: null };
+      armLongPress(node, event);
+      return;
+    }
+    onStartMove(node.id);
     const newDrag = {
       nodeId: node.id,
       originNode: positionToCanvasPoint(
@@ -475,25 +664,9 @@ export function MindMapCanvas({
     dragStateRef.current = newDrag;
     setDragState(newDrag);
 
-    // Touch/pen: arm a long-press that opens the node's context menu — the touch parity for a
-    // right-click, the only path to connect / add-child / delete on a touchscreen. It first ends the
-    // optimistic drag with a no-op commit (clears the hook's drag flag, records no history since the
-    // position is unchanged), then opens the menu at the press point. A drag (pointer-move past the
-    // tolerance) or an early lift cancels it via clearLongPress.
-    if (event.pointerType === 'touch' || event.pointerType === 'pen') {
-      const { clientX, clientY } = event;
-      longPressOriginRef.current = { x: clientX, y: clientY };
-      longPressTimerRef.current = setTimeout(() => {
-        longPressTimerRef.current = null;
-        longPressOriginRef.current = null;
-        onCommitMove(node.id, node.position);
-        dragStateRef.current = null;
-        setDragState(null);
-        setContextMenu({ nodeId: node.id, x: clientX, y: clientY });
-      }, LONG_PRESS_MS);
-    }
-  // getPointerPoint is stable (useCallback []); refs never change identity; onSelectNode/onStartMove/onCommitMove are stable props.
-  }, [getPointerPoint, onSelectNode, onStartMove, onCommitMove]);
+    armLongPress(node, event);
+  // getPointerPoint is stable (useCallback []); refs never change identity; onSelectNode/onStartMove are stable props.
+  }, [getPointerPoint, onSelectNode, onStartMove, armLongPress, showNodeDetails, treeView]);
 
   const handleNodePointerMove = useCallback((node: IdeaNode, event: PointerEvent<HTMLElement>) => {
     // A real drag cancels a pending touch/pen long-press once the pointer travels past the tolerance.
@@ -502,6 +675,28 @@ export function MindMapCanvas({
       const dx = event.clientX - longPressOrigin.x;
       const dy = event.clientY - longPressOrigin.y;
       if (dx * dx + dy * dy > LONG_PRESS_MOVE_TOLERANCE * LONG_PRESS_MOVE_TOLERANCE) clearLongPress();
+    }
+
+    const branchDrag = treeDragRef.current;
+    if (branchDrag && layout && treeView) {
+      const { panX, panY, zoom } = viewportRef.current;
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const active = branchDrag.active ||
+        Math.hypot(event.clientX - branchDrag.startX, event.clientY - branchDrag.startY) > TREE_DRAG_THRESHOLD;
+      if (!active || !rect || node.id === tree.rootId) return;
+      const next: TreeDragState = {
+        ...branchDrag,
+        active,
+        dx: (event.clientX - branchDrag.startX) / zoom,
+        dy: (event.clientY - branchDrag.startY) / zoom,
+        target: findDropTarget(tree, treeView, layout.boxes, node.id, {
+          x: (event.clientX - rect.left - panX) / zoom,
+          y: (event.clientY - rect.top - panY) / zoom,
+        }),
+      };
+      treeDragRef.current = next;
+      setTreeDrag(next);
+      return;
     }
 
     // Read from the ref so this callback never takes dragState as a dep (dragState changes every
@@ -519,11 +714,22 @@ export function MindMapCanvas({
     dragStateRef.current = { ...drag, latestPosition };
     onMoveNode(node.id, latestPosition);
   // dragStateRef never changes identity; getPointerPoint/clearLongPress are stable; onMoveNode is a stable prop.
-  }, [getPointerPoint, onMoveNode, clearLongPress]);
+  }, [getPointerPoint, onMoveNode, clearLongPress, layout, tree, treeView]);
 
   const handleNodePointerEnd = useCallback((node: IdeaNode, event: PointerEvent<HTMLElement>) => {
     // A lift always ends any pending long-press (a quick tap stays a select/tap, not a menu).
     clearLongPress();
+
+    const branchDrag = treeDragRef.current;
+    if (branchDrag) {
+      treeDragRef.current = null;
+      setTreeDrag(null);
+      if (branchDrag.active && branchDrag.target && event.type !== 'pointercancel') {
+        onMoveInTree?.(node.id, branchDrag.target.move);
+        focusSelectedCard();
+      }
+      return;
+    }
 
     const drag = dragStateRef.current;
     if (drag?.nodeId !== node.id) return;
@@ -537,15 +743,21 @@ export function MindMapCanvas({
     dragStateRef.current = null;
     setDragState(null);
   // dragStateRef never changes identity; onCommitMove is a stable prop; clearLongPress is stable.
-  }, [onCommitMove, clearLongPress]);
+  }, [onCommitMove, onMoveInTree, clearLongPress]);
 
   const handleNodeNudge = useCallback((node: IdeaNode, delta: CanvasPoint) => {
     onSelectNode(node.id);
+    if (treeView) {
+      const direction: Direction = delta.x > 0 ? 'right' : delta.x < 0 ? 'left' : delta.y > 0 ? 'down' : 'up';
+      const move = keyboardMove(tree, treeView, node.id, direction);
+      if (move && onMoveInTree?.(node.id, move)) focusSelectedCard();
+      return;
+    }
     const offset = centerOffset(node, node.id === selectedNodeRef.current?.id && !isRootNode(node), canvasSizeRef.current ?? { width: 1, height: 1 }, { showDetails: showNodeDetails });
     const current = positionToCanvasPoint(node.position, offset);
     onMoveNode(node.id, pointToPosition({ x: current.x + delta.x, y: current.y + delta.y }));
   // selectedNodeRef/canvasSizeRef never change identity; onSelectNode/onMoveNode are stable props.
-  }, [onSelectNode, onMoveNode]);
+  }, [onSelectNode, onMoveNode, onMoveInTree, showNodeDetails, tree, treeView]);
 
   const handleNodeContextMenu = useCallback((node: IdeaNode, event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
@@ -566,7 +778,11 @@ export function MindMapCanvas({
     // Only a double-click on empty canvas creates a node — double-clicking a node edits its label,
     // and clicks on overlay controls keep their own behaviour.
     const target = event.target as HTMLElement;
-    if (target.closest('[data-node-id], button, .node-context-menu, .connection-hint, .shortcut-help-overlay')) {
+    if (target.closest('[data-node-id], button, [role="toolbar"], .node-context-menu, .connection-hint, .shortcut-help-overlay')) {
+      return;
+    }
+    if (layout) {
+      onAddChildNode(tree.rootId, '新規ノード');
       return;
     }
 
@@ -590,6 +806,11 @@ export function MindMapCanvas({
 
   function addNodeAtContextMenu() {
     if (!contextMenu) return;
+    if (layout) {
+      onAddChildNode(tree.rootId, '新規ノード');
+      setContextMenu(null);
+      return;
+    }
 
     const point = getPointerPoint(contextMenu.x, contextMenu.y);
     const position = point ? pointToPosition(point) : pointToPosition({ x: 50, y: 50 });
@@ -623,6 +844,51 @@ export function MindMapCanvas({
     setContextMenu(null);
   }
 
+  const addChildTo = useCallback((nodeId: string) => { onAddChildNode(nodeId, '新規ノード'); }, [onAddChildNode]);
+
+  const hiddenCount = (nodeId: string) => descendantIds(tree, nodeId).filter((id) => !visibleNodeIds.has(id)).length;
+
+  const selectedBox = layout?.boxes.get(selectedNode.id);
+  // On the open end of a card without branches; below the card where the outward edge holds a fold control.
+  const treeHandlePosition: CSSProperties = !selectedBox ? {} : tree.childrenOf.has(selectedNode.id)
+    ? { left: selectedBox.x + selectedBox.width / 2 - 12, top: selectedBox.y + selectedBox.height - 6 }
+    : {
+        left: selectedBox.side === -1 ? selectedBox.x - 28 : selectedBox.x + selectedBox.width + 4,
+        top: selectedBox.y + selectedBox.height / 2 - 12,
+      };
+
+  const branchToggles = layout && !treeDrag ? [...layout.boxes].flatMap(([id, box]) => {
+    if (id === tree.rootId || !tree.childrenOf.has(id)) return [];
+    const hidden = hiddenCount(id);
+    return [
+      <button
+        key={`toggle-${id}`}
+        type="button"
+        // Space folds from the keyboard, so these never lengthen the Tab order.
+        tabIndex={-1}
+        className={id === selectedNode.id ? 'branch-toggle of-selected' : 'branch-toggle'}
+        aria-expanded={hidden === 0}
+        aria-label={hidden > 0 ? `枝を開く（${hidden}件）` : '枝をたたむ'}
+        title={hidden > 0 ? `枝を開く（${hidden}件）` : '枝をたたむ'}
+        style={{ left: box.side === -1 ? box.x - 28 : box.x + box.width + 6, top: box.y + box.height / 2 - 11 }}
+        onClick={() => onToggleCollapse?.(id)}
+      >
+        {hidden > 0 ? hidden : '−'}
+      </button>,
+    ];
+  }) : null;
+
+  const dropTarget = treeDrag?.target;
+  const dropBox = dropTarget ? layout?.boxes.get(dropTarget.overId) : undefined;
+  const dropIndicator = dropTarget && dropBox ? (
+    <div
+      className={`drop-indicator ${dropTarget.placement}`}
+      style={dropTarget.placement === 'child'
+        ? { left: dropBox.x - 5, top: dropBox.y - 5, width: dropBox.width + 10, height: dropBox.height + 10 }
+        : { left: dropBox.x, top: dropTarget.placement === 'before' ? dropBox.y - 9 : dropBox.y + dropBox.height + 5, width: dropBox.width, height: 4 }}
+    />
+  ) : null;
+
   function deleteContextNode(nodeId: string) {
     onDeleteNode(nodeId);
     setContextMenu(null);
@@ -633,9 +899,10 @@ export function MindMapCanvas({
     <section
       className="canvas"
       aria-label="思考キャンバス領域"
-      aria-keyshortcuts="F Shift+F L ? Tab Shift+Tab Control+N Control+P ArrowUp ArrowRight ArrowDown ArrowLeft Enter Delete Backspace"
+      aria-keyshortcuts="F Shift+F L ? Tab Enter Space Escape Control+N Control+P ArrowUp ArrowRight ArrowDown ArrowLeft Delete Backspace"
+      data-structure={structure}
       data-connecting={connectionSourceId ? 'true' : undefined}
-      data-dragging={dragState ? 'true' : undefined}
+      data-dragging={dragState || treeDrag ? 'true' : undefined}
       data-laying-out={isLayingOut ? 'true' : undefined}
       data-panning={isPanning ? 'true' : undefined}
       data-zoom={viewport.zoom}
@@ -661,6 +928,20 @@ export function MindMapCanvas({
         style={{ '--map-zoom': viewport.zoom } as CSSProperties}
         aria-hidden="true"
       >
+        <g
+          style={{ '--map-zoom': 1 } as CSSProperties}
+          transform={`translate(${viewport.panX} ${viewport.panY}) scale(${viewport.zoom})`}
+        >
+          {treeLinks.map((link) => (
+            <path
+              className={['map-link', 'tree-link', link.onPath ? 'on-path' : '', link.floating ? 'floating' : ''].join(' ')}
+              d={link.d}
+              data-depth={link.depth}
+              key={link.id}
+              style={{ d: `path("${link.d}")`, ...(link.color ? { stroke: link.color } : {}) } as CSSProperties}
+            />
+          ))}
+        </g>
         {[...nodeLinks, ...customLinks].map((link) => (
           <path
             className={[
@@ -678,13 +959,29 @@ export function MindMapCanvas({
         className="canvas-viewport"
         style={{ transform: `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})` }}
       >
-        {visibleNodes.map((node) => (
+        {layout?.columns.map((column) => (
+          <div
+            key={column.depth}
+            className="tree-column-label"
+            aria-hidden="true"
+            style={{ left: column.x, top: layout.bounds.top - tokens.tree.columnLabelOffset, width: column.width }}
+          >
+            {column.depth === 0 ? 'テーマ' : `第${column.depth}階層`}
+          </div>
+        ))}
+        {drawnNodes.map((node) => (
           <MindMapNode
             key={node.id}
             node={node}
             depth={depthOf(node.id)}
             showDetails={showNodeDetails}
-            isRelated={node.id === selectedNode.id || node.parentId === selectedNode.id || selectedNode.parentId === node.id}
+            keepSizeWhenSelected={layout !== null}
+            branchColor={treeView === 'mindmap' && node.id !== tree.rootId ? branchColorOf(layout!.boxes.get(node.id)!.branch) : undefined}
+            isTabStop={node.id === selectedNode.id}
+            isDragging={draggedIds.has(node.id)}
+            onAddChild={addChildTo}
+            onCancelCreation={onCancelCreation}
+            isRelated={layout !== null || node.id === selectedNode.id || node.parentId === selectedNode.id || selectedNode.parentId === node.id}
             isSelected={node.id === selectedNode.id}
             onSelect={handleNodeSelect}
             onPointerDown={handleNodePointerDown}
@@ -699,14 +996,16 @@ export function MindMapCanvas({
             highlightAsMcp={highlightMcpAiNodes && node.createdBy === 'ai'}
           />
         ))}
-        {selectedNodeIsVisible && !connectionSourceId && !dragState ? (
+        {branchToggles}
+        {dropIndicator}
+        {!connectionSourceId && !dragState && !treeDrag ? (
           <button
             className="add-child-handle"
             type="button"
             // Anchor to the selected node's position, then offset to sit centered just below the card.
             // Root is centered via translateX(-50%) (normal width 124, height 44); other selected
             // nodes render as `.focus` (172×56) anchored top-left, so the centering math differs.
-            style={{
+            style={layout ? treeHandlePosition : {
               ...selectedNode.position,
               transform: addChildHandleTransform(
                 isRootNode(selectedNode),
@@ -716,7 +1015,7 @@ export function MindMapCanvas({
             // Accessible name is kept label-free on purpose: the handle is visually anchored to the
             // selected node, and embedding the node's label would collide with label-based queries.
             aria-label="ノードを追加"
-            title="ノードを追加（Enter）"
+            title="子を追加（Tab）"
             onClick={() => onAddChildNode(selectedNode.id, '新しい枝')}
             onPointerDown={(event) => event.stopPropagation()}
           >
@@ -751,7 +1050,7 @@ export function MindMapCanvas({
           className="zoom-level"
           aria-label={`表示倍率 ${Math.round(viewport.zoom * 100)}%、クリックで全体を表示`}
           title="全体を表示"
-          onClick={fitView}
+          onClick={() => fitView()}
         >
           {Math.round(viewport.zoom * 100)}%
         </button>
@@ -766,7 +1065,7 @@ export function MindMapCanvas({
         <button type="button" aria-label="やり直し (⌘/Ctrl+Shift+Z)" title="やり直し (⌘/Ctrl+Shift+Z)" disabled={!canRedo} onClick={() => onRedo()}>
           <CanvasControlIcon id="redo" />
         </button>
-        <button
+        {layout ? null : <button
           type="button"
           aria-label="ノードを整列 (L)"
           title="ノードを自動整列（放射状） (L)"
@@ -774,11 +1073,29 @@ export function MindMapCanvas({
           onClick={handleAutoLayout}
         >
           <CanvasControlIcon id="layout" />
-        </button>
+        </button>}
         <button type="button" className="help-trigger" aria-label="ショートカットを表示 (?)" title="ショートカットを表示 (?)" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>
           <CanvasControlIcon id="help" />
         </button>
       </div>
+      {onSelectDisplayFilter && onToggleNodeDetails ? (
+        <CanvasViewOptions
+          displayFilter={displayFilter}
+          showNodeDetails={showNodeDetails}
+          onSelectDisplayFilter={onSelectDisplayFilter}
+          onToggleNodeDetails={onToggleNodeDetails}
+        />
+      ) : null}
+      {layout ? (
+        <StructureDock
+          isRootSelected={selectedNode.id === tree.rootId}
+          isCollapsed={selectedNode.id !== tree.rootId && tree.childrenOf.has(selectedNode.id) ? hiddenCount(selectedNode.id) > 0 : null}
+          onAddChild={() => addChildTo(selectedNode.id)}
+          onAddSibling={() => onAddSiblingNode?.(selectedNode.id, '新規ノード')}
+          onToggleCollapse={() => onToggleCollapse?.(selectedNode.id)}
+          onDelete={() => { if (onDeleteNode(selectedNode.id)) focusSelectedCard(); }}
+        />
+      ) : null}
       {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} /> : null}
       {connectionSourceId ? (
         <div className="connection-hint" role="status">
@@ -812,6 +1129,11 @@ export function MindMapCanvas({
           <button type="button" role="menuitem" onClick={() => addBranch(contextNode.id)}>
             ノードを追加
           </button>
+          {contextNode.id !== tree.rootId && onAddSiblingNode ? (
+            <button type="button" role="menuitem" onClick={() => { onAddSiblingNode(contextNode.id, '新規ノード'); setContextMenu(null); }}>
+              同じ階層に追加
+            </button>
+          ) : null}
           {connectedToContextNode.map((connection) => (
             <button
               key={connection.id}
@@ -839,7 +1161,7 @@ export function MindMapCanvas({
           onPointerDown={(event) => event.stopPropagation()}
         >
           <button type="button" role="menuitem" onClick={addNodeAtContextMenu}>
-            新規ノードを作成
+            {layout ? '主要な枝を追加' : '新規ノードを作成'}
           </button>
         </div>
       ) : null}

@@ -1,3 +1,4 @@
+import { removeCanvasViewState } from '../lib/canvasViewState';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseIdeaMapExport } from '../domain/exportContent';
 import { makeRootNode } from '../data/seed';
@@ -375,6 +376,7 @@ export function useCanvasLibrary() {
   async function deleteCanvas(id: string) {
     followingPeers.current.delete(id);
     updateEntries((items) => items.map((item) => item.id === id ? { ...item, deleted: true } : item));
+    removeCanvasViewState(id);
     if (activeId.current === id) goHome();
     setPendingCanvasId((current) => current === id ? null : current);
     const queue = queues.current.get(id);

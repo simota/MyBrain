@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -34,10 +35,21 @@ interface MindMapNodeProps {
   // (not a callback) so React.memo stays effective — only the freshly-created node sees it flip true.
   autoEdit: boolean;
   highlightAsMcp?: boolean;
+  // Set in the auto-arranged views, where a selected card keeps its size so the tree stays still.
+  keepSizeWhenSelected?: boolean;
+  // Hue of the main branch this card belongs to, when the view colours branches.
+  branchColor?: string;
+  // Only the selected card is a Tab stop in the canvas; the rest are reached with the arrow keys.
+  isTabStop?: boolean;
+  isDragging?: boolean;
+  onAddChild?: (nodeId: string) => void;
+  onCancelCreation?: (nodeId: string) => void;
 }
 
 interface EditState {
   draft: string;
+  // True for the first title edit of a node that was created a moment ago.
+  isNew: boolean;
 }
 
 const nudgeByKey: Record<string, { x: number; y: number }> = {
@@ -67,16 +79,29 @@ export const MindMapNode = memo(function MindMapNode({
   isConnectionTarget,
   autoEdit,
   highlightAsMcp = false,
+  keepSizeWhenSelected = false,
+  branchColor,
+  isTabStop = true,
+  isDragging = false,
+  onAddChild,
+  onCancelCreation,
 }: MindMapNodeProps) {
   // Canvas inline editing is intentionally limited to the node title. Richer node details stay
   // editable in the thinking panel so the canvas remains a lightweight structural surface.
   const [editing, setEditing] = useState<EditState | null>(null);
   const isEditing = editing !== null;
   const labelInputRef = useRef<HTMLInputElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  // Finishing an edit from the keyboard hands focus back to the card, so the next key acts on it.
+  const returnFocusRef = useRef(false);
 
   // Focus and select-all when entering edit mode so the user can overwrite or refine immediately.
   useEffect(() => {
-    if (!isEditing) return;
+    if (!isEditing) {
+      if (returnFocusRef.current) cardRef.current?.focus({ preventScroll: true });
+      returnFocusRef.current = false;
+      return;
+    }
     labelInputRef.current?.focus();
     labelInputRef.current?.select();
   }, [isEditing]);
@@ -84,12 +109,13 @@ export const MindMapNode = memo(function MindMapNode({
   // Legacy auto-edit support. New manual nodes are named from the details panel, but externally
   // flagged nodes can still open the inline editor.
   useEffect(() => {
-    if (autoEdit) beginEditLabel();
+    if (autoEdit) beginEditLabel(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once on the autoEdit rising edge; beginEditLabel reads fresh node/editing state each call.
   }, [autoEdit]);
 
   const isRoot = isRootNode(node);
   const rendersAsFocus = isSelected && !isRoot;
+  const sizedAsFocus = rendersAsFocus && !keepSizeWhenSelected;
   const variant = isRoot ? 'root' : isSelected ? 'focus' : node.subitems ? 'child' : 'standard';
   const displayMarker = deriveNodeDisplayMarker(node);
   // Type (or the user's display label) sits in a small eyebrow above the title; the title line only
@@ -99,7 +125,7 @@ export const MindMapNode = memo(function MindMapNode({
   const leadingIcon = node.icon ?? (displayMarker.source === 'markdown' ? displayMarker.icon : null);
   const markdownBody = normalizeMarkdownContent(node.markdownContent).body.trim();
   const description = node.description?.trim();
-  const sizingVars = nodeSizingVars(node, rendersAsFocus, { showDetails });
+  const sizingVars = nodeSizingVars(node, sizedAsFocus, { showDetails });
   // Colour carries meaning — the user's tone, else the type's default tone — via the tone class;
   // depth only scales the type (inline --depth-font).
   const tone = effectiveTone(node);
@@ -112,13 +138,14 @@ export const MindMapNode = memo(function MindMapNode({
     isConnectionTarget ? 'connection-target' : '',
     isEditing ? 'editing' : '',
     highlightAsMcp ? 'mcp-highlight' : '',
+    isDragging ? 'dragging' : '',
   ].join(' ');
 
-  function beginEditLabel() {
+  function beginEditLabel(isNew = false) {
     if (isEditing) return;
     // Editing always selects the node first so the rest of the UI reflects the active target.
     onSelect(node.id);
-    setEditing({ draft: node.label });
+    setEditing({ draft: node.label, isNew });
   }
 
   function commitLabel() {
@@ -132,6 +159,7 @@ export const MindMapNode = memo(function MindMapNode({
 
   function cancelEdit() {
     setEditing(null);
+    if (editing?.isNew) onCancelCreation?.(node.id);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -167,17 +195,20 @@ export const MindMapNode = memo(function MindMapNode({
   function handleLabelKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     event.stopPropagation();
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' || event.key === 'Tab') {
       event.preventDefault();
+      returnFocusRef.current = true;
       commitLabel();
+      if (event.key === 'Tab' && !event.shiftKey) onAddChild?.(node.id);
     } else if (event.key === 'Escape') {
       event.preventDefault();
+      returnFocusRef.current = true;
       cancelEdit();
     }
   }
 
   function handleLabelChange(event: ChangeEvent<HTMLInputElement>) {
-    setEditing({ draft: event.target.value });
+    setEditing({ draft: event.target.value, isNew: editing?.isNew ?? false });
   }
 
   // Keep pointer interactions on an edit field local — never start a drag/select/pan.
@@ -190,10 +221,11 @@ export const MindMapNode = memo(function MindMapNode({
 
   return (
     <div
+      ref={cardRef}
       className={classes}
-      style={{ ...node.position, ...depthNodeVars(depth), ...sizingVars }}
+      style={{ ...node.position, ...depthNodeVars(depth), ...sizingVars, ...(branchColor ? { '--branch-color': branchColor } as CSSProperties : {}) }}
       role="button"
-      tabIndex={0}
+      tabIndex={isTabStop ? 0 : -1}
       data-node-id={node.id}
       data-depth={depth}
       onClick={() => (isEditing ? undefined : onSelect(node.id))}
@@ -206,7 +238,7 @@ export const MindMapNode = memo(function MindMapNode({
       onPointerUp={(event) => (isEditing ? undefined : onPointerEnd(node, event))}
       aria-pressed={isSelected}
       aria-keyshortcuts="ArrowUp ArrowRight ArrowDown ArrowLeft Alt+ArrowUp Alt+ArrowRight Alt+ArrowDown Alt+ArrowLeft F2"
-      title={isEditing ? undefined : 'Drag to move · Double-click to edit'}
+      title={isEditing ? undefined : 'ドラッグで移動・ダブルクリックで名前を編集'}
     >
       {eyebrow ? (
         <span className="node-eyebrow">

@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { MindMapCanvas } from '../canvas/MindMapCanvas';
 import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawer';
 import { ThinkingPanel } from '../panel/ThinkingPanel';
 import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
 import { ExportDrawer, type ImportExportResult } from './ExportDrawer';
-import type { DisplayFilterId } from '../../data/constants';
+import { displayFilterMaxDepth, type DisplayFilterId } from '../../data/constants';
+import { structureInsights } from '../../domain/structureInsights';
+import { ancestorIds, buildTree, type StructureView } from '../../domain/treeStructure';
+import { readCanvasViewState, writeCanvasViewState, type CanvasViewState } from '../../lib/canvasViewState';
+import { StructureIcon, structureViews } from './structureViews';
 import { type PersistedCanvasMeta, type RemoteSaveStatus, useIdeaMap } from '../../state/useIdeaMap';
 import type { LocalIdeaMapDraft, MapChangeEvent, RemoteMapRef } from '../../lib/persistence';
 import { cssVars } from '../../theme/cssVars';
@@ -14,6 +18,7 @@ import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 import { isCanvasConnecting, useWorkspaceShortcuts } from './useWorkspaceShortcuts';
 
 interface WorkspaceProps {
+  canvasId: string;
   initialDraft: LocalIdeaMapDraft;
   remoteMapId?: string;
   remoteRevision?: number;
@@ -30,7 +35,7 @@ interface WorkspaceProps {
   onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
 }
 
-export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
   const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus });
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -40,14 +45,46 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
   const activeNav: NavActiveItem = navDrawer ?? 'map';
   // Right-column (Thinking Panel) collapse is ephemeral UI state, like fullscreen — collapsing it
   // hands its grid track to the canvas; a reopen affordance floats at the canvas's right edge.
-  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  // On a phone the panel would take half the map, so there it starts closed.
+  const [panelCollapsed, setPanelCollapsed] = useState(() => window.innerWidth <= 760);
   const [panelState, setPanelState] = useState<'mini' | 'detail'>('detail');
   const [displayFilter, setDisplayFilter] = useState<DisplayFilterId>('all');
   const [showNodeDetails, setShowNodeDetails] = useState(true);
+  const [viewState, setViewState] = useState<CanvasViewState>(() => readCanvasViewState(canvasId));
+  const { structure } = viewState;
+  const tree = useMemo(() => buildTree(ideaMap.nodes), [ideaMap.nodes]);
+  const collapsedIds = useMemo(() => new Set(viewState.collapsedIds), [viewState.collapsedIds]);
   const [exportOpen, setExportOpen] = useState(false);
   const [mcpChangeVisible, setMcpChangeVisible] = useState(false);
   const mcpChangeMatches = Boolean(mcpMapChange?.reason.startsWith('mcp:') && (!mcpMapChange.map_id || mcpMapChange.map_id === remoteMapId));
   const mcpChangeActive = mcpChangeMatches && mcpChangeVisible;
+
+  useEffect(() => {
+    if (ideaMap.hasStarted) writeCanvasViewState(canvasId, viewState);
+  }, [canvasId, ideaMap.hasStarted, viewState]);
+
+  // Selecting a node inside a folded branch (from the outline, or by adding to it) unfolds the way to it.
+  useEffect(() => {
+    const ancestors = ancestorIds(tree, ideaMap.selectedNode.id);
+    setViewState((current) => current.collapsedIds.some((id) => ancestors.includes(id))
+      ? { ...current, collapsedIds: current.collapsedIds.filter((id) => !ancestors.includes(id)) }
+      : current);
+  }, [tree, ideaMap.selectedNode.id]);
+
+  const selectedNodeId = ideaMap.selectedNode.id;
+  const selectNode = ideaMap.setSelectedNodeId;
+  const toggleCollapse = useCallback((nodeId: string) => {
+    if (structure === 'free' || nodeId === tree.rootId || !tree.childrenOf.has(nodeId)) return;
+    const hiddenByLevel = (tree.depthOf.get(nodeId) ?? 0) >= displayFilterMaxDepth[displayFilter];
+    if (hiddenByLevel) setDisplayFilter('all');
+    if (hiddenByLevel || collapsedIds.has(nodeId)) {
+      setViewState((current) => ({ ...current, collapsedIds: current.collapsedIds.filter((id) => id !== nodeId) }));
+      return;
+    }
+    if (ancestorIds(tree, selectedNodeId).includes(nodeId)) selectNode(nodeId);
+    setViewState((current) => ({ ...current, collapsedIds: [...current.collapsedIds, nodeId] }));
+  }, [structure, tree, displayFilter, collapsedIds, selectedNodeId, selectNode]);
+  const selectStructure = (next: StructureView) => setViewState((current) => ({ ...current, structure: next }));
 
   useEffect(() => {
     preloadAutoLayoutWasm();
@@ -67,17 +104,12 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
   function handleNavSelect(id: NavSelection) {
     switch (id) {
       case 'add':
-        // Momentary action: drop a standalone node near the canvas centre and return to the map.
-        ideaMap.addNode('新規ノード', { left: '46%', top: '46%' });
+        // Momentary action: grow the tree from the selected node and return to the map.
+        ideaMap.addChildNode('新規ノード');
         setNavDrawer(null);
         return;
       case 'map':
         // Back to the bare canvas view.
-        setNavDrawer(null);
-        return;
-      case 'idea':
-        // Momentary action: jump focus to the next idea/node so the user can hop between branches.
-        ideaMap.selectNextNode();
         setNavDrawer(null);
         return;
       case 'search':
@@ -130,7 +162,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
   }
 
   const togglePanelCollapsed = useCallback(() => setPanelCollapsed((current) => !current), []);
-  useWorkspaceShortcuts(ideaMap, { enabled: ideaMap.hasStarted, onTogglePanel: togglePanelCollapsed });
+  useWorkspaceShortcuts(ideaMap, { enabled: ideaMap.hasStarted, onTogglePanel: togglePanelCollapsed, onToggleCollapse: toggleCollapse });
 
   // Esc exits fullscreen, unless a connection is in progress (Esc cancels that first).
   useEffect(() => {
@@ -154,13 +186,11 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
     >
       {isFullscreen ? null : (
         <TopBar
-          title={ideaMap.hasStarted ? ideaMap.theme : '新しい思考テーマ'}
+          title={ideaMap.hasStarted ? ideaMap.theme : '新しいマップ'}
           onToggleFullscreen={ideaMap.hasStarted ? toggleFullscreen : undefined}
           onBackToHome={onBackToHome}
-          displayFilter={displayFilter}
-          showNodeDetails={showNodeDetails}
-          onSelectDisplayFilter={setDisplayFilter}
-          onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
+          structure={structure}
+          onSelectStructure={selectStructure}
           onOpenExport={ideaMap.hasStarted ? () => setExportOpen(true) : undefined}
           workspaceControlsVisible={ideaMap.hasStarted}
           onSyncNow={ideaMap.hasStarted ? ideaMap.syncNow : undefined}
@@ -187,6 +217,7 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
           <NavDrawer
             kind={navDrawer}
             nodes={ideaMap.nodes}
+            selectedNodeId={ideaMap.selectedNode.id}
             selectedNodeLabel={ideaMap.selectedNode.label}
             selectedNodeComments={ideaMap.selectedNodeComments}
             theme={theme}
@@ -238,6 +269,14 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
           pendingEditNodeId={ideaMap.pendingEditNodeId}
           onConsumePendingEdit={ideaMap.consumePendingEdit}
           highlightMcpAiNodes={mcpChangeActive}
+          structure={structure}
+          collapsedIds={collapsedIds}
+          onAddSiblingNode={ideaMap.addSiblingNodeFor}
+          onMoveInTree={ideaMap.moveInTree}
+          onToggleCollapse={toggleCollapse}
+          onCancelCreation={ideaMap.cancelCreation}
+          onSelectDisplayFilter={setDisplayFilter}
+          onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
         />
 
           {isFullscreen ? (
@@ -259,6 +298,11 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
             <ThinkingPanel
               selectedNode={ideaMap.selectedNode}
               childNodes={ideaMap.nodes.filter((node) => node.parentId === ideaMap.selectedNode.id)}
+              path={ancestorIds(tree, ideaMap.selectedNode.id).map((id) => tree.nodeById.get(id)!)}
+              insights={structureInsights(tree, ideaMap.selectedNode.id)}
+              nodeLabel={(id) => tree.nodeById.get(id)?.label ?? ''}
+              onSelectNode={ideaMap.setSelectedNodeId}
+              onAddChildNode={() => ideaMap.addChildNode('新規ノード')}
               panelState={panelState}
               markdownContent={ideaMap.selectedNodeMarkdownContent}
               selectedNodeComments={ideaMap.selectedNodeComments}
@@ -280,24 +324,38 @@ export function Workspace({ initialDraft, remoteMapId, remoteRevision, mcpMapCha
             <h1 className="theme-form-title">
               <label htmlFor="theme-input">思考テーマ</label>
             </h1>
+            <p className="theme-note">考えたいことを、ひとことか問いの形で書いてください。あとから変えられます。</p>
             <textarea
               id="theme-input"
               name="theme"
-              rows={3}
+              rows={2}
               required
+              autoFocus
+              placeholder="例: 新規事業の売上を伸ばすには？"
               value={themeInput}
               onChange={(event) => setThemeInput(event.target.value)}
               onKeyDown={handleThemeKeyDown}
             />
+            <fieldset className="structure-choice">
+              <legend>どう考え始めますか</legend>
+              {structureViews.filter((view) => view.id !== 'free').map((view) => (
+                <label key={view.id} className="structure-choice-card">
+                  <input type="radio" name="structure" value={view.id} checked={structure === view.id} onChange={() => selectStructure(view.id)} />
+                  <StructureIcon id={view.id} size={44} />
+                  <span className="structure-choice-title">{view.label}</span>
+                  <span className="structure-choice-description">{view.description}</span>
+                </label>
+              ))}
+            </fieldset>
             <div className="theme-form-actions">
               <button type="submit" disabled={themeInput.trim().length === 0}>
-                テーマを作成
+                マップを作る
               </button>
               <button type="button" className="theme-form-cancel" onClick={onBackToHome}>
                 キャンセル
               </button>
             </div>
-            <p className="theme-note">入力テーマを中心に、思考キャンバスで最初の思考実験を育てます。</p>
+            <p className="theme-note">表示はいつでも切り替えられます。書いた内容はそのまま引き継がれます。</p>
           </form>
         </main>
       )}

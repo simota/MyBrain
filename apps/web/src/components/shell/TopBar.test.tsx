@@ -1,51 +1,22 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { TopBar } from './TopBar';
-import type { DisplayFilterId } from '../../data/constants';
+import type { StructureView } from '../../domain/treeStructure';
 
-function renderTopBar(displayFilter: DisplayFilterId, onSelectDisplayFilter = vi.fn(), showNodeDetails = false, onToggleNodeDetails = vi.fn(), onOpenExport = vi.fn()) {
-  render(
-    <TopBar
-      displayFilter={displayFilter}
-      showNodeDetails={showNodeDetails}
-      onSelectDisplayFilter={onSelectDisplayFilter}
-      onToggleNodeDetails={onToggleNodeDetails}
-      onOpenExport={onOpenExport}
-    />,
-  );
-  return { onSelectDisplayFilter, onToggleNodeDetails, onOpenExport };
-}
+const baseProps = { structure: 'mindmap' as StructureView, onSelectStructure: vi.fn() };
 
-describe('TopBar display filters', () => {
-  test('marks the active filter from the current displayFilter prop', () => {
-    renderTopBar('all');
-
-    expect(screen.getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(screen.getByLabelText('表示フィルター')).queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'シンプル' })).toHaveAttribute('aria-pressed', 'false');
-  });
-
-  test('calls onSelectDisplayFilter when a filter is clicked', async () => {
+describe('TopBar view switch', () => {
+  test('marks the current view and reports the chosen one', async () => {
     const user = userEvent.setup();
-    const { onSelectDisplayFilter } = renderTopBar('all');
+    const onSelectStructure = vi.fn();
+    render(<TopBar {...baseProps} onSelectStructure={onSelectStructure} />);
 
-    await user.click(screen.getByRole('button', { name: '主要' }));
+    expect(screen.getByRole('button', { name: 'マインドマップ' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'ロジックツリー' })).toHaveAttribute('aria-pressed', 'false');
 
-    expect(onSelectDisplayFilter).toHaveBeenCalledWith('parents');
-  });
-
-  test('toggles node content separately from display filters', async () => {
-    const user = userEvent.setup();
-    const onToggleNodeDetails = vi.fn();
-    renderTopBar('all', vi.fn(), true, onToggleNodeDetails);
-
-    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '詳細' })).toHaveAttribute('title', 'シンプル表示に切り替え');
-
-    await user.click(screen.getByRole('button', { name: '詳細' }));
-
-    expect(onToggleNodeDetails).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'ロジックツリー' }));
+    expect(onSelectStructure).toHaveBeenCalledWith('logic');
   });
 });
 
@@ -54,11 +25,7 @@ describe('TopBar logo navigation', () => {
     const user = userEvent.setup();
     const onBackToHome = vi.fn();
     render(
-      <TopBar
-        displayFilter="all"
-        showNodeDetails
-        onSelectDisplayFilter={vi.fn()}
-        onToggleNodeDetails={vi.fn()}
+      <TopBar {...baseProps}
         onBackToHome={onBackToHome}
       />,
     );
@@ -69,7 +36,7 @@ describe('TopBar logo navigation', () => {
   });
 
   test('renders the logo as static text when there is nowhere to go back to', () => {
-    render(<TopBar displayFilter="all" showNodeDetails onSelectDisplayFilter={vi.fn()} onToggleNodeDetails={vi.fn()} />);
+    render(<TopBar {...baseProps} />);
 
     expect(screen.queryByRole('button', { name: 'MyBrain' })).not.toBeInTheDocument();
     expect(screen.getByText('MyBrain')).toBeInTheDocument();
@@ -78,20 +45,21 @@ describe('TopBar logo navigation', () => {
 
 describe('TopBar chrome', () => {
   test('does not render the theme selector because it lives in settings', () => {
-    render(<TopBar displayFilter="all" showNodeDetails onSelectDisplayFilter={vi.fn()} onToggleNodeDetails={vi.fn()} />);
+    render(<TopBar {...baseProps} />);
 
     expect(screen.queryByLabelText('カラーテーマ')).not.toBeInTheDocument();
   });
 
   test('does not render the share action', () => {
-    render(<TopBar displayFilter="all" showNodeDetails onSelectDisplayFilter={vi.fn()} onToggleNodeDetails={vi.fn()} />);
+    render(<TopBar {...baseProps} />);
 
     expect(screen.queryByRole('button', { name: '共有' })).not.toBeInTheDocument();
   });
 
   test('opens export when the output action is clicked', async () => {
     const user = userEvent.setup();
-    const { onOpenExport } = renderTopBar('all');
+    const onOpenExport = vi.fn();
+    render(<TopBar {...baseProps} onOpenExport={onOpenExport} />);
 
     await user.click(screen.getByRole('button', { name: '出力' }));
 
@@ -101,19 +69,14 @@ describe('TopBar chrome', () => {
   test('hides workspace controls while creating a new theme', () => {
     render(
       <TopBar
-        title="新しい思考テーマ"
-        displayFilter="all"
-        showNodeDetails
-        onSelectDisplayFilter={vi.fn()}
-        onToggleNodeDetails={vi.fn()}
+        title="新しい思考テーマ" {...baseProps}
         workspaceControlsVisible={false}
         onOpenExport={vi.fn()}
       />,
     );
 
     expect(screen.getByText('新しい思考テーマ')).toBeInTheDocument();
-    expect(screen.queryByLabelText('表示フィルター')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('マップの表示形式')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '出力' })).not.toBeInTheDocument();
   });
 });
@@ -121,11 +84,7 @@ describe('TopBar chrome', () => {
 describe('TopBar remote sync', () => {
   test('renders the sync button and its status when a sync handler is provided', () => {
     render(
-      <TopBar
-        displayFilter="all"
-        showNodeDetails
-        onSelectDisplayFilter={vi.fn()}
-        onToggleNodeDetails={vi.fn()}
+      <TopBar {...baseProps}
         onSyncNow={vi.fn()}
         syncStatus="synced"
       />,
@@ -139,11 +98,7 @@ describe('TopBar remote sync', () => {
     const user = userEvent.setup();
     const onSyncNow = vi.fn();
     render(
-      <TopBar
-        displayFilter="all"
-        showNodeDetails
-        onSelectDisplayFilter={vi.fn()}
-        onToggleNodeDetails={vi.fn()}
+      <TopBar {...baseProps}
         onSyncNow={onSyncNow}
         syncStatus="idle"
       />,
@@ -156,11 +111,7 @@ describe('TopBar remote sync', () => {
 
   test('disables the sync button while a sync is in flight', () => {
     render(
-      <TopBar
-        displayFilter="all"
-        showNodeDetails
-        onSelectDisplayFilter={vi.fn()}
-        onToggleNodeDetails={vi.fn()}
+      <TopBar {...baseProps}
         onSyncNow={vi.fn()}
         syncStatus="saving"
       />,
@@ -171,11 +122,7 @@ describe('TopBar remote sync', () => {
 
   test('omits the sync control for local-only canvases', () => {
     render(
-      <TopBar
-        displayFilter="all"
-        showNodeDetails
-        onSelectDisplayFilter={vi.fn()}
-        onToggleNodeDetails={vi.fn()}
+      <TopBar {...baseProps}
       />,
     );
 

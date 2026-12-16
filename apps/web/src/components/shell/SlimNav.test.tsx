@@ -7,7 +7,7 @@ describe('SlimNav', () => {
   test('renders every rail item plus settings as clickable buttons (no dead buttons)', () => {
     render(<SlimNav activeItem="map" onSelect={vi.fn()} />);
 
-    for (const label of ['正式ノードを追加', '思考キャンバス', '次の思考実験へ移動', '選択実験案のメモ', '思考実験を検索', '設定']) {
+    for (const label of ['選択ノードに子を追加', 'マップだけを表示', 'アウトラインと検索', '選択ノードのメモ', '設定']) {
       const button = screen.getByRole('button', { name: label });
       expect(button).toHaveAttribute('type', 'button');
     }
@@ -16,16 +16,15 @@ describe('SlimNav', () => {
   test('marks only the active view item as pressed/current', () => {
     render(<SlimNav activeItem="search" onSelect={vi.fn()} />);
 
-    expect(screen.getByRole('button', { name: '思考実験を検索' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '思考実験を検索' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: '思考キャンバス' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'アウトラインと検索' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'アウトラインと検索' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'マップだけを表示' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('does not latch momentary actions even when no drawer is open', () => {
+  test('does not latch the momentary action even when no drawer is open', () => {
     render(<SlimNav activeItem="map" onSelect={vi.fn()} />);
 
-    expect(screen.getByRole('button', { name: '正式ノードを追加' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: '次の思考実験へ移動' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '選択ノードに子を追加' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('routes each click through onSelect with its id', async () => {
@@ -33,8 +32,8 @@ describe('SlimNav', () => {
     const onSelect = vi.fn();
     render(<SlimNav activeItem="map" onSelect={onSelect} />);
 
-    await user.click(screen.getByRole('button', { name: '正式ノードを追加' }));
-    await user.click(screen.getByRole('button', { name: '思考実験を検索' }));
+    await user.click(screen.getByRole('button', { name: '選択ノードに子を追加' }));
+    await user.click(screen.getByRole('button', { name: 'アウトラインと検索' }));
     await user.click(screen.getByRole('button', { name: '設定' }));
 
     expect(onSelect).toHaveBeenNthCalledWith(1, 'add');

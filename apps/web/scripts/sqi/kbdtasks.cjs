@@ -16,7 +16,7 @@ const blurAll = (p) => p.evaluate(() => { document.activeElement?.blur(); });
   const p = await ctx.newPage(); await p.goto(BASE);
   const res = {};
   // T1 create canvas + start theme
-  res.T1 = await tabTo(p, /思考実験を始める/);
+  res.T1 = await tabTo(p, /新しいマップを作る/);
   if (res.T1) {
     await p.keyboard.press('Enter');
     res.T1 = await p.locator('#theme-input').waitFor({ timeout: 3000 }).then(() => true, () => false);
@@ -30,7 +30,7 @@ const blurAll = (p) => p.evaluate(() => { document.activeElement?.blur(); });
   res.T2 = (await p.locator('.map-node').count()) > n0;
   await p.keyboard.press('Escape'); await blurAll(p);
   // T3 open search from the rail, find the root and select it
-  res.T3 = await tabTo(p, /^思考実験を検索$/);
+  res.T3 = await tabTo(p, /^アウトラインと検索$/);
   if (res.T3) { await p.keyboard.press('Enter'); await p.waitForTimeout(100); await p.keyboard.type('キーボード'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
     res.T3 = (await p.locator('.map-node[data-node-id="root"]').getAttribute('aria-pressed')) === 'true'; }
   // T4 open export and save JSON

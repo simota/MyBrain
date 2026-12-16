@@ -420,6 +420,17 @@
       "width": 138
     }
   },
+  "tree": {
+    "levelGap": 52,
+    "siblingGap": 14,
+    "branchGap": 30,
+    "nodeMaxWidth": 260,
+    "rootMaxWidth": 340,
+    "revealMargin": 56,
+    "columnLabelOffset": 40,
+    "readableZoom": 0.65,
+    "fitInset": { "inline": 40, "top": 80, "bottom": 96 }
+  },
   "typography": {
     "fontFamily": "Inter, Noto Sans JP, system-ui, sans-serif",
     "size": {

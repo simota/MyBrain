@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { CanvasIndexEntry, CanvasSyncStatus } from '../../state/useCanvasLibrary';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
+import { StructureIcon } from '../shell/structureViews';
 import { syncStatusLabel } from '../syncStatusLabel';
 
 interface CanvasHomeProps {
@@ -47,7 +48,6 @@ export function CanvasHome({
     <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
       <header className="top-bar">
         <div className="brand">MyBrain</div>
-        <div className="workspace-title">思考キャンバス一覧</div>
         <label className="theme-select" style={{ marginLeft: 'auto' }}>
           <span className="theme-select-label">テーマ</span>
           <select aria-label="カラーテーマ" value={theme} onChange={(event) => onChangeTheme(event.target.value as ThemeId)}>
@@ -62,19 +62,26 @@ export function CanvasHome({
 
       <main className="canvas-home" aria-label="思考キャンバス一覧">
         <div className="canvas-home-head">
-          <h1 className="canvas-home-title">思考キャンバス</h1>
+          <div>
+            <h1 className="canvas-home-title">マップ一覧</h1>
+            <p className="canvas-home-lead">マインドマップで広げ、ロジックツリーで分けて、考えを整理します。</p>
+          </div>
           <div className="canvas-home-actions">
             <button type="button" className="primary-action" onClick={onCreate} disabled={createDisabled} aria-busy={isCreating}>
-              {isCreating ? '作成中...' : '＋ 思考実験を始める'}
+              {isCreating ? '作成中...' : '＋ 新しいマップを作る'}
             </button>
           </div>
         </div>
         {statusMessage ? <p className="canvas-home-status" role="status">{statusMessage}</p> : null}
 
         {canvases.length === 0 ? (
-          <p className="canvas-home-empty">
-            まだ思考キャンバスはありません。最初の思考実験を始めましょう。
-          </p>
+          <div className="canvas-home-empty">
+            <div className="canvas-home-empty-views" aria-hidden="true">
+              <StructureIcon id="mindmap" size={72} />
+              <StructureIcon id="logic" size={72} />
+            </div>
+            <p>まだマップはありません。考えたいテーマを1つ書くところから始めましょう。</p>
+          </div>
         ) : (
           <ul className="canvas-home-grid" aria-label="キャンバスカード一覧">
             {canvases.map((canvas) => (
@@ -166,7 +173,7 @@ function CanvasCard({
       <button type="button" className="canvas-card-open" aria-label={`${canvas.title} を開く`} onClick={() => onOpen(canvas.id)}>
         <span className="canvas-card-name">{canvas.title}</span>
         <span className="canvas-card-meta">
-          {canvas.nodeCount}正式ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}
+          {canvas.nodeCount}ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}
         </span>
         <span className="canvas-card-meta">同期: {syncStatusLabel(syncStatus)}</span>
       </button>

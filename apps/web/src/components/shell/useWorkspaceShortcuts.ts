@@ -4,27 +4,20 @@ import type { useIdeaMap } from '../../state/useIdeaMap';
 
 type ShortcutMap = Pick<
   ReturnType<typeof useIdeaMap>,
-  | 'nodes'
   | 'selectedNode'
   | 'undo'
   | 'redo'
   | 'selectNextNode'
   | 'selectPreviousNode'
-  | 'selectInDirection'
   | 'addChildNode'
+  | 'addSiblingNodeFor'
   | 'deleteSelectedNode'
 >;
 
-// Plain arrow keys navigate the selection across the tree (↑ parent, ↓ child, ←→ siblings).
-const arrowKeyToDirection: Record<string, 'up' | 'down' | 'left' | 'right'> = {
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-};
-
 // The selected node is the one whose button is pressed. The root keeps its `root` variant class
 // when selected, so a `.focus` class lookup would miss it and strand focus on <body>.
+const CANVAS_CONTROL_SELECTOR = '.canvas-zoom-controls button';
+const NEW_NODE_LABEL = '新規ノード';
 const SELECTED_NODE_SELECTOR = '.map-node[aria-pressed="true"]';
 
 function focusSelectedNode() {
@@ -43,16 +36,22 @@ function focusIsOnMap(options: { includeCanvasSurface: boolean }) {
   return options.includeCanvasSurface && active.classList.contains('canvas');
 }
 
+function cardHasFocus() {
+  return document.activeElement?.classList.contains('map-node') ?? false;
+}
+
 /**
- * Global keyboard shortcuts of the workspace canvas (undo/redo, node navigation, add/delete, panel
- * toggle). Registered only once the map has started.
+ * Global keyboard shortcuts of the workspace canvas (undo/redo, building and folding the tree,
+ * panel toggle). Registered only once the map has started. Arrow keys belong to the canvas, which
+ * knows where the cards are.
  *
- * Tab / Shift+Tab cycle the node selection, but at the end of the cycle (last node forward, first
- * node backward) the key is left to the browser so keyboard users can always leave the canvas and
- * reach the top bar, rail and Thinking Panel — the cycle is never a keyboard trap.
+ * Tab adds a child and Enter a node on the same level, as outliners do. The canvas is still never a
+ * keyboard trap: only the selected card is a Tab stop, so Shift+Tab steps back out of the map, and
+ * Esc moves on to the canvas controls that follow it. The shortcut legend and the canvas's
+ * description both say so.
  */
-export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: boolean; onTogglePanel: () => void }) {
-  const { enabled, onTogglePanel } = options;
+export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: boolean; onTogglePanel: () => void; onToggleCollapse: (nodeId: string) => void }) {
+  const { enabled, onTogglePanel, onToggleCollapse } = options;
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -87,27 +86,23 @@ export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: bool
       }
 
       if (event.key === 'Tab') {
-        if (!focusIsOnMap({ includeCanvasSurface: false })) return;
-        const selectedIndex = map.nodes.findIndex((node) => node.id === map.selectedNode.id);
-        const atCycleEnd = event.shiftKey ? selectedIndex <= 0 : selectedIndex >= map.nodes.length - 1;
-        // Let the browser move focus out of the canvas at the end of the cycle.
-        if (atCycleEnd) return;
-
+        // Tab grows the tree only from a focused card. Shift+Tab and Esc are the ways out.
+        if (event.shiftKey || !cardHasFocus()) return;
         event.preventDefault();
-        // Shift+Tab cycles backward, plain Tab forward — the OS-standard forward/back pair.
-        if (event.shiftKey) map.selectPreviousNode();
-        else map.selectNextNode();
-        focusSelectedNode();
+        map.addChildNode(NEW_NODE_LABEL);
         return;
       }
 
-      const arrowDirection = arrowKeyToDirection[event.key];
-      if (arrowDirection) {
-        // Alt+Arrow nudges the node instead and is handled (and stopped) by the node itself.
+      if (event.key === 'Escape') {
+        if (isConnecting() || !cardHasFocus()) return;
+        document.querySelector<HTMLButtonElement>(CANVAS_CONTROL_SELECTOR)?.focus();
+        return;
+      }
+
+      if (event.key === ' ') {
         if (!focusIsOnMap({ includeCanvasSurface: false })) return;
         event.preventDefault();
-        map.selectInDirection(arrowDirection);
-        focusSelectedNode();
+        onToggleCollapse(map.selectedNode.id);
         return;
       }
 
@@ -115,7 +110,7 @@ export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: bool
         // While a connection is in progress, the focused target node's own Enter completes it.
         if (isConnecting()) return;
         event.preventDefault();
-        map.addChildNode('新規ノード');
+        map.addSiblingNodeFor(map.selectedNode.id, NEW_NODE_LABEL);
         return;
       }
 
@@ -139,7 +134,7 @@ export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: bool
 
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [enabled, map, onTogglePanel]);
+  }, [enabled, map, onTogglePanel, onToggleCollapse]);
 }
 
 export { isConnecting as isCanvasConnecting };

@@ -8,6 +8,8 @@ import { buildHypothesis } from '../domain/hypothesis';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
 import { deriveNodeDisplayMarker, isRootNode, normalizeNodeMarkdownContent } from '../domain/nodeContent';
 import { makeNode } from '../domain/nodeFactory';
+import { pointToPosition, positionToCanvasPoint } from '../domain/nodePosition';
+import { beforeNext, buildTree, canMoveUnder, descendantIds, nodeSide, type TreeMove } from '../domain/treeStructure';
 import type {
   IdeaNode,
   MindMapConnection,
@@ -158,6 +160,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>(
     restoredDraft?.selectedPromptActionId ?? 'customer_profile',
   );
+  const creationOrigin = useRef<{ nodeId: string; selectedNodeId: string } | null>(null);
   const manualNodeSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).map((node) => node.id), 'user-node-'));
   const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
   const remoteRevisionRef = useRef(options.remoteRevision);
@@ -434,32 +437,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     setSelectedNodeId(previousNode.id);
   }
 
-  // Arrow-key selection navigation across the tree: ↑ parent, ↓ first child, ←/→ previous/next
-  // sibling (siblings share a parentId; standalone top-level nodes are treated as siblings of each
-  // other). Each direction is a clean no-op at its edge — root has no parent, a leaf has no child,
-  // the first/last sibling has no neighbour — so a press at a boundary never jumps somewhere
-  // surprising. selectNode handles request invalidation and the no-op/missing-node guards.
-  function selectInDirection(direction: 'up' | 'down' | 'left' | 'right') {
-    const current = nodes.find((node) => node.id === selectedNode.id);
-    if (!current) return;
-
-    if (direction === 'up') {
-      if (current.parentId) selectNode(current.parentId);
-      return;
-    }
-    if (direction === 'down') {
-      const firstChild = nodes.find((node) => node.parentId === current.id);
-      if (firstChild) selectNode(firstChild.id);
-      return;
-    }
-
-    const siblings = nodes.filter((node) => node.parentId === current.parentId);
-    const index = siblings.findIndex((node) => node.id === current.id);
-    if (index === -1) return;
-    const neighbour = siblings[index + (direction === 'left' ? -1 : 1)];
-    if (neighbour) selectNode(neighbour.id);
-  }
-
   function startTheme(rawTheme: string) {
     const nextTheme = rawTheme.trim();
     if (!nextTheme || !acceptText(nextTheme, DRAFT_LIMITS.label, 'テーマ')) return false;
@@ -487,32 +464,100 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return true;
   }
 
-  function addChildNodeFor(parentNodeId: string, rawLabel = '') {
+  // Creates a node under `parentNode`, after `previousSiblingId` in document order when given.
+  function insertNode(parentNode: IdeaNode, rawLabel: string, previousSiblingId?: string) {
     const label = rawLabel.trim();
     if (!label || !acceptText(label, DRAFT_LIMITS.label, 'タイトル')) return false;
-
-    const parentNode = nodes.find((node) => node.id === parentNodeId);
-    if (!parentNode) return false;
     if (!reserveNode()) return false;
 
     manualNodeSequence.current += 1;
-    const childNode = makeNode(
+    const side = previousSiblingId ? nodeSide(buildTree(nodes), previousSiblingId) : undefined;
+    const node = makeNode(
       `user-node-${manualNodeSequence.current}`,
       label,
       // The user never picked a type here, so the node claims none; a typed marker would mislabel it.
       'idea',
-      childSlotPosition(nodes, parentNode),
+      childSlotPosition(nodes, parentNode, side),
       {
         parentId: parentNode.id,
         createdBy: 'user',
       },
     );
 
-    if (!acceptNodes([...nodes, childNode])) { nodeCountRef.current -= 1; return false; }
+    if (!acceptNodes([...nodes, node])) { nodeCountRef.current -= 1; return false; }
     invalidatePendingAiRequest();
-    setNodes((current) => [...current, childNode]);
-    setSelectedNodeId(childNode.id);
-    setPendingEditNodeId(childNode.id);
+    setNodes((current) => {
+      const index = current.findIndex((item) => item.id === previousSiblingId);
+      return index < 0 ? [...current, node] : [...current.slice(0, index + 1), node, ...current.slice(index + 1)];
+    });
+    creationOrigin.current = { nodeId: node.id, selectedNodeId: selectedNode.id };
+    setSelectedNodeId(node.id);
+    setPendingEditNodeId(node.id);
+    return true;
+  }
+
+  function addChildNodeFor(parentNodeId: string, rawLabel = '') {
+    const parentNode = nodes.find((node) => node.id === parentNodeId);
+    return parentNode ? insertNode(parentNode, rawLabel) : false;
+  }
+
+  // Adds a node next to `nodeId` on the same level. The theme has no level of its own, so it gets a child.
+  function addSiblingNodeFor(nodeId: string, rawLabel = '') {
+    const tree = buildTree(nodes);
+    const parentNode = tree.nodeById.get(tree.parentOf.get(nodeId) ?? '');
+    return parentNode ? insertNode(parentNode, rawLabel, nodeId) : addChildNodeFor(nodeId, rawLabel);
+  }
+
+  // Takes back a node whose very first title edit was abandoned, returning to where the user was.
+  function cancelCreation(nodeId: string) {
+    const origin = creationOrigin.current;
+    if (origin?.nodeId !== nodeId || !undo()) return false;
+    creationOrigin.current = null;
+    setSelectedNodeId(origin.selectedNodeId);
+    return true;
+  }
+
+  // Re-parents and/or reorders a node together with its whole branch. The branch's stored positions
+  // shift along with it, so the free view and other clients show it near its new parent.
+  function moveInTree(nodeId: string, move: TreeMove) {
+    const tree = buildTree(nodes);
+    const node = tree.nodeById.get(nodeId);
+    const parent = tree.nodeById.get(move.parentId);
+    if (!node || !parent || !canMoveUnder(tree, nodeId, move.parentId)) return false;
+
+    const sideChanges = move.side !== undefined && move.side !== nodeSide(tree, nodeId);
+    const parentChanges = node.parentId !== parent.id;
+    const siblings = (tree.childrenOf.get(parent.id) ?? []);
+    const currentNext = beforeNext(siblings, nodeId).beforeId;
+    if (!parentChanges && !sideChanges && (move.beforeId === nodeId || move.beforeId === currentNext)) return false;
+
+    const moved = new Map<string, IdeaNode>([[nodeId, { ...node, parentId: parent.id }]]);
+    if (parentChanges || sideChanges) {
+      const others = nodes.filter((item) => item.id !== nodeId);
+      const from = positionToCanvasPoint(node.position, { x: 0, y: 0 });
+      const position = childSlotPosition(others, parent, move.side);
+      const to = positionToCanvasPoint(position, { x: 0, y: 0 });
+      moved.set(nodeId, { ...node, parentId: parent.id, position });
+      for (const id of descendantIds(tree, nodeId)) {
+        const descendant = tree.nodeById.get(id)!;
+        const point = positionToCanvasPoint(descendant.position, { x: 0, y: 0 });
+        moved.set(id, { ...descendant, position: pointToPosition({ x: point.x + to.x - from.x, y: point.y + to.y - from.y }) });
+      }
+    }
+
+    const next = nodes.filter((item) => item.id !== nodeId).map((item) => moved.get(item.id) ?? item);
+    const index = next.findIndex((item) => item.id === move.beforeId);
+    next.splice(index < 0 ? next.length : index, 0, moved.get(nodeId)!);
+    if (!acceptNodes(next)) return false;
+
+    setNodes(next);
+    // The new parent link already says what a custom line between the two would.
+    const redundant = connectionsRef.current.filter((connection) =>
+      [connection.sourceNodeId, connection.targetNodeId].every((id) => id === nodeId || id === parent.id));
+    if (redundant.length > 0) {
+      connectionsRef.current = connectionsRef.current.filter((connection) => !redundant.includes(connection));
+      setConnections(connectionsRef.current);
+    }
     return true;
   }
 
@@ -857,11 +902,13 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     setSelectedNodeId: selectNode,
     selectNextNode,
     selectPreviousNode,
-    selectInDirection,
     setSelectedPromptActionId: selectPromptAction,
     startTheme,
     addChildNode,
     addChildNodeFor,
+    addSiblingNodeFor,
+    cancelCreation,
+    moveInTree,
     addNode,
     editNode,
     editSelectedNode,

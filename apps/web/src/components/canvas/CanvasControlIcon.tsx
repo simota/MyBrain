@@ -1,6 +1,7 @@
 // Stroke icons for the on-canvas controls, drawn in the same 24px stroke idiom as the slim nav
 // (SlimNav's NavIcon) so the canvas toolbar and the nav read as one set.
-export type CanvasControlIconId = 'zoom-out' | 'zoom-in' | 'undo' | 'redo' | 'layout' | 'help';
+export type CanvasControlIconId = 'zoom-out' | 'zoom-in' | 'undo' | 'redo' | 'layout' | 'help'
+  | 'add-child' | 'add-sibling' | 'fold' | 'unfold' | 'delete';
 
 export function CanvasControlIcon({ id }: { id: CanvasControlIconId }) {
   const common = {
@@ -54,6 +55,46 @@ export function CanvasControlIcon({ id }: { id: CanvasControlIconId }) {
           <rect x="18" y="4" width="4" height="3" rx="1" />
           <rect x="18" y="17" width="4" height="3" rx="1" />
           <path d="M9 12 6 5.5M9 12l-3 6.5M15 12l3-6.5M15 12l3 6.5" />
+        </svg>
+      );
+    case 'add-child':
+      return (
+        <svg {...common}>
+          <rect x="2" y="8" width="8" height="8" rx="2" />
+          <path d="M10 12h4" />
+          <path d="M18 8v8" />
+          <path d="M14 12h8" />
+        </svg>
+      );
+    case 'add-sibling':
+      return (
+        <svg {...common}>
+          <rect x="5" y="3" width="14" height="7" rx="2" />
+          <path d="M12 14v8" />
+          <path d="M8 18h8" />
+        </svg>
+      );
+    case 'fold':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8" />
+          <path d="M8.5 12h7" />
+        </svg>
+      );
+    case 'unfold':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8" />
+          <path d="M8.5 12h7" />
+          <path d="M12 8.5v7" />
+        </svg>
+      );
+    case 'delete':
+      return (
+        <svg {...common}>
+          <path d="M4 7h16" />
+          <path d="M9 7V4h6v3" />
+          <path d="M6.5 7l1 13h9l1-13" />
         </svg>
       );
     case 'help':

@@ -1,11 +1,11 @@
 import { navItems, type NavItemId } from '../../data/constants';
 
-// The rail surfaces both momentary actions (add/idea: act then keep the map active) and
+// The rail surfaces both a momentary action (add: acts, then keeps the map active) and
 // view/drawer toggles (map/memo/search/settings). `settings` lives outside `navItems` so it can
 // pin to the bottom, but it is wired through the same controlled `onSelect` contract.
 export type NavSelection = NavItemId | 'settings';
 
-// Only view/drawer toggles render as active; momentary actions never latch.
+// Only view/drawer toggles render as active; the momentary action never latches.
 export type NavActiveItem = 'map' | 'memo' | 'search' | 'settings';
 
 interface SlimNavProps {
@@ -30,6 +30,7 @@ export function SlimNav({ activeItem, onSelect }: SlimNavProps) {
             onClick={() => onSelect(item.id)}
           >
             <NavIcon id={item.id} />
+            <span className="nav-item-label" aria-hidden="true">{item.label}</span>
           </button>
         );
       })}
@@ -43,6 +44,7 @@ export function SlimNav({ activeItem, onSelect }: SlimNavProps) {
         onClick={() => onSelect('settings')}
       >
         <NavIcon id="settings" />
+        <span className="nav-item-label" aria-hidden="true">設定</span>
       </button>
     </aside>
   );
@@ -80,13 +82,6 @@ function NavIcon({ id }: { id: NavSelection }) {
           <path d="M6.5 11v4" />
         </svg>
       );
-    case 'idea':
-      return (
-        <svg {...common}>
-          <path d="M5 12h14" />
-          <path d="m13 6 6 6-6 6" />
-        </svg>
-      );
     case 'memo':
       return (
         <svg {...common}>
@@ -99,8 +94,11 @@ function NavIcon({ id }: { id: NavSelection }) {
     case 'search':
       return (
         <svg {...common}>
-          <circle cx="11" cy="11" r="6" />
-          <path d="m16 16 4 4" />
+          <path d="M4 5h9" />
+          <path d="M8 10h5" />
+          <path d="M8 15h3" />
+          <circle cx="16" cy="15" r="4" />
+          <path d="m19 18 2.5 2.5" />
         </svg>
       );
     case 'settings':
