@@ -184,12 +184,16 @@ export function captureCanvasSvg(canvasElement: HTMLElement): string {
     )
     .forEach((node) => node.remove());
   removeBlurEffects(clone);
+  drawWholeLinks(clone);
   const sourceGrid = canvasElement.querySelector<HTMLElement>('.canvas-grid');
   const cloneGrid = clone.querySelector<HTMLElement>('.canvas-grid');
   if (sourceGrid && cloneGrid) {
     // Stretch the grid over the exported area, keeping its pattern where it sits on screen.
+    const gridRect = sourceGrid.getBoundingClientRect();
     placeBox(cloneGrid, left, top, width, height);
-    cloneGrid.style.backgroundPosition = shiftBackgroundPosition(window.getComputedStyle(sourceGrid).backgroundPosition, -left, -top);
+    cloneGrid.style.transform = 'none';
+    cloneGrid.style.backgroundPosition = shiftBackgroundPosition(
+      window.getComputedStyle(sourceGrid).backgroundPosition, gridRect.left - rect.left - left, gridRect.top - rect.top - top);
   }
   clone.style.position = 'absolute';
   placeBox(clone, -left, -top, canvasWidth, canvasHeight);
@@ -395,7 +399,7 @@ function copyComputedStyle(source: Element, target: Element) {
 }
 
 // Union of every card and link box, in px relative to the canvas's top-left corner. Links are read
-// with getBBox(): the link layer's viewBox maps 1:1 to canvas px, so path geometry is already canvas-local.
+// with getBBox(): the link layer's viewBox maps 1:1 to canvas px, so only the layer's own offset (the pan) is added.
 function canvasContentBounds(canvasElement: HTMLElement, origin: DOMRect) {
   const boxes: Array<{ left: number; top: number; width: number; height: number }> = [];
   canvasElement.querySelectorAll('.canvas-viewport [data-node-id]').forEach((element) => {
@@ -403,9 +407,10 @@ function canvasContentBounds(canvasElement: HTMLElement, origin: DOMRect) {
     boxes.push({ left: box.left - origin.left, top: box.top - origin.top, width: box.width, height: box.height });
   });
   // Tree-view connectors sit in a transformed group and never reach past the cards they join.
-  canvasElement.querySelectorAll<SVGGraphicsElement>('.map-links > path').forEach((path) => {
+  const layer = canvasElement.querySelector('.map-links')?.getBoundingClientRect() ?? origin;
+  canvasElement.querySelectorAll<SVGGraphicsElement>('.map-links .center-links path').forEach((path) => {
     const box = path.getBBox();
-    boxes.push({ left: box.x, top: box.y, width: box.width, height: box.height });
+    boxes.push({ left: box.x + layer.left - origin.left, top: box.y + layer.top - origin.top, width: box.width, height: box.height });
   });
 
   let bounds: { left: number; top: number; right: number; bottom: number } | null = null;
@@ -448,6 +453,17 @@ function shiftBackgroundPosition(value: string, dx: number, dy: number): string 
       return `${Number.parseFloat(x) + dx}px ${Number.parseFloat(y) + dy}px`;
     })
     .join(', ');
+}
+
+// On screen a long custom line is cut to the part near the viewport; an export shows all of it.
+function drawWholeLinks(root: HTMLElement) {
+  root.querySelectorAll<SVGPathElement>('path[data-whole]').forEach((path) => {
+    const whole = path.dataset.whole!;
+    path.setAttribute('d', whole);
+    path.style.setProperty('d', `path("${whole}")`);
+    path.style.setProperty('stroke-dashoffset', '0');
+    path.removeAttribute('data-whole');
+  });
 }
 
 function removeBlurEffects(root: HTMLElement) {

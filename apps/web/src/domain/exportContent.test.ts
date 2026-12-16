@@ -136,7 +136,7 @@ describe('exportContent', () => {
     canvas.className = 'canvas';
     canvas.innerHTML = `
       <div class="canvas-grid"></div>
-      <svg class="map-links"><path class="map-link" d="M 0 0 L 10 10"></path></svg>
+      <svg class="map-links"><g class="center-links"><path class="map-link" d="M 0 0 L 10 10"></path></g></svg>
       <div class="canvas-viewport"><div class="map-node" data-node-id="root" style="filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 0 12px rgba(0, 0, 0, 0.3);">表示中ノード</div></div>
       <div class="canvas-history-controls"><button>?</button></div>
       <div class="canvas-zoom-controls"><button>+</button></div>
@@ -171,7 +171,7 @@ describe('exportContent', () => {
     canvas.className = 'canvas';
     canvas.dataset.zoom = '0.5';
     canvas.innerHTML = `
-      <svg class="map-links"><path class="map-link" d="M 0 0 L 10 10"></path></svg>
+      <svg class="map-links"><g class="center-links"><path class="map-link" d="M 0 0 L 10 10"></path></g></svg>
       <div class="canvas-viewport">
         <div data-node-id="root">中央</div>
         <div data-node-id="far">画面外</div>
@@ -183,7 +183,9 @@ describe('exportContent', () => {
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(rect(100, 50, 960, 540));
     vi.spyOn(canvas.querySelector('[data-node-id="root"]')!, 'getBoundingClientRect').mockReturnValue(rect(400, 300, 200, 80));
     vi.spyOn(canvas.querySelector('[data-node-id="far"]')!, 'getBoundingClientRect').mockReturnValue(rect(1500, 900, 200, 80));
-    stubBBox(canvas.querySelector('.map-links path')!, { x: -300, y: 270, width: 600, height: 10 });
+    // The link layer is panned by (40, -20); its paths are measured inside it.
+    vi.spyOn(canvas.querySelector('.map-links')!, 'getBoundingClientRect').mockReturnValue(rect(140, 30, 960, 540));
+    stubBBox(canvas.querySelector('.map-links path')!, { x: -340, y: 290, width: 600, height: 10 });
 
     const svg = captureCanvasSvg(canvas);
 

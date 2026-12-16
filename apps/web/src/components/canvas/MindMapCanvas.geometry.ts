@@ -155,11 +155,9 @@ function nodeWidthPx(node: IdeaNode, isSelected: boolean, options: { showDetails
   const base = baseNodeDimensionsPx(node, isSelected).width;
   if (options.showDetails !== true) return base;
 
-  const detailLines = nodeDetailLines(node, isSelected);
-  if (detailLines.length === 0) return base;
+  const { longest: longestLine, total: totalLength, empty } = detailExtent(node);
+  if (empty) return base;
 
-  const longestLine = Math.max(...detailLines.map(visualCharLength));
-  const totalLength = detailLines.reduce((sum, line) => sum + visualCharLength(line), 0);
   const widthFromLongest = 88 + Math.min(longestLine, 46) * 6.2;
   const widthFromVolume = base + Math.min(96, Math.max(0, totalLength - 40) * 0.45);
   const target = Math.max(base, 184, widthFromLongest, widthFromVolume);
@@ -173,12 +171,33 @@ function maxNodeWidthPx(node: IdeaNode, isSelected: boolean) {
   return 380;
 }
 
-function nodeDetailLines(node: IdeaNode, _isSelected: boolean) {
-  const markdownBody = node.markdownContent?.body.trim();
-  const primaryLines = markdownBody
-    ? markdownPlainText(markdownBody)
-    : [node.description?.trim() ?? ''].filter(Boolean);
-  return [...primaryLines, ...(node.subitems ?? [])].filter(Boolean);
+interface TextExtent { longest: number; total: number; empty: boolean }
+
+function textExtent(lines: string[]): TextExtent {
+  const lengths = lines.filter(Boolean).map(visualCharLength);
+  return { longest: Math.max(0, ...lengths), total: lengths.reduce((sum, length) => sum + length, 0), empty: lengths.length === 0 };
+}
+
+// Reading a whole note to estimate a card's width is the expensive part, and a note is replaced, never
+// changed in place, so its extent is kept for as long as it exists.
+const noteExtents = new WeakMap<NonNullable<IdeaNode['markdownContent']>, TextExtent>();
+
+function noteExtent(note: NonNullable<IdeaNode['markdownContent']>): TextExtent {
+  const known = noteExtents.get(note);
+  if (known) return known;
+  const extent = textExtent(markdownPlainText(note.body));
+  noteExtents.set(note, extent);
+  return extent;
+}
+
+function detailExtent(node: IdeaNode): TextExtent {
+  const primary = node.markdownContent?.body.trim() ? noteExtent(node.markdownContent) : textExtent([node.description?.trim() ?? '']);
+  const subitems = textExtent(node.subitems ?? []);
+  return {
+    longest: Math.max(primary.longest, subitems.longest),
+    total: primary.total + subitems.total,
+    empty: primary.empty && subitems.empty,
+  };
 }
 
 function visualCharLength(value: string) {

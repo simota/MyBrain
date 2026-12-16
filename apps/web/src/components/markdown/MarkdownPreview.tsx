@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
 interface MarkdownPreviewProps {
   body: string;
@@ -31,7 +31,8 @@ function isBlockedUrl(url: string): boolean {
   return /^[a-z][a-z\d+.-]*:/i.test(compact) && !allowedSchemePattern.test(compact);
 }
 
-export function MarkdownPreview({ body, className, compact = false }: MarkdownPreviewProps) {
+/** Memoised: a card that only moves must not parse and render its notes again. */
+export const MarkdownPreview = memo(function MarkdownPreview({ body, className, compact = false }: MarkdownPreviewProps) {
   const blocks = parseMarkdownBlocks(body);
   if (blocks.length === 0) return null;
 
@@ -41,7 +42,7 @@ export function MarkdownPreview({ body, className, compact = false }: MarkdownPr
       {visibleBlocks.map((block, index) => renderMarkdownBlock(block, index))}
     </div>
   );
-}
+});
 
 function parseMarkdownBlocks(body: string): MarkdownBlock[] {
   const lines = body.replace(/\r\n/g, '\n').split('\n');

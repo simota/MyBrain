@@ -1,5 +1,5 @@
 import { displayFilters, type DisplayFilterId } from '../../data/constants';
-import { useState, type PointerEvent } from 'react';
+import { useMemo, useState, type PointerEvent } from 'react';
 import type { TreeLayout } from '../../domain/treeLayout';
 import type { CanvasSize, Viewport } from './MindMapCanvas.geometry';
 
@@ -46,6 +46,22 @@ interface MapOverviewProps {
 export function MapOverview({ layout, links, viewport, size, selectedId, onCenter }: MapOverviewProps) {
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const [dragging, setDragging] = useState(false);
+  // The map itself is redrawn only when it changes; panning and zooming move just the window over it.
+  const plane = useMemo(() => {
+    const colors = new Map(links.map((link) => [link.id, link.color]));
+    return (
+      <>
+        {links.map((link) => (
+          <path key={link.id} d={link.d} fill="none" stroke={link.color ?? 'var(--color-text-secondary)'}
+            opacity=".65" vectorEffect="non-scaling-stroke" />
+        ))}
+        {[...layout.boxes].map(([id, box]) => (
+          <rect key={id} x={box.x} y={box.y} width={box.width} height={box.height} rx={8}
+            fill={colors.get(id) ?? 'var(--color-text-secondary)'} opacity={id === selectedId ? 1 : .72} />
+        ))}
+      </>
+    );
+  }, [layout, links, selectedId]);
   const { left, top, right, bottom } = layout.bounds;
   const { zoom, panX, panY } = viewport;
   const x = -panX / zoom;
@@ -57,7 +73,6 @@ export function MapOverview({ layout, links, viewport, size, selectedId, onCente
 
   const open = expanded ?? (size.width >= 720 && size.height >= 540);
   const selected = layout.boxes.get(selectedId);
-  const colors = new Map(links.map((link) => [link.id, link.color]));
   const padding = Math.max(right - left, bottom - top) * .055;
   const viewBox = [left - padding, top - padding, right - left + 2 * padding, bottom - top + 2 * padding].join(' ');
   function move(event: PointerEvent<SVGSVGElement>) {
@@ -100,14 +115,7 @@ export function MapOverview({ layout, links, viewport, size, selectedId, onCente
           }}
           onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) move(event); }}
           onLostPointerCapture={() => setDragging(false)}>
-          {links.map((link) => (
-            <path key={link.id} d={link.d} fill="none" stroke={link.color ?? 'var(--color-text-secondary)'}
-              opacity=".65" vectorEffect="non-scaling-stroke" />
-          ))}
-          {[...layout.boxes].map(([id, box]) => (
-            <rect key={id} x={box.x} y={box.y} width={box.width} height={box.height} rx={8}
-              fill={colors.get(id) ?? 'var(--color-text-secondary)'} opacity={id === selectedId ? 1 : .72} />
-          ))}
+          {plane}
           <rect className="overview-window" x={x} y={y} width={width} height={height} vectorEffect="non-scaling-stroke" />
           {selected && <circle cx={selected.x + selected.width / 2} cy={selected.y + selected.height / 2} r={padding * .45}
             stroke="var(--color-surface)" fill="var(--color-primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}

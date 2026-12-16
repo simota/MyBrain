@@ -25,6 +25,8 @@ interface UseCanvasCentersOptions {
   // where `nodes`/`viewport` are static but the rendered rects keep moving via a CSS transition —
   // forcing a re-measure per frame so links track the moving cards and settle on the final layout.
   measureTick: number;
+  // False where the layout already knows every card's centre; only the canvas is measured then.
+  measureCards?: boolean;
 }
 
 interface UseCanvasCentersResult {
@@ -41,6 +43,7 @@ export function useCanvasCenters({
   dragState,
   viewport,
   measureTick,
+  measureCards = true,
 }: UseCanvasCentersOptions): UseCanvasCentersResult {
   // Real measured canvas pixel size; null until first layout.
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
@@ -67,7 +70,8 @@ export function useCanvasCenters({
       const width = rect.width > 0 ? rect.width : 1024;
       const height = rect.height > 0 ? rect.height : 768;
       const size: CanvasSize = { width, height };
-      setCanvasSize(size);
+      setCanvasSize((current) => current?.width === width && current.height === height ? current : size);
+      if (!measureCards) return;
 
       const activeViewport = viewportRef.current;
       // Convert each measured card center into SVG viewBox space (preserveAspectRatio="none", so x
@@ -99,7 +103,9 @@ export function useCanvasCenters({
     // auto-layout reflow frame (measureTick) while cards glide under a CSS transition. The viewport
     // (pan/zoom) is deliberately NOT a dependency — it moves every card uniformly and is re-applied
     // analytically by the caller, so it needs no DOM re-measure.
-  }, [canvasRef, nodes, selectedNodeId, dragState, measureTick]);
+    // Without card measurements none of those matter, so they are held constant.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, measureCards ? [canvasRef, true, nodes, selectedNodeId, dragState, measureTick] : [canvasRef, false, null, null, null, null]);
 
   return { canvasSize, baseCenters };
 }

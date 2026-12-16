@@ -48,6 +48,8 @@ interface UseCanvasViewportResult {
   viewport: Viewport;
   focusMode: FocusViewportMode;
   isPanning: boolean;
+  // True while the view is moving by itself toward a target (zooming, fitting, focusing).
+  isGliding: boolean;
   panStateRef: RefObject<{
     pointerId: number;
     startX: number;
@@ -77,28 +79,37 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
   const displayed = useRef(viewport);
   useLayoutEffect(() => { displayed.current = viewport; }, [viewport]);
   const motion = useRef<{ target: Viewport; frame: number; lastTick: number } | null>(null);
+  const [isGliding, setIsGliding] = useState(false);
   const stopMotion = useCallback(() => {
     if (motion.current) cancelAnimationFrame(motion.current.frame);
     motion.current = null;
+    setIsGliding(false);
   }, []);
 
   const glide = useCallback((target: Viewport, duration: number) => {
     const start = motion.current?.lastTick ?? performance.now();
-    stopMotion();
+    if (motion.current) cancelAnimationFrame(motion.current.frame);
+    motion.current = null;
     const from = displayed.current;
     if (!duration || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       displayed.current = target;
+      setIsGliding(false);
       setViewport(target);
       return;
     }
-    if (from.zoom === target.zoom && from.panX === target.panX && from.panY === target.panY) return;
+    if (from.zoom === target.zoom && from.panX === target.panX && from.panY === target.panY) {
+      setIsGliding(false);
+      return;
+    }
     function tick(now: number) {
       const t = clamp((now - start) / duration, 0, 1);
       if (t === 1) {
         motion.current = null;
+        setIsGliding(false);
         setViewport(target);
         return;
       }
+      setIsGliding(true);
       const progress = 1 - (1 - t) ** 3;
       const mix = (a: number, b: number) => a + (b - a) * progress;
       setViewport({
@@ -367,6 +378,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     viewport,
     focusMode,
     isPanning,
+    isGliding,
     panStateRef,
     handleZoomButton,
     fitView,

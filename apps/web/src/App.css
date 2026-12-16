@@ -1076,8 +1076,9 @@ button {
     linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
     linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
   background-size: 72px 72px, 36px 36px, 36px 36px;
-  /* Full-bleed, repeating grid (no centre vignette): panning scrolls the pattern endlessly via
-     background-position, which is what sells the "infinite canvas" feel. */
+  /* Full-bleed, repeating grid (no centre vignette): panning scrolls the pattern endlessly, which is
+     what sells the "infinite canvas" feel. */
+  will-change: transform;
 }
 
 .map-links {
@@ -1092,6 +1093,12 @@ button {
   z-index: 1;
   overflow: visible;
   pointer-events: none;
+  will-change: transform;
+}
+
+/* Zooming changes every link's width on every frame; easing each of those steps would only lag behind. */
+.map-links[data-gliding="true"] .map-link {
+  transition: none;
 }
 
 .map-link {
@@ -1101,11 +1108,15 @@ button {
   /* Connector widths are px at 100% and scale with the map (--map-zoom), so a link keeps its
      weight relative to the cards it joins at every zoom level and window size. */
   stroke-width: calc(var(--connector-stroke-width) * var(--map-zoom, 1));
-  filter: var(--connector-shadow);
   transition:
     opacity 220ms ease,
     stroke 220ms ease,
     stroke-width 220ms ease;
+}
+
+/* One shadow for all links together; a filter on each would be recomputed for each on every redraw. */
+.center-links {
+  filter: var(--connector-shadow);
 }
 
 .map-link.active {
@@ -1113,15 +1124,15 @@ button {
   stroke-width: calc(var(--connector-active-stroke-width) * var(--map-zoom, 1));
 }
 
-.map-link[style].active {
-  filter:
-    var(--connector-shadow)
-    drop-shadow(0 0 5px color-mix(in srgb, var(--connector-active-stroke) 28%, transparent));
+.map-link.active:not(.custom-link)[style] {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--connector-active-stroke) 28%, transparent));
 }
 
 .map-link.custom-link {
   stroke: var(--connector-custom-stroke);
   stroke-dasharray: var(--connector-custom-dasharray);
+  /* Only the part of a long line near the screen is drawn; its dashes start where that part does. */
+  stroke-dashoffset: calc(var(--skipped, 0) * 1px);
   stroke-width: calc(var(--connector-custom-stroke-width) * var(--map-zoom, 1));
 }
 
@@ -1177,7 +1188,6 @@ button {
     opacity 180ms ease,
     transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   animation: node-enter 320ms var(--settle) backwards;
-  backdrop-filter: blur(10px);
 }
 
 .map-node:active,
@@ -1286,6 +1296,9 @@ button {
 }
 
 .node-description {
+  /* Keeps the browser from walking through every note when cards move. */
+  contain: layout paint;
+  overflow-clip-margin: 8px;
   justify-self: center;
   width: 100%;
   max-width: 100%;
@@ -1799,7 +1812,8 @@ button {
     opacity 160ms ease;
 }
 
-.canvas:has(.map-node[aria-pressed="true"]:hover) .add-child-handle,
+/* Siblings, not `.canvas:has(…)`: that would restyle every card and link whenever one card changes. */
+.map-node[aria-pressed="true"]:hover ~ .add-child-handle,
 .add-child-handle:focus-visible,
 .add-child-handle:hover {
   opacity: 1;

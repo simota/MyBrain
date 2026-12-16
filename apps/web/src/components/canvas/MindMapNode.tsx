@@ -1,6 +1,7 @@
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -88,7 +89,8 @@ export const MindMapNode = memo(function MindMapNode({
 }: MindMapNodeProps) {
   // Canvas inline editing is intentionally limited to the node title. Richer node details stay
   // editable in the thinking panel so the canvas remains a lightweight structural surface.
-  const [editing, setEditing] = useState<EditState | null>(null);
+  // A card created for naming is drawn as a field from the start, rather than drawn, measured and replaced.
+  const [editing, setEditing] = useState<EditState | null>(() => autoEdit ? { draft: node.label, isNew: true } : null);
   const isEditing = editing !== null;
   const labelInputRef = useRef<HTMLInputElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -109,9 +111,17 @@ export const MindMapNode = memo(function MindMapNode({
   // Legacy auto-edit support. New manual nodes are named from the details panel, but externally
   // flagged nodes can still open the inline editor.
   useEffect(() => {
-    if (autoEdit) beginEditLabel(true);
+    if (!autoEdit) return;
+    if (isEditing) onSelect(node.id);
+    else beginEditLabel(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once on the autoEdit rising edge; beginEditLabel reads fresh node/editing state each call.
   }, [autoEdit]);
+
+  // Set after the update rather than as a prop: taking the tab stop off the card that has focus makes the
+  // browser bring all styles up to date on the spot, with the rest of the map's changes still to come.
+  useLayoutEffect(() => {
+    if (cardRef.current) cardRef.current.tabIndex = isTabStop ? 0 : -1;
+  }, [isTabStop]);
 
   const isRoot = isRootNode(node);
   const rendersAsFocus = isSelected && !isRoot;
@@ -225,7 +235,7 @@ export const MindMapNode = memo(function MindMapNode({
       className={classes}
       style={{ ...node.position, ...depthNodeVars(depth), ...sizingVars, ...(branchColor ? { '--branch-color': branchColor } as CSSProperties : {}) }}
       role="button"
-      tabIndex={isTabStop ? 0 : -1}
+      tabIndex={-1}
       data-node-id={node.id}
       data-depth={depth}
       onClick={() => (isEditing ? undefined : onSelect(node.id))}
