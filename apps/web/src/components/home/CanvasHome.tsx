@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { CanvasIndexEntry, CanvasSyncStatus } from '../../state/useCanvasLibrary';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
-import { StructureIcon } from '../shell/structureViews';
+import { ThoughtMark } from '../shell/ThoughtMark';
 import { syncStatusLabel } from '../syncStatusLabel';
 
 interface CanvasHomeProps {
@@ -45,10 +45,10 @@ export function CanvasHome({
   const statusMessage = libraryMessage || (deletedTitle ? `「${deletedTitle}」を削除しました。` : '');
 
   return (
-    <div className="studio-shell" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
+    <div className="studio-shell library" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
       <header className="top-bar">
-        <div className="brand">MyBrain</div>
-        <label className="theme-select" style={{ marginLeft: 'auto' }}>
+        <div className="brand"><ThoughtMark />MyBrain</div>
+        <label className="theme-select">
           <span className="theme-select-label">テーマ</span>
           <select aria-label="カラーテーマ" value={theme} onChange={(event) => onChangeTheme(event.target.value as ThemeId)}>
             {THEMES.map((item) => (
@@ -61,10 +61,13 @@ export function CanvasHome({
       </header>
 
       <main className="canvas-home" aria-label="思考キャンバス一覧">
+        {canvases.length === 0 && <ThoughtIllustration />}
         <div className="canvas-home-head">
           <div>
-            <h1 className="canvas-home-title">マップ一覧</h1>
-            <p className="canvas-home-lead">マインドマップで広げ、ロジックツリーで分けて、考えを整理します。</p>
+            <h1 className="canvas-home-title">{canvases.length ? 'マップ一覧' : '何を考えたいですか？'}</h1>
+            <p className="canvas-home-lead">{canvases.length
+              ? 'マインドマップで広げ、ロジックツリーで分けて、考えを整理します。'
+              : 'まだマップはありません。考えたいテーマを1つ書くところから始めましょう。'}</p>
           </div>
           <div className="canvas-home-actions">
             <button type="button" className="primary-action" onClick={onCreate} disabled={createDisabled} aria-busy={isCreating}>
@@ -74,15 +77,7 @@ export function CanvasHome({
         </div>
         {statusMessage ? <p className="canvas-home-status" role="status">{statusMessage}</p> : null}
 
-        {canvases.length === 0 ? (
-          <div className="canvas-home-empty">
-            <div className="canvas-home-empty-views" aria-hidden="true">
-              <StructureIcon id="mindmap" size={72} />
-              <StructureIcon id="logic" size={72} />
-            </div>
-            <p>まだマップはありません。考えたいテーマを1つ書くところから始めましょう。</p>
-          </div>
-        ) : (
+        {canvases.length > 0 && (
           <ul className="canvas-home-grid" aria-label="キャンバスカード一覧">
             {canvases.map((canvas) => (
               <li key={canvas.id}>
@@ -101,6 +96,30 @@ export function CanvasHome({
           </ul>
         )}
       </main>
+    </div>
+  );
+}
+
+function ThoughtIllustration() {
+  return (
+    <div className="thought-art" aria-hidden="true">
+      <svg viewBox="-480 -145 960 290" fill="none">
+        {[-1, 1].map((side) => (
+          <g key={side} transform={`scale(${side} ${side})`}>
+            {Array.from({ length: 32 }, (_, i) => (
+              <path key={i} stroke="currentColor" opacity={0.14 + i * 0.012}
+                d={`M0 0 C150 ${-12 + i * 2} 150 ${-190 + i * 9} 295 ${-72 + i * 3} S430 ${50 - i * 4} 510 0`} />
+            ))}
+            <g stroke="currentColor" strokeWidth="1.5" className="thought-branches">
+              <path d="M40 0 C142 0 94 89 202 89 H288 M144 74 C197 108 193 29 252 29 H359 M40 0 C112 0 106 -102 172 -102 H228" />
+              {[[288, 89], [359, 29], [228, -102], [144, 74]].map(([x, y]) => (
+                <circle key={x} cx={x} cy={y} r="6" fill="var(--color-surface)" strokeWidth="3" />
+              ))}
+            </g>
+          </g>
+        ))}
+      </svg>
+      <span><ThoughtMark /></span>
     </div>
   );
 }
@@ -171,6 +190,12 @@ function CanvasCard({
   return (
     <article className="canvas-card">
       <button type="button" className="canvas-card-open" aria-label={`${canvas.title} を開く`} onClick={() => onOpen(canvas.id)}>
+        <svg className="card-art" viewBox="0 0 320 96" preserveAspectRatio="none" fill="none" aria-hidden="true">
+          {Array.from({ length: 16 }, (_, i) => (
+            <path key={i} stroke="currentColor" opacity={0.18 + i * 0.025}
+              d={`M-10 ${76 - i * 4} C90 ${-80 + i * 6} 180 ${190 - i * 5 - canvas.nodeCount % 50} 330 ${12 + i * 4}`} />
+          ))}
+        </svg>
         <span className="canvas-card-name">{canvas.title}</span>
         <span className="canvas-card-meta">
           {canvas.nodeCount}ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}

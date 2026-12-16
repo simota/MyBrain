@@ -138,6 +138,7 @@
     "apps/web/src/components/shell/ExportDrawer.tsx",
     "apps/web/src/components/shell/SlimNav.test.tsx",
     "apps/web/src/components/shell/SlimNav.tsx",
+    "apps/web/src/components/shell/ThoughtMark.tsx",
     "apps/web/src/components/shell/TopBar.tsx",
     "apps/web/src/components/shell/TopBar.test.tsx",
     "apps/web/src/components/shell/Workspace.tsx",

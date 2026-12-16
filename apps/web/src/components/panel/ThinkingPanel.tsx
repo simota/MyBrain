@@ -210,7 +210,7 @@ export function ThinkingPanel({
     return (
       <aside className="thinking-panel mini" aria-label="Thinking Panel">
         <div className="panel-titlebar">
-          <h1>{selectedNode.label}</h1>
+          <h1 key={selectedNode.id}>{selectedNode.label}</h1>
           <div className="panel-title-actions">
             {onTogglePanelState ? (
               <button type="button" className="panel-collapse" aria-label="詳細パネルを開く" title="詳細パネルを開く" onClick={onTogglePanelState}>
@@ -231,7 +231,7 @@ export function ThinkingPanel({
   return (
     <aside className="thinking-panel" aria-label="Thinking Panel">
       <div className="panel-titlebar">
-        <h1>{selectedNode.label}</h1>
+        <h1 key={selectedNode.id}>{selectedNode.label}</h1>
         <div className="panel-title-actions">
           {onTogglePanelState ? (
             <button type="button" className="panel-collapse" aria-label="ミニパネルにする" title="ミニパネルにする" onClick={onTogglePanelState}>

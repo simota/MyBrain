@@ -436,6 +436,7 @@ export function MindMapCanvas({
     return () => window.removeEventListener('keydown', handleEscape);
   }, [connectionSourceId]);
 
+  const previousSize = useRef(canvasSize);
   // When the selected node changes (e.g. from the search drawer, Tab cycle, or next-node jump)
   // and its card is currently off-screen, pan the viewport to bring it into view. When already
   // visible nothing moves, and zoom is never changed. Skipped during auto-layout reflows so
@@ -443,6 +444,8 @@ export function MindMapCanvas({
   // during pointer-drag: the drag itself selected the node by clicking it on-canvas, so it is
   // already visible (and shifting pan mid-drag would corrupt the drag coordinates).
   useEffect(() => {
+    const previous = previousSize.current;
+    previousSize.current = canvasSize;
     // Let fitView handle the auto-layout path.
     if (fitAfterLayoutRef.current) return;
     // A drag-initiated select happens on a visible on-canvas node — reveal would be a no-op
@@ -451,13 +454,23 @@ export function MindMapCanvas({
     const base = baseCenters.get(selectedNode.id);
     if (!base) return;
     const box = layout?.boxes.get(selectedNode.id);
-    if (focusMode === 'off' && box) revealBox(box);
+    if (focusMode === 'off' && box && previous && canvasSize && framedBounds &&
+        (previous.width !== canvasSize.width || previous.height !== canvasSize.height)) {
+      const { inline, top, bottom } = tokens.tree.fitInset;
+      const { left, right, top: y1, bottom: y2 } = framedBounds;
+      const fits = (right - left) * viewport.zoom <= canvasSize.width - 2 * inline &&
+        (y2 - y1) * viewport.zoom <= canvasSize.height - top - bottom;
+      focusNode(fits ? {
+        x: (left + right) * 50 / canvasSize.width,
+        y: (y1 + y2) * 50 / canvasSize.height,
+      } : base, 'center');
+    } else if (focusMode === 'off' && box) revealBox(box);
     else if (focusMode === 'off') revealNode(base);
     else focusNode(base, focusMode);
-    // Run only when the selected node changes or the layout moves it; baseCenters is intentionally excluded so a
+    // Reveal on selection, layout or canvas resize. baseCenters is intentionally excluded so a
     // pan/zoom frame (which rebuilds baseCenters analytically) never triggers another reveal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedNode.id, layout?.boxes.get(selectedNode.id)?.x, layout?.boxes.get(selectedNode.id)?.y]);
+  }, [selectedNode.id, layout?.boxes.get(selectedNode.id)?.x, layout?.boxes.get(selectedNode.id)?.y, canvasSize?.width, canvasSize?.height]);
 
   // "?" toggles the shortcut legend from anywhere on the canvas, except while typing in a field
   // (where "?" is a literal character). The overlay owns its own Esc handling once open.
@@ -936,6 +949,7 @@ export function MindMapCanvas({
             <path
               className={['map-link', 'tree-link', link.onPath ? 'on-path' : '', link.floating ? 'floating' : ''].join(' ')}
               d={link.d}
+              pathLength={link.floating ? undefined : 1}
               data-depth={link.depth}
               key={link.id}
               style={{ d: `path("${link.d}")`, ...(link.color ? { stroke: link.color } : {}) } as CSSProperties}

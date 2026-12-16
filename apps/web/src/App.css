@@ -24,6 +24,11 @@ button {
 }
 
 .studio-shell {
+  --settle: cubic-bezier(.2, .8, .2, 1);
+  --ambient:
+    radial-gradient(ellipse at 22% 18%, color-mix(in srgb, var(--color-primary) 9%, transparent), transparent 52%),
+    radial-gradient(ellipse at 86% 46%, color-mix(in srgb, var(--color-purple) 9%, transparent), transparent 52%),
+    var(--color-bg);
   --color-control-bg: var(--panel-input-bg, color-mix(in srgb, var(--color-surface) 88%, var(--color-bg) 12%));
   --color-control-strong-bg: color-mix(in srgb, var(--panel-input-bg, var(--color-surface)) 78%, var(--color-bg) 22%);
   --color-control-border: var(--panel-input-border, color-mix(in srgb, var(--color-border) 82%, var(--color-primary-border) 18%));
@@ -74,7 +79,11 @@ button {
 }
 
 .brand {
-  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+  letter-spacing: -.045em;
   font-size: var(--text-xl);
   font-weight: var(--weight-extrabold);
   white-space: nowrap;
@@ -92,8 +101,18 @@ button {
   cursor: pointer;
 }
 
+.thought-mark {
+  width: 32px;
+  color: var(--color-primary);
+  transition: rotate 480ms var(--settle);
+}
+
+.brand-button:hover .thought-mark {
+  rotate: 60deg;
+}
+
 .brand-button:hover {
-  text-decoration: underline;
+  color: var(--color-primary);
 }
 
 .brand-button:focus-visible {
@@ -125,6 +144,36 @@ button {
   color: var(--color-surface);
   background: var(--color-primary);
   border-color: var(--color-primary);
+}
+
+.studio-shell[data-theme="default"] :is(.primary-action, .theme-form button[type="submit"]) {
+  background: linear-gradient(115deg, #285fec, #5147d9);
+  box-shadow: inset 0 1px 0 #ffffff40, 0 4px 12px #304fc52b;
+}
+
+:is(.primary-action, .secondary-action, .nav-item, .structure-dock button, .structure-switch button,
+    .canvas-view-options button, .theme-form button, .structure-choice-card, .panel-collapse, .panel-reopen) {
+  transition: background-color 160ms, color 160ms, border-color 160ms, box-shadow 200ms, scale 200ms var(--settle);
+}
+
+:is(.primary-action, .secondary-action, .theme-form button):disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+:is(.primary-action, .theme-form button[type="submit"]):enabled:hover {
+  scale: 1.025;
+}
+
+:is(.secondary-action, .nav-item, .structure-choice-card):hover:not(:disabled, .danger) {
+  background-color: var(--color-primary-tint);
+  color: var(--color-primary);
+  border-color: var(--color-primary-border);
+}
+
+.studio-shell :is(.top-bar, .canvas-home, .theme-form, .structure-dock, .slim-nav) button:enabled:active {
+  scale: .96;
+  transition-duration: 70ms;
 }
 
 @media (max-width: 1180px) {
@@ -285,7 +334,8 @@ button {
   position: absolute;
   z-index: 7;
   top: var(--space-6);
-  left: var(--space-8);
+  left: 50%;
+  translate: -50% 0;
   padding: var(--space-2) var(--space-4);
   color: var(--color-surface);
   font-size: var(--text-sm);
@@ -300,14 +350,18 @@ button {
   transform: translateY(-1px);
 }
 
+@media (max-width: 840px) {
+  .fullscreen-exit {
+    top: 76px;
+  }
+}
+
 .theme-start {
   min-height: calc(100vh - 64px);
   display: grid;
   place-items: center;
   padding: var(--space-8) var(--space-6);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(248, 251, 255, 0.94)),
-    radial-gradient(circle at 50% 24%, rgba(219, 234, 254, 0.7) 0, transparent 38%);
+  background: var(--ambient);
 }
 
 .theme-form {
@@ -989,7 +1043,7 @@ button {
     filter 220ms ease,
     opacity 180ms ease,
     transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  animation: node-enter 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: node-enter 320ms var(--settle) backwards;
   backdrop-filter: blur(10px);
 }
 
@@ -1928,7 +1982,8 @@ button {
    stays out of the grid flow (the collapsed grid is just slim-nav | canvas). */
 .panel-reopen {
   position: absolute;
-  top: var(--space-6);
+  top: 50%;
+  translate: 0 -50%;
   right: 0;
   z-index: 8;
   width: 28px;
@@ -2202,6 +2257,7 @@ button {
   *::after {
     scroll-behavior: auto !important;
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
@@ -2416,19 +2472,28 @@ button {
 }
 
 /* Canvas home (multi-canvas list) */
+.library {
+  background: var(--ambient);
+}
+
+.library .theme-select {
+  margin-left: auto;
+}
+
 .canvas-home {
   min-height: calc(100vh - 64px);
-  max-width: 1080px;
+  max-width: 1140px;
   margin: 0 auto;
-  padding: var(--space-8) var(--space-6);
+  padding: clamp(32px, 7vh, 80px) clamp(18px, 4vw, 48px);
 }
 
 .canvas-home-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-8);
 }
 
 .canvas-home-actions {
@@ -2441,22 +2506,101 @@ button {
 
 .canvas-home-title {
   margin: 0;
-  font-size: var(--text-2xl);
+  font-size: clamp(24px, 3vw, 34px);
   font-weight: var(--weight-extrabold);
+  letter-spacing: -.035em;
 }
 
-.canvas-home-empty {
-  padding: var(--space-8);
-  color: var(--color-text-muted);
+.canvas-home:has(.thought-art) {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding-bottom: 14vh;
   text-align: center;
+}
+
+.thought-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  color: var(--color-primary);
+}
+
+.thought-art > * {
+  grid-area: 1 / 1;
+}
+
+.thought-art > svg {
+  width: min(100%, 960px);
+  mask-image: linear-gradient(90deg, transparent, black 18% 82%, transparent);
+}
+
+.thought-art g + g {
+  color: var(--color-purple);
+}
+
+.thought-branches circle {
+  transition: fill 220ms;
+}
+
+.canvas-home:has(.primary-action:enabled:is(:hover, :focus-visible)) .thought-branches circle {
+  fill: currentColor;
+}
+
+.thought-art span {
+  display: grid;
+  place-items: center;
+  width: clamp(56px, 9vw, 100px);
+  aspect-ratio: 1;
+  border-radius: 32%;
   background: var(--color-surface);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-surface) 44%, transparent),
+    0 16px 48px color-mix(in srgb, currentColor 22%, transparent);
+  position: relative;
+}
+
+.thought-art .thought-mark {
+  width: 68%;
+}
+
+.canvas-home:has(.primary-action:enabled:is(:hover, :focus-visible)) .thought-mark {
+  rotate: 60deg;
+}
+
+.thought-art + .canvas-home-head {
+  flex-direction: column;
+  gap: 28px;
+  margin-top: 20px;
+}
+
+.canvas-home .primary-action {
+  min-height: 48px;
+  padding-inline: 22px;
+  font-weight: var(--weight-bold);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .thought-art > svg {
+    animation: unfurl 900ms var(--settle);
+  }
+
+  .thought-art span, .canvas-home-head, .canvas-home-grid, .theme-form {
+    animation: surface-enter 440ms var(--settle);
+  }
+}
+
+@keyframes unfurl {
+  from { opacity: 0; scale: .6 .85; }
+}
+
+@keyframes surface-enter {
+  from { opacity: 0; translate: 0 10px; }
 }
 
 .canvas-home-status {
   margin: calc(var(--space-4) * -1) 0 var(--space-6);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
   font-size: var(--text-sm);
 }
 
@@ -2467,22 +2611,59 @@ button {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 288px), 1fr));
+  gap: var(--space-6);
 }
 
 .canvas-card {
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-5);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-e1);
+  transition: translate 260ms var(--settle), box-shadow 260ms, border-color 200ms;
+}
+
+.canvas-card:has(.canvas-card-open:is(:hover, :focus-visible)) {
+  translate: 0 -4px;
+  border-color: var(--color-primary-border);
+  box-shadow: var(--shadow-e2);
+}
+
+.card-art {
+  width: 100%;
+  height: 84px;
+  margin-bottom: 8px;
+  color: var(--color-primary);
+  background: color-mix(in srgb, currentColor 7%, var(--color-surface));
+  border-radius: var(--radius-md);
+}
+
+.card-art path {
+  transform-origin: center;
+  transition: scale 420ms var(--settle);
+}
+
+.canvas-card-open:is(:hover, :focus-visible) path {
+  scale: 1.12 1.3;
+}
+
+.canvas-home-grid li:nth-child(3n + 2) .card-art {
+  color: var(--color-purple);
+  transform: scaleX(-1);
+}
+
+.canvas-home-grid li:nth-child(3n) .card-art {
+  color: var(--color-success);
+  transform: scaleY(-1);
 }
 
 .canvas-card-open {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -2496,17 +2677,21 @@ button {
 }
 
 .canvas-card-name {
+  overflow-wrap: anywhere;
+  max-width: 100%;
   color: var(--color-text);
   font-size: var(--text-lg);
   font-weight: var(--weight-bold);
 }
 
 .canvas-card-meta {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--text-xs);
 }
 
 .canvas-card-actions {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2514,6 +2699,7 @@ button {
 }
 
 .canvas-card-actions .secondary-action {
+  min-height: 36px;
   font-size: var(--text-xs);
   padding: 6px var(--space-3);
 }
@@ -2535,6 +2721,7 @@ button {
 }
 
 .canvas-card-rename-input {
+  min-width: 0;
   padding: var(--space-2) var(--space-3);
   font: inherit;
   color: var(--color-text);

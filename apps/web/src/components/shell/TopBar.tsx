@@ -2,6 +2,7 @@ import type { StructureView } from '../../domain/treeStructure';
 import type { RemoteSaveStatus } from '../../state/useIdeaMap';
 import { syncStatusLabel } from '../syncStatusLabel';
 import { StructureIcon, structureViews } from './structureViews';
+import { ThoughtMark } from './ThoughtMark';
 
 interface TopBarProps {
   title?: string;
@@ -31,10 +32,10 @@ export function TopBar({
     <header className="top-bar" aria-label="Top Bar">
       {onBackToHome ? (
         <button type="button" className="brand brand-button" onClick={onBackToHome} title="マップ一覧に戻る">
-          MyBrain
+          <ThoughtMark />MyBrain
         </button>
       ) : (
-        <div className="brand">MyBrain</div>
+        <div className="brand"><ThoughtMark />MyBrain</div>
       )}
       {onBackToHome ? (
         <button className="secondary-action compact-action" type="button" onClick={onBackToHome} title="マップ一覧">
