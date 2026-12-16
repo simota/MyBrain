@@ -270,6 +270,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
         )}
 
         <MindMapCanvas
+          circuitLinks={theme === 'hacker'}
           searchJump={searchJump}
           nodes={ideaMap.nodes}
           connections={ideaMap.connections}

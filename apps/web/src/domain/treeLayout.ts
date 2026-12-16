@@ -17,6 +17,7 @@ export interface TreeBox extends NodeSize {
   side: TreeSide | 0;
   /** Index of the main branch the card belongs to; -1 for the theme. */
   branch: number;
+  fan?: number;
 }
 
 export interface TreeColumn {
@@ -72,6 +73,9 @@ export function layoutTree(
     const centers = ids.map((id, index) => {
       if (index > 0) cursor += gapBetween(ids[index - 1], id);
       const center = placeNode(id, cursor, parentBox, side, branch === -1 ? branchIndex.get(id)! : branch);
+      if (view === 'mindmap' && ids.length > 1) {
+        boxes.get(id)!.fan = (2 * index) / (ids.length - 1) - 1;
+      }
       cursor += bandHeight(id);
       return center;
     });
@@ -137,18 +141,36 @@ function logicColumns(tree: IdeaTree, visibleIds: ReadonlySet<string>, sizeOf: (
 }
 
 /** Connector from a parent card's edge to its child's: a curve in a mind map, a bracket in a logic tree. */
-export function treeLinkPath(view: Exclude<StructureView, 'free'>, parent: TreeBox, child: TreeBox): string {
+export function treeLinkPath(view: Exclude<StructureView, 'free'>, parent: TreeBox, child: TreeBox, circuit = false): string {
   const rightward = child.side !== -1;
   const startX = rightward ? parent.x + parent.width : parent.x;
   const endX = rightward ? child.x : child.x + child.width;
   const startY = parent.y + parent.height / 2;
   const endY = child.y + child.height / 2;
   if (view === 'mindmap') {
-    const bend = (startX + endX) / 2;
-    return `M ${startX} ${startY} C ${bend} ${startY}, ${bend} ${endY}, ${endX} ${endY}`;
+    const fan = child.fan ?? 0;
+    const originY = startY + fan * Math.min(14, parent.height * .22);
+    const lane = startX + (endX - startX) * (.64 - .26 * Math.abs(fan));
+    const turn = Math.sign(endY - originY);
+    const rise = turn * Math.min(circuit ? 10 : 42, Math.abs(endY - originY) / 2);
+    const direction = rightward ? 1 : -1;
+    if (circuit) {
+      const dx = direction * Math.abs(rise);
+      return `M ${startX} ${originY} H ${lane - dx} l ${dx} ${rise} V ${endY - rise} l ${dx} ${rise} H ${endX}`;
+    }
+    const lead = endX - direction * 9;
+    const departure = startX + (lane - startX) * .48;
+    const approach = lead + (lane - lead) * .48;
+    return [
+      `M ${startX} ${originY}`,
+      `C ${departure} ${originY}, ${lane} ${originY + rise * .32}, ${lane} ${originY + rise}`,
+      `V ${endY - rise}`,
+      `C ${lane} ${endY - rise * .32}, ${approach} ${endY}, ${lead} ${endY}`,
+      `H ${endX}`,
+    ].join(' ');
   }
   const trunkX = endX - LEVEL_GAP / 2;
-  const corner = Math.min(8, Math.abs(endY - startY) / 2);
+  const corner = Math.min(12, Math.abs(endY - startY) / 2);
   const turn = Math.sign(endY - startY);
   return `M ${startX} ${startY} L ${trunkX - corner} ${startY} Q ${trunkX} ${startY}, ${trunkX} ${startY + corner * turn} L ${trunkX} ${endY - corner * turn} Q ${trunkX} ${endY}, ${trunkX + corner} ${endY} L ${endX} ${endY}`;
 }

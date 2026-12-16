@@ -269,22 +269,48 @@
 
 /* ---- Connectors ------------------------------------------------------- */
 .map-link.tree-link {
-  stroke-width: 2;
+  stroke: currentColor;
+  stroke-width: max(1.85, var(--link-min, 1));
+  stroke-linejoin: round;
   filter: none;
 }
 
-.canvas[data-structure="mindmap"] .tree-link[data-depth="1"] { stroke-width: 2.75; }
-.canvas[data-structure="mindmap"] .tree-link.on-path { stroke-width: 4; }
-.canvas:has(.tree-link.on-path) .tree-link:not(.on-path) { opacity: .48; }
+.canvas[data-structure="mindmap"] .tree-link[data-depth="1"] { stroke-width: max(3, var(--link-min, 1)); }
+.canvas[data-structure="mindmap"] .tree-link.on-path { stroke-width: max(3.5, 1.65 * var(--link-min, 1)); }
+.canvas[data-structure="mindmap"] .tree-link.on-path[data-depth="1"] { stroke-width: max(4.25, 1.8 * var(--link-min, 1)); }
+.canvas[data-structure="mindmap"]:has(.tree-link.on-path) .tree-link:not(.on-path) { opacity: .56; }
+
+@supports (color: rgb(from red r g b)) {
+  .canvas[data-structure="mindmap"] .tree-link.on-path, .map-links .link-terminal {
+    stroke: rgb(from currentColor r g b / 1);
+  }
+}
+
+.link-terminal {
+  fill: var(--color-surface);
+  stroke: currentColor;
+  stroke-width: 2.25;
+  transition: x var(--reflow), y var(--reflow);
+}
+
+[data-theme="sticky"] .tree-link {
+  filter: drop-shadow(0 1.5px 0 #653c201c);
+}
+
+[data-theme="sticky"] .link-terminal {
+  fill: currentColor;
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+}
 
 .canvas[data-structure="logic"] .tree-link {
-  stroke: color-mix(in srgb, var(--color-text-secondary) 46%, transparent);
-  stroke-width: 1.5;
+  stroke: color-mix(in srgb, var(--color-text-secondary) 52%, var(--color-surface));
+  stroke-width: max(1.75, var(--link-min, 1));
 }
 
 .canvas[data-structure="logic"] .tree-link.on-path {
   stroke: var(--color-primary);
-  stroke-width: 2.5;
+  stroke-width: max(2.5, 1.6 * var(--link-min, 1));
 }
 
 .tree-link.floating {
@@ -316,6 +342,16 @@
 
   .tree-link.floating.on-path {
     animation: trace-path 540ms ease-out;
+  }
+
+  .link-terminal {
+    animation: terminal-arrive 300ms var(--settle) both;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .map-link.custom-link.active {
+    animation: trace-path 480ms ease-out;
   }
 
   .map-node[aria-pressed="true"]::after {
@@ -353,6 +389,11 @@
   from { stroke-dashoffset: 30; }
 }
 
+@keyframes terminal-arrive {
+  from { opacity: 0; transform: scale(.4); }
+  65% { transform: scale(1.24); }
+}
+
 @keyframes selection-halo {
   from { opacity: .55; }
   to { inset: -14px; opacity: 0; }
@@ -366,7 +407,7 @@
   from { opacity: 0; scale: .94; }
 }
 
-.canvas[data-dragging="true"]:not([data-structure="free"]) :is(.map-node, .tree-link) {
+.canvas[data-dragging="true"]:not([data-structure="free"]) :is(.map-node, .tree-link, .link-terminal) {
   transition: none;
 }
 
@@ -1478,13 +1519,13 @@
 }
 
 [data-theme="hacker"] .canvas .map-link.tree-link {
-  stroke-width: 1.5;
+  stroke-width: max(1.5, var(--link-min, 1));
   filter: var(--connector-shadow);
 }
 
 [data-theme="hacker"] .canvas .map-link.tree-link.on-path {
-  stroke-width: 3;
-  filter: drop-shadow(0 0 5px #46ffab88);
+  stroke-width: max(3, 1.6 * var(--link-min, 1));
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 52%, transparent));
 }
 
 @media (prefers-reduced-motion: no-preference) {

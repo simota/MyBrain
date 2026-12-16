@@ -73,6 +73,7 @@ export type { Viewport };
 export { canvasPointToPercent, zoomToward } from './MindMapCanvas.geometry';
 
 interface MindMapCanvasProps {
+  circuitLinks?: boolean;
   searchJump?: number;
   nodes: IdeaNode[];
   connections: MindMapConnection[];
@@ -141,6 +142,7 @@ interface ContextMenuState {
 }
 
 export function MindMapCanvas({
+  circuitLinks = false,
   searchJump = 0,
   nodes,
   connections,
@@ -347,7 +349,9 @@ export function MindMapCanvas({
         const tone = effectiveTone(tree.nodeById.get(id)!);
         return [{
           id,
-          d: treeLinkPath(treeView, parentBox, box),
+          d: treeLinkPath(treeView, parentBox, box, circuitLinks),
+          tipX: box.side === -1 ? box.x + box.width + 9 : box.x - 9,
+          tipY: box.y + box.height / 2,
           depth: box.depth,
           onPath: selectedPath.has(id),
           floating: tree.floatingIds.has(id),
@@ -982,18 +986,22 @@ export function MindMapCanvas({
         aria-hidden="true"
       >
         <g
-          style={{ '--map-zoom': 1 } as CSSProperties}
+          style={{ '--link-min': 1 / viewport.zoom } as CSSProperties}
           transform={`translate(${viewport.panX} ${viewport.panY}) scale(${viewport.zoom})`}
         >
-          {treeLinks.map((link) => (
-            <path
-              className={['map-link', 'tree-link', link.onPath ? 'on-path' : '', link.floating ? 'floating' : ''].join(' ')}
-              d={link.d}
-              pathLength={link.floating ? undefined : 1}
-              data-depth={link.depth}
-              key={link.id}
-              style={{ d: `path("${link.d}")`, ...(link.color ? { stroke: link.color } : {}) } as CSSProperties}
-            />
+          {treeLinks.slice().sort((a, b) => Number(a.onPath) - Number(b.onPath)).map((link) => (
+            <g key={link.id} style={{ color: link.color ?? 'var(--color-primary)' }}>
+              <path
+                className={['map-link', 'tree-link', link.onPath ? 'on-path' : '', link.floating ? 'floating' : ''].join(' ')}
+                d={link.d}
+                pathLength={link.floating ? undefined : 1}
+                data-depth={link.depth}
+                style={{ d: `path("${link.d}")` } as CSSProperties}
+              />
+              {link.onPath && (
+                <rect className="link-terminal" x={link.tipX - 3.5} y={link.tipY - 3.5} width="7" height="7" rx={circuitLinks ? 1 : 3.5} />
+              )}
+            </g>
           ))}
         </g>
         {[...nodeLinks, ...customLinks].map((link) => (

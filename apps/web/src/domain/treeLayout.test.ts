@@ -41,6 +41,8 @@ describe('layoutTree', () => {
     expect(boxes.get('b2-1-x')!.x).toBeGreaterThan(boxes.get('b2-1')!.x);
     expect(boxes.get('b3-1-x')!.x).toBeLessThan(boxes.get('b3-1')!.x);
     expect(boxes.get('b3')!.side).toBe(-1);
+    expect(['b0', 'b2', 'b4'].map((id) => boxes.get(id)!.fan)).toEqual([-1, 0, 1]);
+    expect(['b1', 'b3', 'b5'].map((id) => boxes.get(id)!.fan)).toEqual([-1, 0, 1]);
   });
 
   test('logic tree levels share one left edge', () => {
@@ -60,8 +62,17 @@ describe('layoutTree', () => {
 describe('treeLinkPath', () => {
   const box = (x: number, y: number, side: 1 | -1 | 0): TreeBox => ({ x, y, width: 100, height: 20, depth: 1, side, branch: 0 });
   test('joins facing edges and stays a straight line between level cards', () => {
-    expect(treeLinkPath('mindmap', box(0, 0, 0), box(-200, 0, -1))).toBe('M 0 10 C -50 10, -50 10, -100 10');
+    const path = treeLinkPath('mindmap', box(0, 0, 0), box(-200, 0, -1));
+    expect(path).toMatch(/^M 0 10 C \S+ 10, \S+ 10, \S+ 10 V 10 C \S+ 10, \S+ 10, -91 10 H -100$/);
     expect(treeLinkPath('logic', box(0, 0, 0), box(200, 0, 1))).not.toContain('NaN');
+  });
+
+  test('routes opposite branches symmetrically and finishes circuit traces horizontally', () => {
+    const root = box(0, 0, 0);
+    const left = { ...box(-152, -80, -1), fan: -1 };
+    const right = { ...box(152, 80, 1), fan: 1 };
+    expect(treeLinkPath('mindmap', root, left, true)).toMatch(/^M 0 5\.6 H .* l -10 -10 H -52$/);
+    expect(treeLinkPath('mindmap', root, right, true)).toMatch(/^M 100 14\.4 H .* l 10 10 H 152$/);
   });
 });
 
