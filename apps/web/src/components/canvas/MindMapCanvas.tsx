@@ -38,6 +38,9 @@ import { CanvasControlIcon } from './CanvasControlIcon';
 import { CanvasViewOptions } from './CanvasViewOptions';
 import { ShortcutHelp } from './ShortcutHelp';
 import { StructureDock } from './StructureDock';
+import { BranchComposer } from './BranchComposer';
+import { MAX_NODES } from '../../domain/draftValidation';
+import type { BranchDraft } from '../../state/useIdeaMap';
 import { useNodeSizes } from './useNodeSizes';
 import { useCanvasCenters } from './useCanvasCenters';
 import { useCanvasViewport } from './useCanvasViewport';
@@ -87,6 +90,7 @@ interface MindMapCanvasProps {
   onAddConnection: (sourceNodeId: string, targetNodeId: string) => boolean;
   onRemoveConnection: (connectionId: string) => boolean;
   onAddChildNode: (nodeId: string, label: string) => boolean;
+  onAddBranches?: (parentId: string, branches: BranchDraft[]) => boolean;
   onAddNode: (label: string, position: IdeaNode['position']) => boolean;
   onDeleteNode: (nodeId: string) => boolean;
   onEditNode: (nodeId: string, label: string) => boolean;
@@ -153,6 +157,7 @@ export function MindMapCanvas({
   onAddConnection,
   onRemoveConnection,
   onAddChildNode,
+  onAddBranches,
   onAddNode,
   onDeleteNode,
   onEditNode,
@@ -187,6 +192,7 @@ export function MindMapCanvas({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   // Keyboard/pointer shortcut legend overlay; opened via the "?" key or the help button.
   const [helpOpen, setHelpOpen] = useState(false);
+  const [composer, setComposer] = useState<{ parentId: string; text: string } | null>(null);
   // True only during a layout reflow so the `data-laying-out` CSS transition is live in the DOM
   // before node positions change; cleared after the animation so drag/nudge writes stay instant.
   const [isLayingOut, setIsLayingOut] = useState(false);
@@ -908,11 +914,34 @@ export function MindMapCanvas({
     if (connectionSourceId === nodeId) setConnectionSourceId(null);
   }
 
-  return (
+  const compose = layout && onAddBranches && !connectionSourceId && !treeDrag
+    ? (text: string) => {
+        setContextMenu(null);
+        setComposer({ parentId: selectedNode.id, text });
+      }
+    : undefined;
+  const composerParent = composer && nodeLookup.get(composer.parentId);
+
+  const canvas = (
     <section
       className="canvas"
+      onKeyDown={(event) => {
+        if (!compose || event.key !== 'Enter' || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey ||
+            event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+            !(event.target as HTMLElement).classList.contains('map-node')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        compose('');
+      }}
+      onPaste={(event) => {
+        if (!compose || !(event.target as HTMLElement).classList.contains('map-node')) return;
+        const text = event.clipboardData.getData('text/plain');
+        if (!text.trim().includes('\n')) return;
+        event.preventDefault();
+        compose(text);
+      }}
       aria-label="思考キャンバス領域"
-      aria-keyshortcuts="F Shift+F L ? Tab Enter Space Escape Control+N Control+P ArrowUp ArrowRight ArrowDown ArrowLeft Delete Backspace"
+      aria-keyshortcuts="F Shift+F L ? Tab Enter Shift+Enter Space Escape Control+N Control+P ArrowUp ArrowRight ArrowDown ArrowLeft Delete Backspace"
       data-structure={structure}
       data-connecting={connectionSourceId ? 'true' : undefined}
       data-dragging={dragState || treeDrag ? 'true' : undefined}
@@ -1102,6 +1131,7 @@ export function MindMapCanvas({
       ) : null}
       {layout ? (
         <StructureDock
+          onCompose={compose && (() => compose(''))}
           isRootSelected={selectedNode.id === tree.rootId}
           isCollapsed={selectedNode.id !== tree.rootId && tree.childrenOf.has(selectedNode.id) ? hiddenCount(selectedNode.id) > 0 : null}
           onAddChild={() => addChildTo(selectedNode.id)}
@@ -1110,6 +1140,18 @@ export function MindMapCanvas({
           onDelete={() => { if (onDeleteNode(selectedNode.id)) focusSelectedCard(); }}
         />
       ) : null}
+      {treeDrag?.active && (
+        <div className="drop-guidance" role="status">
+          {dropTarget ? (
+            <>
+              <strong>{nodeLookup.get(treeDrag.nodeId)?.label}</strong>
+              <span>を</span>
+              <strong>{nodeLookup.get(dropTarget.overId)?.label}</strong>
+              <span>{({ child: 'の子にする', before: 'の前に移動', after: 'の後に移動' })[dropTarget.placement]}</span>
+            </>
+          ) : '移動先のノードに重ねてください'}
+        </div>
+      )}
       {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} /> : null}
       {connectionSourceId ? (
         <div className="connection-hint" role="status">
@@ -1180,5 +1222,24 @@ export function MindMapCanvas({
         </div>
       ) : null}
     </section>
+  );
+
+  return (
+    <>
+      {canvas}
+      {composer && composerParent && onAddBranches && (
+        <BranchComposer
+          parent={composerParent.label}
+          initialText={composer.text}
+          remaining={MAX_NODES - nodes.length}
+          onApply={(branches) => {
+            if (!onAddBranches(composer.parentId, branches)) return false;
+            requestAnimationFrame(() => frameMapRef.current());
+            return true;
+          }}
+          onClose={() => { setComposer(null); focusSelectedCard(); }}
+        />
+      )}
+    </>
   );
 }

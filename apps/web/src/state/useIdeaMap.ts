@@ -29,6 +29,11 @@ import { isLocalIdeaMapDraft, MAX_NODES, DRAFT_LIMITS, withinTextLimit, utf8Byte
 
 export type RemoteSaveStatus = MapSaveStatus;
 
+export interface BranchDraft {
+  label: string;
+  children: BranchDraft[];
+}
+
 // Lightweight metadata the document reports to its owner (the canvas library) on every autosave.
 export interface PersistedCanvasMeta {
   title: string;
@@ -501,6 +506,34 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return parentNode ? insertNode(parentNode, rawLabel) : false;
   }
 
+  function addBranches(parentId: string, branches: BranchDraft[]): boolean {
+    const parent = nodes.find((item) => item.id === parentId);
+    if (!parent || !branches.length) return false;
+    const next = [...nodes];
+    let sequence = manualNodeSequence.current;
+    function append(target: IdeaNode, items: BranchDraft[]): boolean {
+      for (const item of items) {
+        const label = item.label.trim();
+        if (!label || next.length >= MAX_NODES || !acceptText(label, DRAFT_LIMITS.label, 'タイトル')) return false;
+        const child = makeNode(`user-node-${++sequence}`, label, 'idea', childSlotPosition(next, target), {
+          parentId: target.id, createdBy: 'user',
+        });
+        next.push(child);
+        if (!append(child, item.children)) return false;
+      }
+      return true;
+    }
+    if (!append(parent, branches) || !acceptNodes(next)) return false;
+    manualNodeSequence.current = sequence;
+    nodeCountRef.current = next.length;
+    invalidatePendingAiRequest();
+    creationOrigin.current = null;
+    setPendingEditNodeId(null);
+    setNodes(next);
+    setSelectedNodeId(next[nodes.length].id);
+    return true;
+  }
+
   // Adds a node next to `nodeId` on the same level. The theme has no level of its own, so it gets a child.
   function addSiblingNodeFor(nodeId: string, rawLabel = '') {
     const tree = buildTree(nodes);
@@ -906,6 +939,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     startTheme,
     addChildNode,
     addChildNodeFor,
+    addBranches,
     addSiblingNodeFor,
     cancelCreation,
     moveInTree,

@@ -103,6 +103,56 @@ describe('App behavior', () => {
     });
   });
 
+  describe('branch composer', () => {
+    beforeEach(() => {
+      const prototype = HTMLDialogElement.prototype;
+      if (typeof prototype.showModal === 'function') return;
+      prototype.showModal = function () { this.open = true; };
+      prototype.close = function () { this.open = false; };
+      return () => {
+        Reflect.deleteProperty(prototype, 'showModal');
+        Reflect.deleteProperty(prototype, 'close');
+      };
+    });
+
+    test('previews pasted branches, edits the matching line and undoes the whole addition at once', async () => {
+      const user = await renderStartedApp();
+      const root = document.querySelector<HTMLElement>('.map-node.root')!;
+      const before = document.querySelectorAll('.map-node').length;
+      fireEvent.paste(root, { clipboardData: { getData: () => '行き先\n  京都\n\n  金沢\n宿泊先' } });
+      const dialog = screen.getByRole('dialog', { name: '枝をまとめて追加' });
+      const input = within(dialog).getByRole('textbox') as HTMLTextAreaElement;
+      expect(document.querySelectorAll('.map-node')).toHaveLength(before);
+      await user.click(within(dialog).getByRole('button', { name: '金沢' }));
+      expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('金沢');
+      await user.keyboard('奈良');
+      fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true, isComposing: true });
+      expect(dialog).toBeInTheDocument();
+      fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+      expect(document.querySelectorAll('.map-node')).toHaveLength(before + 4);
+      expect(mapNode(/奈良/)).toHaveAttribute('data-depth', '2');
+      expect(mapNode(/宿泊先/)).toHaveAttribute('data-depth', '1');
+      await user.click(screen.getByRole('button', { name: /元に戻す/ }));
+      expect(document.querySelectorAll('.map-node')).toHaveLength(before);
+      await user.click(screen.getByRole('button', { name: /やり直し/ }));
+      expect(mapNode(/奈良/)).toBeInTheDocument();
+    });
+
+    test('rejects oversized outlines without appending a partial branch', async () => {
+      const user = await renderStartedApp('旅行', 'logic');
+      const root = document.querySelector<HTMLElement>('.map-node.root')!;
+      const before = document.querySelectorAll('.map-node').length;
+      fireEvent.keyDown(root, { key: 'Enter', shiftKey: true });
+      const input = screen.getByLabelText('1行にひとつのアイデア');
+      fireEvent.change(input, { target: { value: '最初\n' + 'あ'.repeat(121) } });
+      expect(screen.getByRole('alert')).toHaveTextContent('2行目');
+      fireEvent.change(input, { target: { value: '旅行\n'.repeat(200) } });
+      expect(screen.getByRole('button', { name: 'マップに追加' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'キャンセル' }));
+      expect(document.querySelectorAll('.map-node')).toHaveLength(before);
+    });
+  });
+
   test('shows an empty canvas home before any canvas exists', () => {
     cleanup();
     render(<App />);

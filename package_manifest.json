@@ -113,6 +113,7 @@
     "apps/web/src/App.test.tsx",
     "apps/web/src/App.tsx",
     "apps/web/src/architecture.test.ts",
+    "apps/web/src/components/canvas/BranchComposer.tsx",
     "apps/web/src/components/canvas/MindMapCanvas.geometry.test.ts",
     "apps/web/src/components/canvas/MindMapCanvas.geometry.ts",
     "apps/web/src/components/canvas/MindMapCanvas.tsx",

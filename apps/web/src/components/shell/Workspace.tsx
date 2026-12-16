@@ -263,6 +263,11 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
           onAddConnection={ideaMap.addConnection}
           onRemoveConnection={ideaMap.removeConnection}
           onAddChildNode={ideaMap.addChildNodeFor}
+          onAddBranches={(parentId, branches) => {
+            if (!ideaMap.addBranches(parentId, branches)) return false;
+            setDisplayFilter('all');
+            return true;
+          }}
           onAddNode={ideaMap.addNode}
           onDeleteNode={ideaMap.deleteNode}
           onEditNode={ideaMap.editNode}
