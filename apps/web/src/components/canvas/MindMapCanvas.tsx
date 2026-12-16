@@ -514,7 +514,7 @@ export function MindMapCanvas({
   function handleAutoLayout() {
     // The auto-arranged views are always tidy, so there "tidy up" means bringing all of it into view.
     if (layout) {
-      fitView();
+      fitView({ animate: true });
       return;
     }
     if (nodes.length <= 1) return;
@@ -558,7 +558,7 @@ export function MindMapCanvas({
   useEffect(() => {
     if (!fitAfterLayoutRef.current) return;
     fitAfterLayoutRef.current = false;
-    fitView();
+    fitView({ animate: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fitView is read fresh each render; we
     // re-run only when the node set changes (i.e. after the layout batch commits).
   }, [nodes]);
@@ -583,7 +583,7 @@ export function MindMapCanvas({
       if (event.key.toLowerCase() !== 'f' || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target)) return;
       event.preventDefault();
-      fitView();
+      fitView({ animate: true });
     }
 
     window.addEventListener('keydown', handleFitKey);
@@ -1112,7 +1112,7 @@ export function MindMapCanvas({
           className="zoom-level"
           aria-label={`表示倍率 ${Math.round(viewport.zoom * 100)}%、クリックで全体を表示`}
           title="全体を表示"
-          onClick={() => fitView()}
+          onClick={() => fitView({ animate: true })}
         >
           {Math.round(viewport.zoom * 100)}%
         </button>

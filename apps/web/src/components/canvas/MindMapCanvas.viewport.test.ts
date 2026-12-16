@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IdeaNode } from '../../domain/types';
 import { canvasPointToPercent, zoomToward, type Viewport } from './MindMapCanvas';
 import { FIT_PADDING_PX, centerOffset } from './MindMapCanvas.geometry';
@@ -45,6 +45,57 @@ describe('zoomToward', () => {
 
     const zoomedOut = zoomToward({ panX: 0, panY: 0, zoom: 1 }, 0.01, 0, 0);
     expect(zoomedOut.zoom).toBe(0.25);
+  });
+});
+
+describe('animated zoom', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function setup() {
+    vi.useFakeTimers();
+    const canvas = document.createElement('div');
+    canvas.getBoundingClientRect = () => new DOMRect(10, 20, SIZE.width, SIZE.height);
+    const canvasRef = { current: canvas };
+    const { result } = renderHook(() =>
+      useCanvasViewport({ canvasRef, nodes: [], selectedNodeId: '', showDetails: false }),
+    );
+    return { result, canvas };
+  }
+
+  it('keeps the center fixed and accumulates button presses during a glide', () => {
+    const { result } = setup();
+    act(() => result.current.handleZoomButton(1.2));
+    act(() => vi.advanceTimersByTime(80));
+    const midway = result.current.viewport;
+    expect(midway.zoom).toBeGreaterThan(1);
+    expect(midway.zoom).toBeLessThan(1.2);
+    expect(500 * midway.zoom + midway.panX).toBeCloseTo(500);
+    act(() => result.current.handleZoomButton(1.2));
+    act(() => vi.advanceTimersByTime(250));
+    expect(result.current.viewport.zoom).toBeCloseTo(1.44);
+  });
+
+  it('anchors wheel zoom to the pointer and yields immediately to a pan', () => {
+    const { canvas, result } = setup();
+    act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, clientX: 210, clientY: 120, deltaY: -150 })); });
+    act(() => vi.advanceTimersByTime(32));
+    const midway = result.current.viewport;
+    expect(midway.zoom).toBeGreaterThan(1);
+    expect(200 * midway.zoom + midway.panX).toBeCloseTo(200);
+    expect(100 * midway.zoom + midway.panY).toBeCloseTo(100);
+    act(() => { canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 48 })); });
+    act(() => vi.advanceTimersByTime(200));
+    expect(result.current.viewport).toEqual({ ...midway, panY: midway.panY - 48 });
+  });
+
+  it('skips intermediate frames when motion is reduced', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { result } = setup();
+    act(() => result.current.handleZoomButton(1.2));
+    expect(result.current.viewport.zoom).toBe(1.2);
   });
 });
 

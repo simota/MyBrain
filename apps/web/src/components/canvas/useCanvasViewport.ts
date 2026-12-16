@@ -5,7 +5,7 @@
  * pointer/wheel handlers for pan and zoom. The canvasRef must be provided
  * by the caller (MindMapCanvas) so this hook does not own the DOM ref.
  */
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import tokens from '../../../design_tokens.json';
 import type { TreeLayout } from '../../domain/treeLayout';
 import { type IdeaNode } from '../../domain/types';
@@ -56,7 +56,7 @@ interface UseCanvasViewportResult {
   } | null>;
   handleZoomButton: (factor: number) => void;
   // `keepReadable` is the map-px point to centre on when framing everything would make text illegible.
-  fitView: (options?: { keepReadable?: { x: number; y: number } }) => void;
+  fitView: (options?: { keepReadable?: { x: number; y: number }; animate?: boolean }) => void;
   cycleFocusMode: (selectedBase?: LinkPoint | null) => void;
   // Pan the viewport so that `base` (identity-space center) is centred on screen,
   // but only when it is currently off-screen. No-ops when already visible.
@@ -71,6 +71,47 @@ interface UseCanvasViewportResult {
 
 export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetails, treeBounds }: UseCanvasViewportOptions): UseCanvasViewportResult {
   const [viewport, setViewport] = useState<Viewport>(IDENTITY_VIEWPORT);
+  const displayed = useRef(viewport);
+  useLayoutEffect(() => { displayed.current = viewport; }, [viewport]);
+  const motion = useRef<{ target: Viewport; frame: number; lastTick: number } | null>(null);
+  const stopMotion = useCallback(() => {
+    if (motion.current) cancelAnimationFrame(motion.current.frame);
+    motion.current = null;
+  }, []);
+
+  const glide = useCallback((target: Viewport, duration: number) => {
+    const start = motion.current?.lastTick ?? performance.now();
+    stopMotion();
+    const from = displayed.current;
+    if (!duration || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      displayed.current = target;
+      setViewport(target);
+      return;
+    }
+    if (from.zoom === target.zoom && from.panX === target.panX && from.panY === target.panY) return;
+    function tick(now: number) {
+      const t = clamp((now - start) / duration, 0, 1);
+      if (t === 1) {
+        motion.current = null;
+        setViewport(target);
+        return;
+      }
+      const progress = 1 - (1 - t) ** 3;
+      const mix = (a: number, b: number) => a + (b - a) * progress;
+      setViewport({
+        zoom: mix(from.zoom, target.zoom),
+        panX: mix(from.panX, target.panX),
+        panY: mix(from.panY, target.panY),
+      });
+      motion.current = { target, frame: requestAnimationFrame(tick), lastTick: now };
+    }
+    motion.current = { target, frame: requestAnimationFrame(tick), lastTick: start };
+  }, [stopMotion]);
+
+  const zoomAt = useCallback((factor: number, x: number, y: number, duration: number) => {
+    const base = motion.current?.target ?? displayed.current;
+    glide(zoomToward(base, factor, x, y), duration);
+  }, [glide]);
   const [focusMode, setFocusMode] = useState<FocusViewportMode>('off');
   const [isPanning, setIsPanning] = useState(false);
   const panStateRef = useRef<{
@@ -93,22 +134,31 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
       const rect = canvas.getBoundingClientRect();
       if (event.ctrlKey || event.metaKey) {
         const factor = Math.exp(-event.deltaY * 0.0015);
-        setViewport((current) => zoomToward(current, factor, event.clientX - rect.left, event.clientY - rect.top));
+        zoomAt(factor, event.clientX - rect.left, event.clientY - rect.top, 95);
       } else {
+        stopMotion();
         setViewport((current) => ({ ...current, panX: current.panX - event.deltaX, panY: current.panY - event.deltaY }));
       }
     };
 
+    const interrupt = (event: globalThis.PointerEvent) => {
+      if (!(event.target instanceof Element && event.target.closest('.canvas-zoom-controls'))) stopMotion();
+    };
+    canvas.addEventListener('pointerdown', interrupt, true);
     canvas.addEventListener('wheel', handleWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', handleWheel);
-  }, [canvasRef]);
+    return () => {
+      stopMotion();
+      canvas.removeEventListener('pointerdown', interrupt, true);
+      canvas.removeEventListener('wheel', handleWheel);
+    };
+  }, [canvasRef, stopMotion, zoomAt]);
 
   // +/- buttons zoom toward the canvas center.
   function handleZoomButton(factor: number) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    setViewport((current) => zoomToward(current, factor, rect.width / 2, rect.height / 2));
+    zoomAt(factor, rect.width / 2, rect.height / 2, 220);
   }
 
   // Frame every node card within the viewport — the "go back to my content" action for a canvas where
@@ -116,11 +166,12 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
   // this also runs right after auto-layout while cards are still gliding into place; card sizes come
   // from the rendered layout box (unaffected by the glide or by viewport transforms), with the model
   // size for a card not rendered yet. Falls back to the identity viewport when there is nothing to fit.
-  function fitView(options: { keepReadable?: { x: number; y: number } } = {}) {
+  function fitView(options: { keepReadable?: { x: number; y: number }; animate?: boolean } = {}) {
+    const duration = options.animate ? 320 : 0;
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0 || nodes.length === 0) {
-      setViewport(IDENTITY_VIEWPORT);
+      glide(IDENTITY_VIEWPORT, 0);
       return;
     }
 
@@ -134,11 +185,11 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
       const center = options.keepReadable && fitting < tokens.tree.readableZoom
         ? { zoom: tokens.tree.readableZoom, ...options.keepReadable }
         : { zoom: clamp(fitting, MIN_ZOOM, FIT_MAX_ZOOM), x: (treeBounds.left + treeBounds.right) / 2, y: (treeBounds.top + treeBounds.bottom) / 2 };
-      setViewport({
+      glide({
         zoom: center.zoom,
         panX: rect.width / 2 - center.x * center.zoom,
         panY: (rect.height + top - bottom) / 2 - center.y * center.zoom,
-      });
+      }, duration);
       return;
     }
 
@@ -174,15 +225,16 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
 
-    setViewport({
+    glide({
       zoom,
       panX: rect.width / 2 - (centerX / 100) * rect.width * zoom,
       panY: rect.height / 2 - (centerY / 100) * rect.height * zoom,
-    });
+    }, duration);
   }
 
   // Pan to centre `base` only when it is currently off-screen. Zoom is unchanged.
   function revealNode(base: LinkPoint) {
+    stopMotion();
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
@@ -196,6 +248,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
   }
 
   function revealBox(box: { x: number; y: number; width: number; height: number }) {
+    stopMotion();
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
 
@@ -218,8 +271,12 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     if (!rect || rect.width === 0 || rect.height === 0 || mode === 'off') return;
 
     const size = { width: rect.width, height: rect.height };
+    if (mode === 'focus') {
+      glide(viewportCenteredOn(base, FOCUS_ZOOM, size), 280);
+      return;
+    }
+    stopMotion();
     setViewport((current) => {
-      if (mode === 'focus') return viewportCenteredOn(base, FOCUS_ZOOM, size);
       const { dx, dy } = panDeltaToCenter(base, current, size);
       return { ...current, panX: current.panX + dx, panY: current.panY + dy };
     });
