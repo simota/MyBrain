@@ -78,7 +78,7 @@ describe('exportContent', () => {
 
     expect(parseIdeaMapExport({ schemaVersion: 'unknown' })).toEqual({
       status: 'invalid',
-      reason: 'Unsupported export schema version.',
+      reason: expect.stringContaining('対応していない形式'),
     });
   });
 

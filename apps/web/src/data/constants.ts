@@ -29,7 +29,7 @@ export interface NavItem {
 export const navItems: NavItem[] = [
   { id: 'add', label: '追加', hint: '選択ノードに子を追加' },
   { id: 'map', label: 'マップ', hint: 'マップだけを表示' },
-  { id: 'search', label: '一覧', hint: 'アウトラインと検索' },
+  { id: 'search', label: '検索', hint: 'アウトラインと検索' },
   { id: 'memo', label: 'メモ', hint: '選択ノードのメモ' },
 ];
 

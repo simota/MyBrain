@@ -255,7 +255,7 @@ export function MindMapCanvas({
 
   // The logic tree's level names stand above the cards and belong in the frame.
   const framedBounds = layout && { ...layout.bounds, top: layout.bounds.top - (layout.columns.length > 0 ? tokens.tree.columnLabelOffset : 0) };
-  const { viewport, focusMode, isPanning, handleZoomButton, fitView, cycleFocusMode, revealNode, revealBox, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
+  const { viewport, focusMode, isPanning, handleZoomButton, fitView, cycleFocusMode, revealNode, revealBox, recenter, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
     useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id, showDetails: showNodeDetails, treeBounds: framedBounds });
   const frameMap = () => {
     const box = layout?.boxes.get(selectedNode.id);
@@ -466,16 +466,9 @@ export function MindMapCanvas({
     const base = baseCenters.get(selectedNode.id);
     if (!base) return;
     const box = layout?.boxes.get(selectedNode.id);
-    if (focusMode === 'off' && box && previous && canvasSize && framedBounds &&
+    if (focusMode === 'off' && box && previous && canvasSize &&
         (previous.width !== canvasSize.width || previous.height !== canvasSize.height)) {
-      const { inline, top, bottom } = tokens.tree.fitInset;
-      const { left, right, top: y1, bottom: y2 } = framedBounds;
-      const fits = (right - left) * viewport.zoom <= canvasSize.width - 2 * inline &&
-        (y2 - y1) * viewport.zoom <= canvasSize.height - top - bottom;
-      focusNode(fits ? {
-        x: (left + right) * 50 / canvasSize.width,
-        y: (y1 + y2) * 50 / canvasSize.height,
-      } : base, 'center');
+      recenter({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
     } else if (focusMode === 'off' && box) revealBox(box);
     else if (focusMode === 'off') revealNode(base);
     else focusNode(base, focusMode);

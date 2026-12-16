@@ -90,7 +90,7 @@ describe('TopBar remote sync', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /更新/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /同期/ })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('同期済み');
   });
 
@@ -104,7 +104,7 @@ describe('TopBar remote sync', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: /更新/ }));
+    await user.click(screen.getByRole('button', { name: /同期/ }));
 
     expect(onSyncNow).toHaveBeenCalledTimes(1);
   });
@@ -117,7 +117,7 @@ describe('TopBar remote sync', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /更新/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /同期/ })).toBeDisabled();
   });
 
   test('omits the sync control for local-only canvases', () => {
@@ -126,6 +126,6 @@ describe('TopBar remote sync', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: /更新/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /同期/ })).not.toBeInTheDocument();
   });
 });

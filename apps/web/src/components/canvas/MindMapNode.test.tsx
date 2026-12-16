@@ -328,7 +328,7 @@ describe('MindMapNode canvas detail display', () => {
 
     expect(document.querySelector('.node-markdown-preview')).toBeInTheDocument();
     expect(document.querySelector('.node-markdown-digest')).not.toBeInTheDocument();
-    expect(document.querySelector('.node-markdown-preview > br')).toBeInTheDocument();
+    expect(document.querySelectorAll('.node-markdown-preview > p')).toHaveLength(2);
     expect(screen.getByText('1行目')).toBeInTheDocument();
     expect(screen.getByText('2行目')).toBeInTheDocument();
   });

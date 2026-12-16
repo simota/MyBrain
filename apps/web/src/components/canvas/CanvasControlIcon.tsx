@@ -1,7 +1,23 @@
 // Stroke icons for the on-canvas controls, drawn in the same 24px stroke idiom as the slim nav
 // (SlimNav's NavIcon) so the canvas toolbar and the nav read as one set.
 export type CanvasControlIconId = 'zoom-out' | 'zoom-in' | 'undo' | 'redo' | 'layout' | 'help'
-  | 'add-child' | 'add-sibling' | 'fold' | 'unfold' | 'delete';
+  | 'add-child' | 'add-sibling' | 'fold' | 'unfold' | 'delete'
+  | 'close' | 'edit' | 'go' | 'back' | 'panel-open' | 'panel-close' | 'expand' | 'shrink' | 'fullscreen' | 'sync' | 'import';
+
+// Icons that are a single stroke path.
+const PATHS: Partial<Record<CanvasControlIconId, string>> = {
+  close: 'M6 6l12 12M18 6 6 18',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  go: 'M5 12h14M13 6l6 6-6 6',
+  back: 'M19 12H5M11 6l-6 6 6 6',
+  'panel-open': 'M15 5l-7 7 7 7',
+  'panel-close': 'M9 5l7 7-7 7',
+  expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  shrink: 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6',
+  fullscreen: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  sync: 'M20 11a8 8 0 0 0-14-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 4.5l2-1.5M20 20v-4h-4',
+  import: 'M12 4v11M7.5 10.5 12 15l4.5-4.5M4 19h16',
+};
 
 export function CanvasControlIcon({ id }: { id: CanvasControlIconId }) {
   const common = {
@@ -16,6 +32,9 @@ export function CanvasControlIcon({ id }: { id: CanvasControlIconId }) {
     'aria-hidden': true,
     focusable: false,
   };
+
+  const path = PATHS[id];
+  if (path) return <svg {...common}><path d={path} /></svg>;
 
   switch (id) {
     case 'zoom-out':

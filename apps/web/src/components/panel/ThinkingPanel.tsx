@@ -1,6 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
+import { GrowingTextarea } from '../GrowingTextarea';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
-import { deriveNodeDisplayMarker } from '../../domain/nodeContent';
+import { commentTimeLabel } from '../../domain/commentTime';
+import { deriveNodeDisplayMarker, effectiveTone } from '../../domain/nodeContent';
 import { DRAFT_LIMITS, withinTextLimit, utf8Bytes } from '../../domain/draftValidation';
 import type { StructureInsight } from '../../domain/structureInsights';
 import type { IdeaNode, NodeComment, NodeMarkdownContent } from '../../domain/types';
@@ -48,20 +51,24 @@ interface ChildNodeEditorProps {
   onEditDescription: (nodeId: string, description: string) => boolean;
 }
 
+function TypeMark({ node }: { node: IdeaNode }) {
+  const marker = deriveNodeDisplayMarker(node);
+  return marker.label ? <span className="type-mark" data-tone={effectiveTone(node)}><span aria-hidden="true">{marker.icon}</span>{marker.label}</span> : null;
+}
+
+interface ChildNodeEditorProps {
+  node: IdeaNode;
+  checkLength: (value: string, max: number) => boolean;
+  onEditLabel: (nodeId: string, label: string) => boolean;
+  onEditDescription: (nodeId: string, description: string) => boolean;
+  onOpen?: (nodeId: string) => void;
+}
+
 // A child node's title and description, editable in place from its parent's panel. The title is only
 // committed while non-empty (as with the selected node's title); the description may be cleared.
-function ChildNodeEditor({ node, checkLength, onEditLabel, onEditDescription }: ChildNodeEditorProps) {
+function ChildNodeEditor({ node, checkLength, onEditLabel, onEditDescription, onOpen }: ChildNodeEditorProps) {
   const [label, setLabel] = useState(node.label);
   const [description, setDescription] = useState(node.description ?? '');
-  const descriptionRef = useRef<HTMLTextAreaElement>(null);
-
-  // Grow the description field to its content so a long description reads in full, like the list did.
-  useLayoutEffect(() => {
-    const textarea = descriptionRef.current;
-    if (!textarea) return;
-    textarea.style.height = 'auto';
-    textarea.style.height = `${textarea.scrollHeight}px`;
-  }, [description]);
 
   useEffect(() => {
     setLabel(node.label);
@@ -70,29 +77,38 @@ function ChildNodeEditor({ node, checkLength, onEditLabel, onEditDescription }: 
 
   return (
     <li className="child-node-editor">
-      <input
-        aria-label={`${node.label} のタイトル`}
-        value={label}
-        onChange={(event) => {
-          const value = event.target.value;
-          if (!checkLength(value, DRAFT_LIMITS.label)) return;
-          setLabel(value);
-          if (value.trim()) onEditLabel(node.id, value);
-        }}
-      />
-      <textarea
-        aria-label={`${node.label} の概要`}
-        ref={descriptionRef}
-        rows={1}
-        value={description}
-        placeholder={deriveNodeDisplayMarker(node).label || '概要を入力'}
-        onChange={(event) => {
-          const value = event.target.value;
-          if (!checkLength(value, DRAFT_LIMITS.description)) return;
-          setDescription(value);
-          onEditDescription(node.id, value);
-        }}
-      />
+      <div className="child-node-fields">
+        <TypeMark node={node} />
+        <GrowingTextarea
+          className="child-node-title"
+          aria-label={`${node.label} のタイトル`}
+          rows={1}
+          singleLine
+          value={label}
+          onValueChange={(value) => {
+            if (!checkLength(value, DRAFT_LIMITS.label)) return;
+            setLabel(value);
+            if (value.trim()) onEditLabel(node.id, value);
+          }}
+        />
+        <GrowingTextarea
+          className="child-node-description"
+          aria-label={`${node.label} の概要`}
+          rows={1}
+          value={description}
+          placeholder="概要を追加"
+          onValueChange={(value) => {
+            if (!checkLength(value, DRAFT_LIMITS.description)) return;
+            setDescription(value);
+            onEditDescription(node.id, value);
+          }}
+        />
+      </div>
+      {onOpen ? (
+        <button type="button" className="child-node-open" aria-label={`${node.label} へ移動`} title="この枝へ移動" onClick={() => onOpen(node.id)}>
+          <CanvasControlIcon id="go" />
+        </button>
+      ) : null}
     </li>
   );
 }
@@ -214,12 +230,12 @@ export function ThinkingPanel({
           <div className="panel-title-actions">
             {onTogglePanelState ? (
               <button type="button" className="panel-collapse" aria-label="詳細パネルを開く" title="詳細パネルを開く" onClick={onTogglePanelState}>
-                ⤢
+                <CanvasControlIcon id="expand" />
               </button>
             ) : null}
             {onCollapse ? (
               <button type="button" className="panel-collapse" aria-label="サイドパネルを閉じる" title="サイドパネルを閉じる" onClick={onCollapse}>
-                ›
+                <CanvasControlIcon id="panel-close" />
               </button>
             ) : null}
           </div>
@@ -230,12 +246,23 @@ export function ThinkingPanel({
 
   return (
     <aside className="thinking-panel" aria-label="Thinking Panel">
+      <h1 className="visually-hidden" key={selectedNode.id}>{selectedNode.label}</h1>
       <div className="panel-titlebar">
-        <h1 key={selectedNode.id}>{selectedNode.label}</h1>
+        {path.length > 0 ? (
+          <nav className="panel-path" aria-label="テーマからの道筋">
+            <ol>
+              {path.map((node) => (
+                <li key={node.id}>
+                  <button type="button" title={node.label} onClick={() => onSelectNode?.(node.id)}>{node.label}</button>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : <p className="panel-note">中心テーマ</p>}
         <div className="panel-title-actions">
           {onTogglePanelState ? (
             <button type="button" className="panel-collapse" aria-label="ミニパネルにする" title="ミニパネルにする" onClick={onTogglePanelState}>
-              ⤡
+              <CanvasControlIcon id="shrink" />
             </button>
           ) : null}
           {onCollapse ? (
@@ -247,38 +274,29 @@ export function ThinkingPanel({
               title="サイドパネルを閉じる"
               onClick={onCollapse}
             >
-              ›
+              <CanvasControlIcon id="panel-close" />
             </button>
           ) : null}
         </div>
       </div>
-      {path.length > 0 ? (
-        <nav className="panel-path" aria-label="テーマからの道筋">
-          <ol>
-            {path.map((node) => (
-              <li key={node.id}>
-                <button type="button" onClick={() => onSelectNode?.(node.id)}>{node.label}</button>
-              </li>
-            ))}
-          </ol>
-        </nav>
-      ) : null}
 
-      <section className="panel-section node-detail" aria-label="選択ノードの基本情報">
-        <h2>このノード</h2>
+      <section className="node-detail" aria-label="選択ノードの基本情報">
         {inputError && <p role="alert">{inputError}</p>}
-        <div className="node-detail-form">
-          <label htmlFor="edit-node-title">タイトル</label>
-          <input id="edit-node-title" value={editNodeLabel} onChange={(event) => handleTitleChange(event.target.value)} />
+        <div className="node-detail-form panel-node-title">
+          <div className="panel-node-title-head">
+            <label htmlFor="edit-node-title">タイトル</label>
+            <TypeMark node={selectedNode} />
+          </div>
+          <GrowingTextarea id="edit-node-title" rows={1} singleLine value={editNodeLabel} onValueChange={handleTitleChange} />
         </div>
         <div className="node-detail-form">
           <label htmlFor="edit-node-description">概要</label>
-          <textarea
+          <GrowingTextarea
             id="edit-node-description"
-            rows={3}
+            rows={2}
             value={editDescription}
             placeholder="概要を入力"
-            onChange={(event) => handleDescriptionChange(event.target.value)}
+            onValueChange={handleDescriptionChange}
           />
         </div>
         <details className="panel-more" open={extrasOpen} onToggle={(event) => setExtrasOpen(event.currentTarget.open)}>
@@ -294,12 +312,12 @@ export function ThinkingPanel({
         </div>
         <div className="node-detail-form">
           <label htmlFor="edit-node-subitems">詳細項目</label>
-          <textarea
+          <GrowingTextarea
             id="edit-node-subitems"
-            rows={Math.min(Math.max(editSubitems.split('\n').length, 3), DRAFT_LIMITS.subitems)}
+            rows={3}
             value={editSubitems}
             placeholder={`1行に1項目（${DRAFT_LIMITS.subitems}項目まで）`}
-            onChange={(event) => handleSubitemsChange(event.target.value)}
+            onValueChange={handleSubitemsChange}
           />
         </div>
         </details>
@@ -319,6 +337,7 @@ export function ThinkingPanel({
                 checkLength={checkLength}
                 onEditLabel={onEditChildNodeLabel}
                 onEditDescription={onEditNodeDescription}
+                onOpen={onSelectNode}
               />
             ))}
           </ul>
@@ -355,7 +374,7 @@ export function ThinkingPanel({
               {mcpComments.map((comment) => (
                 <li key={comment.id}>
                   <p>{comment.body}</p>
-                  <span>{comment.commenterLabel} · {comment.createdAtLabel}</span>
+                  <span>{comment.commenterLabel} · {commentTimeLabel(comment)}</span>
                 </li>
               ))}
             </ul>

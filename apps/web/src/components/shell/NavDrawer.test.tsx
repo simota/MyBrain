@@ -96,6 +96,6 @@ describe('NavDrawer search', () => {
 
     await userEvent.type(screen.getByLabelText('ノードを検索'), '該当なし');
 
-    expect(screen.getByText('一致するノードがありません。')).toBeInTheDocument();
+    expect(screen.getByText(/に一致するノードがありません。/)).toBeInTheDocument();
   });
 });

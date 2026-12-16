@@ -3,6 +3,7 @@ import { UNTITLED_CANVAS_TITLE } from './useCanvasLibrary';
 import { promptActions, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
 import { childSlotPosition, computeAutoLayout, type AutoLayoutOptions } from '../domain/autoLayout';
+import { localMinuteLabel } from '../domain/commentTime';
 import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
 import { buildHypothesis } from '../domain/hypothesis';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
@@ -108,10 +109,6 @@ function maxSequence(items: string[], prefix: string) {
     const value = Number(item.slice(prefix.length));
     return Number.isInteger(value) && value > max ? value : max;
   }, 0);
-}
-
-function commentCreatedAtLabel(date = new Date()) {
-  return date.toISOString().slice(0, 16).replace('T', ' ');
 }
 
 function isPromptActionId(value: unknown): value is PromptActionId {
@@ -857,7 +854,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     commentSequence.current += 1;
     const comment: NodeComment = {
       id: `local-comment-${commentSequence.current}`, nodeId: selectedNode.id, body,
-      commenterLabel: '自分', createdAtLabel: commentCreatedAtLabel(), createdAt: new Date().toISOString(), scope: 'local_note',
+      commenterLabel: '自分', createdAtLabel: localMinuteLabel(new Date()), createdAt: new Date().toISOString(), scope: 'local_note',
     };
     if (!acceptEdit(draftFitsRequest({ ...currentDraft, nodeComments: [comment, ...nodeComments] }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
     setNodeComments((current) => [comment, ...current]);

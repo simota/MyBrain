@@ -24,6 +24,7 @@ import {
   positionToCanvasPoint,
   viewportCenteredOn,
   zoomToward,
+  type CanvasSize,
   type LinkPoint,
   type Viewport,
 } from './MindMapCanvas.geometry';
@@ -63,6 +64,8 @@ interface UseCanvasViewportResult {
   revealNode: (base: LinkPoint) => void;
   // Pan just far enough to bring a map-px rectangle fully on screen.
   revealBox: (box: { x: number; y: number; width: number; height: number }) => void;
+  // Bring a map-px point to the middle at the current zoom, as far as the tree's own edges allow.
+  recenter: (point: { x: number; y: number }) => void;
   focusNode: (base: LinkPoint, mode?: FocusViewportMode) => void;
   handleCanvasPointerDown: (event: PointerEvent<HTMLElement>) => void;
   handleCanvasPointerMove: (event: PointerEvent<HTMLElement>) => void;
@@ -161,6 +164,21 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     zoomAt(factor, rect.width / 2, rect.height / 2, 220);
   }
 
+  // The closest centre to `point` that leaves no blank side: where the tree reaches past the screen,
+  // its edge is drawn no further in than the fit inset; where it does not, it sits in the middle.
+  function heldInside(point: { x: number; y: number }, zoom: number, rect: CanvasSize) {
+    if (!treeBounds) return point;
+    const { inline, top, bottom } = tokens.tree.fitInset;
+    const hold = (value: number, start: number, end: number, visible: number) => {
+      const half = visible / zoom / 2;
+      return end - start <= half * 2 ? (start + end) / 2 : clamp(value, start + half, end - half);
+    };
+    return {
+      x: hold(point.x, treeBounds.left, treeBounds.right, rect.width - 2 * inline),
+      y: hold(point.y, treeBounds.top, treeBounds.bottom, rect.height - top - bottom),
+    };
+  }
+
   // Frame every node card within the viewport — the "go back to my content" action for a canvas where
   // nodes can be spread far across the plane. Card positions come from the model, not the DOM, because
   // this also runs right after auto-layout while cards are still gliding into place; card sizes come
@@ -183,7 +201,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
       const fitting = Math.min((rect.width - inline * 2) / spanWidth, (rect.height - top - bottom) / spanHeight);
       // Opening a large map at a size nobody can read helps no one: show the part being worked on instead.
       const center = options.keepReadable && fitting < tokens.tree.readableZoom
-        ? { zoom: tokens.tree.readableZoom, ...options.keepReadable }
+        ? { zoom: tokens.tree.readableZoom, ...heldInside(options.keepReadable, tokens.tree.readableZoom, rect) }
         : { zoom: clamp(fitting, MIN_ZOOM, FIT_MAX_ZOOM), x: (treeBounds.left + treeBounds.right) / 2, y: (treeBounds.top + treeBounds.bottom) / 2 };
       glide({
         zoom: center.zoom,
@@ -265,6 +283,21 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     });
   }
 
+  function recenter(point: { x: number; y: number }) {
+    stopMotion();
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+    const { top, bottom } = tokens.tree.fitInset;
+    setViewport((current) => {
+      const center = heldInside(point, current.zoom, rect);
+      return {
+        ...current,
+        panX: rect.width / 2 - center.x * current.zoom,
+        panY: (rect.height + top - bottom) / 2 - center.y * current.zoom,
+      };
+    });
+  }
+
   function focusNode(base: LinkPoint, mode = focusMode) {
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
@@ -340,6 +373,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     cycleFocusMode,
     revealNode,
     revealBox,
+    recenter,
     focusNode,
     handleCanvasPointerDown,
     handleCanvasPointerMove,

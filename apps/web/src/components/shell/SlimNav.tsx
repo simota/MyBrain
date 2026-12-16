@@ -11,26 +11,31 @@ export type NavActiveItem = 'map' | 'memo' | 'search' | 'settings';
 interface SlimNavProps {
   activeItem: NavActiveItem;
   onSelect: (id: NavSelection) => void;
+  /** Memos on the selected node, so what was written there is noticed without opening the drawer. */
+  memoCount?: number;
 }
 
-export function SlimNav({ activeItem, onSelect }: SlimNavProps) {
+export function SlimNav({ activeItem, onSelect, memoCount = 0 }: SlimNavProps) {
   return (
     <aside className="slim-nav" aria-label="Slim Nav">
       {navItems.map((item) => {
         const isActive = item.id === activeItem;
+        const count = item.id === 'memo' ? memoCount : 0;
+        const name = count > 0 ? `${item.hint}（${count}件）` : item.hint;
         return (
           <button
             key={item.id}
             type="button"
             className={isActive ? 'nav-item active' : 'nav-item'}
-            title={item.hint}
-            aria-label={item.hint}
+            title={name}
+            aria-label={name}
             aria-pressed={isActive}
             aria-current={isActive ? 'page' : undefined}
             onClick={() => onSelect(item.id)}
           >
             <NavIcon id={item.id} />
             <span className="nav-item-label" aria-hidden="true">{item.label}</span>
+            {count > 0 ? <span className="nav-item-count" aria-hidden="true">{count}</span> : null}
           </button>
         );
       })}

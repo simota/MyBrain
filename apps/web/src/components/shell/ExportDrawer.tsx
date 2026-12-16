@@ -1,4 +1,6 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ImportMapButton, type ImportExportResult } from '../ImportMapButton';
+import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import {
   buildIdeaMapExport,
@@ -8,19 +10,12 @@ import {
   safeExportFileName,
   svgToPngBlob,
 } from '../../domain/exportContent';
-import { MAX_IMPORT_FILE_BYTES } from '../../domain/draftValidation';
 import { copyText } from '../../lib/clipboard';
 import { downloadBlob } from '../../lib/download';
-import { getDesktopRuntimeConfig } from '../../lib/desktopRuntime';
-import { openDesktopJsonFile, saveDesktopBlobFile, saveDesktopTextFile, type DesktopSaveResult } from '../../lib/desktopFile';
+import { saveDesktopBlobFile, saveDesktopTextFile, type DesktopSaveResult } from '../../lib/desktopFile';
 import type { LocalIdeaMapDraft } from '../../lib/persistence';
 
 type ExportFormat = 'json' | 'markdown' | 'png' | 'svg';
-
-export type ImportExportResult =
-  | { status: 'ok'; title: string }
-  | { status: 'invalid'; reason: string }
-  | { status: 'failed'; reason: string };
 
 interface ExportDrawerProps {
   draft: LocalIdeaMapDraft;
@@ -38,14 +33,15 @@ const exportFormats: Array<{ id: ExportFormat; label: string }> = [
 
 export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement }: ExportDrawerProps) {
   const [format, setFormat] = useState<ExportFormat>('json');
-  const [status, setStatus] = useState('出力形式を選択してください。');
+  const [status, setNotice] = useState({ tone: 'info', text: '' });
+  const setStatus = (text: string) => setNotice({ tone: text.includes('できませんでした') ? 'error' : 'info', text });
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [imageSvg, setImageSvg] = useState(() => buildExportSvg(draft));
   const markdown = buildExportMarkdown(draft);
   const title = draft.theme.trim() || 'ideamap';
-  const hasDesktopFileDialog = Boolean(getDesktopRuntimeConfig()?.capabilities?.fileDialog);
 
   useEffect(() => {
-    if (format === 'svg') setImageSvg(buildCurrentCanvasSvg());
+    if (format === 'svg' || format === 'png') setImageSvg(buildCurrentCanvasSvg());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- buildCurrentCanvasSvg intentionally samples the live DOM when the format opens.
   }, [format, draft]);
 
@@ -91,90 +87,81 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
     return true;
   }
 
-  async function handleImport(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (file.size > MAX_IMPORT_FILE_BYTES) {
-      setStatus('JSON ファイルが大きすぎるため読み込めません。');
-      return;
-    }
-
-    try {
-      const result = await onImportExport(JSON.parse(await file.text()));
-      if (result.status === 'ok') {
-        setStatus(`${result.title} を新しいキャンバスとして読み込みました。`);
-      } else {
-        setStatus(result.reason);
-      }
-    } catch (_error: unknown) {
-      setStatus('JSON ファイルを読み込めませんでした。');
-    }
+  function selectFormat(next: ExportFormat) {
+    setFormat(next);
+    setStatus('');
   }
 
-  async function handleDesktopImport() {
-    const result = await openDesktopJsonFile();
-    if (result.status === 'unavailable') {
-      setStatus('デスクトップのファイル選択を利用できません。');
-      return;
-    }
-    if (result.status === 'cancelled') {
-      setStatus('読み込みをキャンセルしました。');
-      return;
-    }
-    if (result.status !== 'selected') {
-      setStatus(result.reason ?? 'JSON ファイルを読み込めませんでした。');
-      return;
-    }
-
-    const imported = await onImportExport(result.value);
-    setStatus(imported.status === 'ok' ? `${imported.title} を新しいキャンバスとして読み込みました。` : imported.reason);
+  function handleTabKey(event: KeyboardEvent) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const index = exportFormats.findIndex((item) => item.id === format);
+    const next = (index + step + exportFormats.length) % exportFormats.length;
+    selectFormat(exportFormats[next]!.id);
+    tabsRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
   }
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
 
   return (
-    <aside className="export-drawer" aria-label="出力ドロワー">
+    <aside
+      className="export-drawer"
+      aria-label="出力ドロワー"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}
+    >
       <div className="export-drawer-head">
         <h2>出力</h2>
         <button type="button" className="export-drawer-close" aria-label="出力を閉じる" onClick={onClose}>
-          ×
+          <CanvasControlIcon id="close" />
         </button>
       </div>
-      <div className="export-format-tabs" role="tablist" aria-label="出力形式">
+      <div className="export-format-tabs" role="tablist" aria-label="出力形式" ref={tabsRef} onKeyDown={handleTabKey}>
         {exportFormats.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
+            id={`export-tab-${item.id}`}
+            aria-controls="export-tabpanel"
+            tabIndex={format === item.id ? 0 : -1}
             aria-selected={format === item.id}
             className={format === item.id ? 'export-format-tab active' : 'export-format-tab'}
-            onClick={() => setFormat(item.id)}
+            onClick={() => selectFormat(item.id)}
           >
             {item.label}
           </button>
         ))}
       </div>
-      <div className="export-drawer-body">
+      <div className="export-drawer-body" role="tabpanel" id="export-tabpanel" aria-labelledby={`export-tab-${format}`}>
         {format === 'json' ? (
           <section className="export-section" aria-label="JSON export">
-            <p>再取り込みできる `ideamap.export.v1` データとして保存します。読み込みは `ideamap.tree.v1` のツリーJSONにも対応しています。</p>
+            <p>このマップをそのまま復元できるファイルです。バックアップや、別の端末への引き継ぎに使います。</p>
             <button type="button" className="primary-action" onClick={() => void saveJson()}>
               JSON を保存
             </button>
-            {hasDesktopFileDialog ? (
-              <button type="button" className="secondary-action" onClick={() => void handleDesktopImport()}>
-                JSON を読み込む
-              </button>
-            ) : (
-              <label className="export-import-field">
-                JSON を読み込む
-                <input type="file" accept="application/json,.json" onChange={handleImport} />
-              </label>
-            )}
+            <div className="export-import">
+              <h3>ファイルから読み込む</h3>
+              <p>MyBrainで保存したJSONか、ツリー形式（ideamap.tree.v1）のJSONを、新しいマップとして開きます。今のマップは変わりません。</p>
+              <ImportMapButton onImport={onImportExport} onNotice={setNotice} />
+            </div>
           </section>
         ) : null}
         {format === 'markdown' ? (
           <section className="export-section" aria-label="Markdown export">
-            <div className="export-preview markdown-preview">
+            <p>文書やチャットに貼れる文章にまとめます。</p>
+            <div className="export-preview markdown-preview" tabIndex={0} role="region" aria-label="Markdown のプレビュー">
               <MarkdownPreview body={markdown} />
             </div>
             <div className="export-action-row">
@@ -197,7 +184,8 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
         ) : null}
         {format === 'png' ? (
           <section className="export-section" aria-label="PNG export">
-            <p>表示中のキャンバスを見た目のまま高解像度のラスタ画像として保存します。</p>
+            <p>マップ全体を、今の表示形式のまま画像にします。資料やチャットに貼るときに使います。</p>
+            <div className="export-preview export-svg-preview" dangerouslySetInnerHTML={{ __html: imageSvg }} />
             <button type="button" className="primary-action" onClick={() => void savePng()}>
               PNG を保存
             </button>
@@ -205,7 +193,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
         ) : null}
         {format === 'svg' ? (
           <section className="export-section" aria-label="SVG export">
-            <p>表示中のキャンバスを見た目のまま SVG として保存します。</p>
+            <p>拡大してもぼやけない画像です。印刷や、デザインツールでの編集に使います。</p>
             <div className="export-preview export-svg-preview" dangerouslySetInnerHTML={{ __html: imageSvg }} />
             <button type="button" className="primary-action" onClick={() => void saveText(buildCurrentCanvasSvg(), 'svg', 'image/svg+xml;charset=utf-8')}>
               SVG を保存
@@ -213,7 +201,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
           </section>
         ) : null}
       </div>
-      <p className="export-status" aria-live="polite">{status}</p>
+      <p className="export-status" data-tone={status.tone} role="status">{status.text}</p>
     </aside>
   );
 }

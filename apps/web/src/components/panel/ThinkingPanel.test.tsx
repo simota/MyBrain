@@ -14,7 +14,7 @@ const selectedNode: IdeaNode = {
 function renderPanel(
   node: IdeaNode = selectedNode,
   onEditNodeSubitems = vi.fn(),
-  { childNodes = [] as IdeaNode[], onEditChildNodeLabel = vi.fn(), onEditNodeDescription = vi.fn() } = {},
+  { childNodes = [] as IdeaNode[], onEditChildNodeLabel = vi.fn(), onEditNodeDescription = vi.fn(), onSelectNode = vi.fn() } = {},
 ) {
   render(
     <ThinkingPanel
@@ -34,6 +34,7 @@ function renderPanel(
       onEditNode={vi.fn()}
       onEditNodeDisplayLabel={vi.fn()}
       onEditChildNodeLabel={onEditChildNodeLabel}
+      onSelectNode={onSelectNode}
       onEditNodeDescription={onEditNodeDescription}
       onEditNodeSubitems={onEditNodeSubitems}
       onUpdateMarkdown={vi.fn()}
@@ -103,5 +104,18 @@ describe('ThinkingPanel child nodes', () => {
     fireEvent.change(input, { target: { value: '' } });
     expect(onEditChildNodeLabel).not.toHaveBeenCalled();
     expect(input).toHaveValue('');
+  });
+
+  test('opens a branch from its row and never puts a line break in a title', () => {
+    const child: IdeaNode = { ...selectedNode, id: 'child-1', label: '収支', parentId: 'node-1' };
+    const onSelectNode = vi.fn();
+    const onEditChildNodeLabel = vi.fn().mockReturnValue(true);
+    renderPanel(selectedNode, vi.fn(), { childNodes: [child], onSelectNode, onEditChildNodeLabel });
+
+    fireEvent.change(screen.getByLabelText('収支 のタイトル'), { target: { value: '収支\nの見通し' } });
+    expect(onEditChildNodeLabel).toHaveBeenLastCalledWith('child-1', '収支 の見通し');
+
+    fireEvent.click(screen.getByRole('button', { name: '収支 へ移動' }));
+    expect(onSelectNode).toHaveBeenCalledWith('child-1');
   });
 });

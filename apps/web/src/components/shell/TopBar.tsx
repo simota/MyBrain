@@ -1,5 +1,6 @@
 import type { StructureView } from '../../domain/treeStructure';
 import type { RemoteSaveStatus } from '../../state/useIdeaMap';
+import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
 import { syncStatusLabel } from '../syncStatusLabel';
 import { StructureIcon, structureViews } from './structureViews';
 import { ThoughtMark } from './ThoughtMark';
@@ -39,10 +40,10 @@ export function TopBar({
       )}
       {onBackToHome ? (
         <button className="secondary-action compact-action" type="button" onClick={onBackToHome} title="マップ一覧">
-          <span aria-hidden="true">←</span> <span className="action-label">マップ一覧</span>
+          <CanvasControlIcon id="back" /><span className="action-label">マップ一覧</span>
         </button>
       ) : null}
-      <div className="workspace-title">{title}</div>
+      <div className="workspace-title" title={title}>{title}</div>
       {workspaceControlsVisible ? (
         <nav className="structure-switch" aria-label="マップの表示形式">
           {structureViews.map((view) => (
@@ -61,7 +62,7 @@ export function TopBar({
       ) : null}
       {workspaceControlsVisible && onToggleFullscreen ? (
         <button className="secondary-action compact-action fullscreen-action" type="button" onClick={onToggleFullscreen} title="全画面">
-          <span>⛶</span> <span className="action-label">全画面</span>
+          <CanvasControlIcon id="fullscreen" /><span className="action-label">全画面</span>
         </button>
       ) : null}
       {workspaceControlsVisible && onSyncNow ? (
@@ -73,7 +74,7 @@ export function TopBar({
             disabled={syncStatus === 'saving'}
             title="サーバと今すぐ同期"
           >
-            <span>⟳</span> <span className="action-label">更新</span>
+            <CanvasControlIcon id="sync" /><span className="action-label">同期</span>
           </button>
           {syncStatus ? (
             <span className={`sync-status sync-status-${syncStatus}`} role="status" aria-live="polite">

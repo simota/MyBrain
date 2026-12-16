@@ -202,6 +202,9 @@ export function colorVarsForTheme(id: ThemeId): CssVars {
     '--color-border': palette.border,
     '--color-border-soft': palette.borderSoft,
     '--color-primary': palette.primary,
+    // The accent as text (also on its own tint) and as a fill under surface-coloured text.
+    '--color-primary-text': readableTextColor(palette.primary, [palette.surface, palette.background, palette.primaryTint], palette.textPrimary),
+    '--color-primary-fill': readableTextColor(palette.primary, [palette.surface], palette.textPrimary),
     '--color-primary-soft': palette.primarySoft,
     '--color-primary-tint': palette.primaryTint,
     '--color-primary-border': palette.primaryBorder,

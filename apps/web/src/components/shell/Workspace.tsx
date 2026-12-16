@@ -4,7 +4,11 @@ import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawe
 import { ThinkingPanel } from '../panel/ThinkingPanel';
 import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
-import { ExportDrawer, type ImportExportResult } from './ExportDrawer';
+import { ExportDrawer } from './ExportDrawer';
+import type { ImportExportResult } from '../ImportMapButton';
+import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
+import { useDeletionNotice } from './useDeletionNotice';
+import { WorkspaceNotice } from './WorkspaceNotice';
 import { displayFilterMaxDepth, type DisplayFilterId } from '../../data/constants';
 import { structureInsights } from '../../domain/structureInsights';
 import { ancestorIds, buildTree, type StructureView } from '../../domain/treeStructure';
@@ -38,6 +42,10 @@ interface WorkspaceProps {
 
 export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision, mcpMapChange, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
   const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onPersist, onDraftPersist, onRemotePersist, onSync, saveStatus });
+  const { deletion, deleteNode, undoDeletion, dismissDeletion } = useDeletionNotice(ideaMap);
+  const [offlineNoticeClosed, setOfflineNoticeClosed] = useState(false);
+  // Retries pass through "saving" every few seconds; the notice stays put until a save gets through.
+  const [saveFailed, setSaveFailed] = useState(false);
   const [themeInput, setThemeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is
@@ -87,6 +95,14 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
     setViewState((current) => ({ ...current, collapsedIds: [...current.collapsedIds, nodeId] }));
   }, [structure, tree, displayFilter, collapsedIds, selectedNodeId, selectNode]);
   const selectStructure = (next: StructureView) => setViewState((current) => ({ ...current, structure: next }));
+
+  useEffect(() => {
+    if (ideaMap.remoteSaveStatus === 'failed') setSaveFailed(true);
+    if (ideaMap.remoteSaveStatus === 'synced') {
+      setSaveFailed(false);
+      setOfflineNoticeClosed(false);
+    }
+  }, [ideaMap.remoteSaveStatus]);
 
   useEffect(() => {
     preloadAutoLayoutWasm();
@@ -164,7 +180,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
   }
 
   const togglePanelCollapsed = useCallback(() => setPanelCollapsed((current) => !current), []);
-  useWorkspaceShortcuts(ideaMap, { enabled: ideaMap.hasStarted, onTogglePanel: togglePanelCollapsed, onToggleCollapse: toggleCollapse });
+  useWorkspaceShortcuts({ ...ideaMap, deleteSelectedNode: () => deleteNode(ideaMap.selectedNode.id) }, { enabled: ideaMap.hasStarted, onTogglePanel: togglePanelCollapsed, onToggleCollapse: toggleCollapse });
 
   useEffect(() => {
     if (!ideaMap.hasStarted) return;
@@ -227,7 +243,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
           className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}
           data-panel-collapsed={!isFullscreen && panelCollapsed ? 'true' : undefined}
         >
-        {isFullscreen ? null : <SlimNav activeItem={activeNav} onSelect={handleNavSelect} />}
+        {isFullscreen ? null : <SlimNav activeItem={activeNav} onSelect={handleNavSelect} memoCount={ideaMap.selectedNodeComments.filter((comment) => comment.scope !== 'mcp').length} />}
 
         {navDrawer === null || (isFullscreen && navDrawer !== 'search') ? null : (
           <NavDrawer
@@ -255,6 +271,8 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
               setNavDrawer(null);
               if (navDrawer === 'search') {
                 requestAnimationFrame(() => document.querySelector<HTMLElement>('.map-node[aria-pressed="true"]')?.focus({ preventScroll: true }));
+              } else {
+                document.querySelector<HTMLElement>('.nav-item.active')?.focus();
               }
             }}
           />
@@ -295,7 +313,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
             return true;
           }}
           onAddNode={ideaMap.addNode}
-          onDeleteNode={ideaMap.deleteNode}
+          onDeleteNode={deleteNode}
           onEditNode={ideaMap.editNode}
           pendingEditNodeId={ideaMap.pendingEditNodeId}
           onConsumePendingEdit={ideaMap.consumePendingEdit}
@@ -310,9 +328,24 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
           onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
         />
 
+        <div className="workspace-notices" role="status">
+          {deletion ? (
+            <WorkspaceNotice
+              action={{ label: '元に戻す', onSelect: undoDeletion }}
+              onDismiss={dismissDeletion}
+            >
+              「{deletion.label}」{deletion.descendants > 0 ? `と下の${deletion.descendants}件` : ''}を削除しました。
+            </WorkspaceNotice>
+          ) : saveFailed && !offlineNoticeClosed ? (
+            <WorkspaceNotice onDismiss={() => setOfflineNoticeClosed(true)}>
+              保存先につながりません。編集はこの端末に残してあり、つながりしだい自動で送ります。
+            </WorkspaceNotice>
+          ) : null}
+        </div>
+
           {isFullscreen ? (
             <button className="fullscreen-exit" type="button" onClick={toggleFullscreen}>
-              ⛶ 通常表示に戻る (Esc)
+              通常表示に戻る (Esc)
             </button>
           ) : panelCollapsed ? (
             <button
@@ -323,7 +356,8 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
               title="サイドパネルを開く"
               onClick={() => setPanelCollapsed(false)}
             >
-              ‹
+              <CanvasControlIcon id="panel-open" />
+              <span>パネル</span>
             </button>
           ) : (
             <ThinkingPanel

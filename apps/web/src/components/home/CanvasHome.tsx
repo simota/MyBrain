@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { DRAFT_LIMITS, withinTextLimit } from '../../domain/draftValidation';
+import { GrowingTextarea } from '../GrowingTextarea';
+import { ImportMapButton, type ImportExportResult, type ImportNotice } from '../ImportMapButton';
 import type { CanvasIndexEntry, CanvasSyncStatus } from '../../state/useCanvasLibrary';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
@@ -15,15 +18,25 @@ interface CanvasHomeProps {
   onDelete: (id: string) => void;
   syncStatusById: Record<string, CanvasSyncStatus>;
   canCreate: boolean;
+  onImport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
 }
 
-function formatUpdatedAt(updatedAt: number) {
-  try {
-    return new Date(updatedAt).toLocaleDateString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric' });
-  } catch (_error: unknown) {
-    return '';
-  }
+// From this many maps on, looking through the cards takes longer than typing a word.
+const SEARCHABLE_FROM = 7;
+
+function formatUpdatedAt(updatedAt: number, now = new Date()) {
+  const date = new Date(updatedAt);
+  if (Number.isNaN(date.getTime())) return '';
+  const time = date.toLocaleTimeString('ja-JP', { hour: 'numeric', minute: '2-digit' });
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (date.toDateString() === now.toDateString()) return `今日 ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `昨日 ${time}`;
+  return date.toLocaleDateString('ja-JP', {
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }), month: 'long', day: 'numeric',
+  });
 }
+
+const normalizeTitle = (value: string) => value.normalize('NFKC').toLowerCase();
 
 export function CanvasHome({
   canvases,
@@ -35,7 +48,13 @@ export function CanvasHome({
   onDelete,
   syncStatusById,
   canCreate,
+  onImport,
 }: CanvasHomeProps) {
+  const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
+  const [query, setQuery] = useState('');
+  const searchable = canvases.length >= SEARCHABLE_FROM;
+  const word = searchable ? normalizeTitle(query.trim()) : '';
+  const shown = word ? canvases.filter((canvas) => normalizeTitle(canvas.title).includes(word)) : canvases;
   const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const libraryStatus = syncStatusById.__library;
   const isCreating = libraryStatus === 'syncing';
@@ -73,13 +92,28 @@ export function CanvasHome({
             <button type="button" className="primary-action" onClick={onCreate} disabled={createDisabled} aria-busy={isCreating}>
               {isCreating ? '作成中...' : '＋ 新しいマップを作る'}
             </button>
+            <ImportMapButton onImport={onImport} onNotice={setImportNotice} disabled={createDisabled} />
           </div>
         </div>
+        {importNotice?.tone === 'error' ? <p className="canvas-home-status" data-tone="error" role="alert">{importNotice.text}</p> : null}
         {statusMessage ? <p className="canvas-home-status" role="status">{statusMessage}</p> : null}
 
-        {canvases.length > 0 && (
+        {searchable ? (
+          <div className="canvas-home-search">
+            <input type="search" aria-label="マップを名前で探す" placeholder="マップを名前で探す" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <span role="status">{word ? `${shown.length}件の一致` : `${canvases.length}件`}</span>
+          </div>
+        ) : null}
+        {word && shown.length === 0 ? (
+          <div className="canvas-home-no-match">
+            <p>「{query.trim()}」を名前に含むマップはありません。</p>
+            <button type="button" className="secondary-action" onClick={() => setQuery('')}>すべてのマップを表示</button>
+          </div>
+        ) : null}
+
+        {shown.length > 0 && (
           <ul className="canvas-home-grid" aria-label="キャンバスカード一覧">
-            {canvases.map((canvas) => (
+            {shown.map((canvas) => (
               <li key={canvas.id}>
                 <CanvasCard
                   canvas={canvas}
@@ -147,9 +181,29 @@ function CanvasCard({
   // A card is either viewing, renaming (inline input), or confirming a delete — only one at a time.
   const [editMode, setEditMode] = useState<'view' | 'rename' | 'confirm-delete'>('view');
   const [draftTitle, setDraftTitle] = useState(canvas.title);
+  const returnFocusTo = useRef<'rename' | 'confirm-delete' | null>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+
+  // The pressed button is replaced while renaming or confirming; give the keyboard its place back.
+  useEffect(() => {
+    if (editMode !== 'view') returnFocusTo.current = editMode;
+    else if (returnFocusTo.current) {
+      actionsRef.current?.querySelector<HTMLElement>(`[data-action="${returnFocusTo.current}"]`)?.focus();
+      returnFocusTo.current = null;
+    }
+  }, [editMode]);
+
+  function cancelRename() {
+    setDraftTitle(canvas.title);
+    setEditMode('view');
+  }
 
   function handleRenameSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    submitRename();
+  }
+
+  function submitRename() {
     const next = draftTitle.trim();
     if (next) onRename(canvas.id, next);
     setEditMode('view');
@@ -161,11 +215,15 @@ function CanvasCard({
         <label className="canvas-card-rename-label" htmlFor={`rename-${canvas.id}`}>
           新しいタイトル
         </label>
-        <input
+        <GrowingTextarea
           id={`rename-${canvas.id}`}
           className="canvas-card-rename-input"
+          rows={1}
+          singleLine
           value={draftTitle}
-          onChange={(event) => setDraftTitle(event.target.value)}
+          onValueChange={(value) => { if (withinTextLimit(value, DRAFT_LIMITS.label)) setDraftTitle(value); }}
+          onEnter={() => submitRename()}
+          onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) cancelRename(); }}
           autoFocus
         />
         <div className="canvas-card-actions">
@@ -175,10 +233,7 @@ function CanvasCard({
           <button
             type="button"
             className="secondary-action"
-            onClick={() => {
-              setDraftTitle(canvas.title);
-              setEditMode('view');
-            }}
+            onClick={cancelRename}
           >
             キャンセル
           </button>
@@ -198,25 +253,26 @@ function CanvasCard({
         </svg>
         <span className="canvas-card-name">{canvas.title}</span>
         <span className="canvas-card-meta">
-          {canvas.nodeCount}ノード ・ 更新 {formatUpdatedAt(canvas.updatedAt)}
+          {canvas.nodeCount}ノード・<span title={new Date(canvas.updatedAt).toLocaleString('ja-JP')}>{formatUpdatedAt(canvas.updatedAt)}に更新</span>
         </span>
-        <span className="canvas-card-meta">同期: {syncStatusLabel(syncStatus)}</span>
+        <span className={`canvas-card-meta sync-status-${syncStatus}`}>同期: {syncStatusLabel(syncStatus)}</span>
       </button>
 
       {editMode === 'confirm-delete' ? (
         <div className="canvas-card-actions" role="group" aria-label={`${canvas.title} を削除しますか`}>
-          <span className="canvas-card-confirm-text">削除しますか？</span>
+          <span className="canvas-card-confirm-text">このマップを削除しますか？ 元に戻せません。</span>
           <button type="button" className="secondary-action danger" onClick={() => onDelete(canvas.id)}>
             削除する
           </button>
-          <button type="button" className="secondary-action" onClick={() => setEditMode('view')}>
+          <button type="button" className="secondary-action" autoFocus onClick={() => setEditMode('view')}>
             キャンセル
           </button>
         </div>
       ) : (
-        <div className="canvas-card-actions">
+        <div className="canvas-card-actions" ref={actionsRef}>
           <button
             type="button"
+            data-action="rename"
             className="secondary-action"
             onClick={() => {
               setDraftTitle(canvas.title);
@@ -225,7 +281,7 @@ function CanvasCard({
           >
             名前変更
           </button>
-          <button type="button" className="secondary-action" onClick={() => setEditMode('confirm-delete')}>
+          <button type="button" data-action="confirm-delete" className="secondary-action" onClick={() => setEditMode('confirm-delete')}>
             削除
           </button>
         </div>

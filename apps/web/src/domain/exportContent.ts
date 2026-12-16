@@ -66,12 +66,12 @@ export function buildIdeaMapExport(draft: LocalIdeaMapDraft, exportedAt = new Da
 }
 
 export function parseIdeaMapExport(value: unknown): ParseExportResult {
-  if (!isRecord(value)) return { status: 'invalid', reason: 'JSON object is required.' };
+  if (!isRecord(value)) return { status: 'invalid', reason: 'マップのJSONではありません。' };
   if (value.schemaVersion !== IDEA_MAP_EXPORT_SCHEMA_VERSION) {
-    return { status: 'invalid', reason: 'Unsupported export schema version.' };
+    return { status: 'invalid', reason: 'MyBrainのマップではないか、対応していない形式です。schemaVersion が ideamap.export.v1 か ideamap.tree.v1 のJSONを選んでください。' };
   }
   if (!isRecord(value.canvas) || typeof value.canvas.title !== 'string' || !isLocalIdeaMapDraft(value.canvas.document)) {
-    return { status: 'invalid', reason: 'Export canvas document is invalid.' };
+    return { status: 'invalid', reason: 'マップの内容が壊れているか、上限を超えているため読み込めません。' };
   }
 
   return {

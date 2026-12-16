@@ -10,6 +10,7 @@ const baseProps = {
   onOpen: vi.fn(),
   onRename: vi.fn(),
   onDelete: vi.fn(),
+  onImport: vi.fn(),
 };
 
 describe('CanvasHome', () => {
@@ -85,5 +86,45 @@ describe('CanvasHome', () => {
 
     expect(onDelete).toHaveBeenCalledWith('c1');
     expect(screen.getByRole('status')).toHaveTextContent('「検証キャンバス」を削除しました。');
+  });
+
+  test('cancelling a rename or a deletion returns the keyboard to the button that started it', async () => {
+    const user = userEvent.setup();
+    const canvases = [{ id: 'c1', title: '検証キャンバス', nodeCount: 1, createdAt: 0, updatedAt: 0 }];
+    render(<CanvasHome {...baseProps} canvases={canvases} onCreate={vi.fn()} syncStatusById={{}} canCreate />);
+
+    await user.click(screen.getByRole('button', { name: '名前変更' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: '名前変更' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: '削除' }));
+    expect(screen.getByRole('button', { name: 'キャンセル' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: '削除' })).toHaveFocus();
+  });
+
+  test('finds a map by name once there are many, and offers a way back from no match', async () => {
+    const user = userEvent.setup();
+    const canvases = Array.from({ length: 8 }, (_, index) => ({ id: `c${index}`, title: `マップ${index}`, nodeCount: 1, createdAt: 0, updatedAt: 0 }));
+    render(<CanvasHome {...baseProps} canvases={canvases} onCreate={vi.fn()} syncStatusById={{}} canCreate />);
+
+    const search = screen.getByRole('searchbox', { name: 'マップを名前で探す' });
+    await user.type(search, 'マップ３');
+    expect(screen.getAllByRole('button', { name: /を開く/ })).toHaveLength(1);
+
+    await user.type(search, 'x');
+    expect(screen.queryByRole('button', { name: /を開く/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'すべてのマップを表示' }));
+    expect(screen.getAllByRole('button', { name: /を開く/ })).toHaveLength(8);
+  });
+
+  test('imports a JSON file and shows why one was refused', async () => {
+    const user = userEvent.setup();
+    const onImport = vi.fn().mockReturnValue({ status: 'invalid', reason: '対応していない形式です。' });
+    render(<CanvasHome {...baseProps} onImport={onImport} onCreate={vi.fn()} syncStatusById={{}} canCreate />);
+
+    await user.upload(screen.getByLabelText('JSON を読み込む'), new File(['{"a":1}'], 'map.json', { type: 'application/json' }));
+    expect(onImport).toHaveBeenCalledWith({ a: 1 });
+    expect(await screen.findByRole('alert')).toHaveTextContent('対応していない形式です。');
   });
 });

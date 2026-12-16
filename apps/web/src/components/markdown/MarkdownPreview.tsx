@@ -6,14 +6,20 @@ interface MarkdownPreviewProps {
   compact?: boolean;
 }
 
+interface MarkdownListItem {
+  text: string;
+  checked?: boolean;
+  /** Nesting level, from two leading spaces (or a tab) each. */
+  level: number;
+}
+
 type MarkdownBlock =
   | { kind: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { kind: 'paragraph'; text: string }
   | { kind: 'blockquote'; text: string }
   | { kind: 'code'; text: string; language?: string }
-  | { kind: 'list'; ordered: boolean; items: Array<{ text: string; checked?: boolean }> }
-  | { kind: 'table'; rows: string[][] }
-  | { kind: 'break' };
+  | { kind: 'list'; ordered: boolean; items: MarkdownListItem[] }
+  | { kind: 'table'; rows: string[][] };
 
 const allowedSchemePattern = /^(?:https?|mailto|tel):/i;
 
@@ -29,23 +35,12 @@ export function MarkdownPreview({ body, className, compact = false }: MarkdownPr
   const blocks = parseMarkdownBlocks(body);
   if (blocks.length === 0) return null;
 
-  const visibleBlocks = compact ? compactBlocks(blocks, 4) : blocks;
+  const visibleBlocks = compact ? blocks.slice(0, 4) : blocks;
   return (
     <div className={className ?? 'markdown-preview'} data-compact={compact ? 'true' : undefined}>
       {visibleBlocks.map((block, index) => renderMarkdownBlock(block, index))}
     </div>
   );
-}
-
-function compactBlocks(blocks: MarkdownBlock[], maxContentBlocks: number) {
-  const visible: MarkdownBlock[] = [];
-  let contentCount = 0;
-  for (const block of blocks) {
-    if (block.kind !== 'break') contentCount += 1;
-    if (contentCount > maxContentBlocks) break;
-    visible.push(block);
-  }
-  return visible;
 }
 
 function parseMarkdownBlocks(body: string): MarkdownBlock[] {
@@ -56,7 +51,6 @@ function parseMarkdownBlocks(body: string): MarkdownBlock[] {
   while (index < lines.length) {
     const line = lines[index] ?? '';
     if (!line.trim()) {
-      if (blocks.length > 0) blocks.push({ kind: 'break' });
       index += 1;
       continue;
     }
@@ -98,11 +92,11 @@ function parseMarkdownBlocks(body: string): MarkdownBlock[] {
     const listMatch = line.match(/^(\s*)([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?(.+)$/);
     if (listMatch) {
       const ordered = /\d+\./.test(listMatch[2]);
-      const items: Array<{ text: string; checked?: boolean }> = [];
+      const items: MarkdownListItem[] = [];
       while (index < lines.length) {
         const item = (lines[index] ?? '').match(/^(\s*)([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?(.+)$/);
         if (!item || /\d+\./.test(item[2]) !== ordered) break;
-        items.push({ text: item[4].trim(), ...(item[3] ? { checked: /\[[xX]\]/.test(item[3]) } : {}) });
+        items.push({ text: item[4].trim(), level: Math.min(Math.floor(item[1].replace(/\t/g, '  ').length / 2), 6), ...(item[3] ? { checked: /\[[xX]\]/.test(item[3]) } : {}) });
         index += 1;
       }
       blocks.push({ kind: 'list', ordered, items });
@@ -145,8 +139,6 @@ function renderMarkdownBlock(block: MarkdownBlock, index: number) {
     }
     case 'paragraph':
       return <p key={index}>{renderInlineMarkdown(block.text)}</p>;
-    case 'break':
-      return <br key={index} />;
     case 'blockquote':
       return <blockquote key={index}>{renderInlineMarkdown(block.text)}</blockquote>;
     case 'code':
@@ -161,7 +153,7 @@ function renderMarkdownBlock(block: MarkdownBlock, index: number) {
       return (
         <Tag key={index} className="node-markdown-list">
           {block.items.map((item, itemIndex) => (
-            <li key={itemIndex} data-checked={item.checked}>
+            <li key={itemIndex} data-checked={item.checked} style={item.level ? { marginInlineStart: `${item.level * 1.1}em` } : undefined}>
               {typeof item.checked === 'boolean' ? (
                 <input
                   type="checkbox"
@@ -173,7 +165,7 @@ function renderMarkdownBlock(block: MarkdownBlock, index: number) {
               ) : (
                 <span aria-hidden="true">{listMarker(block.ordered, itemIndex)}</span>
               )}
-              {renderInlineMarkdown(item.text)}
+              <span>{renderInlineMarkdown(item.text)}</span>
             </li>
           ))}
         </Tag>

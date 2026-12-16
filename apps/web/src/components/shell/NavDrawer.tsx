@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { displayFilters, type DisplayFilterId } from '../../data/constants';
 import type { IdeaNode, NodeComment } from '../../domain/types';
 import { ancestorIds, buildTree, outlineOrder } from '../../domain/treeStructure';
+import { commentTimeLabel } from '../../domain/commentTime';
+import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
 import { THEMES, type ThemeId } from '../../theme/themes';
 
 export type DrawerKind = 'search' | 'memo' | 'settings';
@@ -29,7 +31,7 @@ interface NavDrawerProps {
 }
 
 const DRAWER_TITLES: Record<DrawerKind, string> = {
-  search: 'アウトライン',
+  search: 'アウトラインと検索',
   memo: '選択ノードのメモ',
   settings: '設定',
 };
@@ -57,7 +59,7 @@ export function NavDrawer({
   return (
     <aside className="nav-drawer" aria-label={`${DRAWER_TITLES[kind]}ドロワー`}
       onKeyDown={(event) => {
-        if (kind !== 'search' || event.key !== 'Escape' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         event.preventDefault();
         event.stopPropagation();
         onClose();
@@ -65,7 +67,7 @@ export function NavDrawer({
       <header className="nav-drawer-head">
         <h2 className="nav-drawer-title">{DRAWER_TITLES[kind]}</h2>
         <button type="button" className="nav-drawer-close" aria-label="ドロワーを閉じる" onClick={onClose}>
-          ×
+          <CanvasControlIcon id="close" />
         </button>
       </header>
 
@@ -184,7 +186,7 @@ function SearchDrawer({
         <span>↑ ↓ 選択　↵ 移動</span>
       </div>
       {results.length === 0 ? (
-        <p className="nav-drawer-empty">一致するノードがありません。</p>
+        <p className="nav-drawer-empty">「{query.trim()}」に一致するノードがありません。別の言葉や短い言葉で試してください。</p>
       ) : (
         <ul className="nav-drawer-results" aria-label={trimmed ? '検索結果' : 'アウトライン'} data-outline={trimmed ? undefined : 'true'}>
           {results.map(({ node, label, depth, path, excerpt }) => (
@@ -296,6 +298,7 @@ function MemoDrawer({
                       rows={2}
                       value={editValue}
                       onChange={(event) => setEditValue(event.target.value)}
+                      aria-label="メモを編集"
                       autoFocus
                     />
                     <div className="nav-drawer-memo-edit-actions">
@@ -328,7 +331,7 @@ function MemoDrawer({
                             aria-label="メモを編集"
                             onClick={() => handleStartEdit(comment.id, comment.body)}
                           >
-                            ✏️
+                            <CanvasControlIcon id="edit" />
                           </button>
                           <button
                             type="button"
@@ -336,12 +339,12 @@ function MemoDrawer({
                             aria-label="メモを削除"
                             onClick={() => handleDelete(comment.id)}
                           >
-                            🗑
+                            <CanvasControlIcon id="delete" />
                           </button>
                         </div>
                       )}
                     </div>
-                    <span className="nav-drawer-memo-meta">{comment.createdAtLabel}</span>
+                    <span className="nav-drawer-memo-meta">{commentTimeLabel(comment)}</span>
                   </>
                 )}
               </li>

@@ -262,3 +262,12 @@ describe('top bar responsive layout', () => {
     expect(structureCss).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.structure-switch button:not\(\[aria-pressed="true"\]\) span/);
   });
 });
+
+describe('accent colours', () => {
+  it.each(THEMES.map((theme) => theme.id))('stay readable as text and under text in %s', (id) => {
+    const vars = colorVarsForTheme(id) as Record<string, string>;
+    expect(contrastRatio(vars['--color-primary-text'], vars['--color-surface'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(vars['--color-primary-text'], vars['--color-bg'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(vars['--color-surface'], vars['--color-primary-fill'])).toBeGreaterThanOrEqual(4.5);
+  });
+});

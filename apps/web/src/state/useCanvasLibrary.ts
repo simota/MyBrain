@@ -424,7 +424,9 @@ export function useCanvasLibrary() {
     updateEntries((items) => items.map((item) => item.id === activeCanvasId ? { ...item, ...meta } : item));
   }
 
-  const activeStatus = syncStatusById[activeCanvasId ?? ''];
+  const activeEntry = canvases.find((entry) => entry.id === activeCanvasId) ?? null;
+  // A map opened and not edited yet has no save of its own to report: it is as synced as its entry says.
+  const activeStatus = syncStatusById[activeCanvasId ?? ''] ?? (activeEntry?.remoteMapId && !activeEntry.dirty ? 'synced' as const : undefined);
   return {
     storageError, recoveries,
     recoveryBackups: storageError ? [...drafts.current].map(([id, draft]) => ({ id, title: draft.theme, raw: JSON.stringify(buildIdeaMapExport(draft), null, 2) })) : [],
@@ -438,7 +440,7 @@ export function useCanvasLibrary() {
     canvases: [...canvases].filter((entry) => !entry.deleted).sort((a, b) => b.updatedAt - a.updatedAt),
     activeCanvasId,
     activeCanvasIsPending: Boolean(activeCanvasId && pendingCanvasId === activeCanvasId),
-    activeCanvas: canvases.find((entry) => entry.id === activeCanvasId) ?? null,
+    activeCanvas: activeEntry,
     activeDraft, activeDraftVersion, lastMcpMapChange,
     activeSaveStatus: activeStatus === 'syncing' ? 'saving' as const : activeStatus,
     canCreateCanvas: true,

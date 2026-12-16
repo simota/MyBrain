@@ -600,7 +600,7 @@ describe('App behavior', () => {
     expect(screen.getByRole('button', { name: '枝を開く（3件）' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'アウトラインと検索' }));
-    await user.click(within(screen.getByLabelText('アウトラインドロワー')).getByRole('button', { name: '顧客' }));
+    await user.click(within(screen.getByLabelText('アウトラインと検索ドロワー')).getByRole('button', { name: '顧客' }));
     expect(document.querySelector('[data-node-id="customer"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -876,7 +876,7 @@ describe('App behavior', () => {
     expect(screen.getByLabelText('Top Bar')).toBeInTheDocument();
     expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '⛶ 全画面' }));
+    await user.click(screen.getByRole('button', { name: '全画面' }));
 
     // In fullscreen, the canvas stays but the surrounding chrome is hidden.
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
@@ -889,9 +889,31 @@ describe('App behavior', () => {
     expect(screen.getByLabelText('Thinking Panel')).toBeInTheDocument();
   });
 
+  test('a deleted branch can be brought back from its notice until something else changes', async () => {
+    const user = await renderStartedApp();
+    const faq = document.querySelector<HTMLElement>('[data-node-id="faq"]')!;
+    await user.click(faq);
+    faq.focus();
+
+    await user.keyboard('{Delete}');
+    expect(document.querySelector('[data-node-id="faq"]')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '元に戻す' }));
+    expect(document.querySelector('[data-node-id="faq"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-node-id="faq"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: '元に戻す' })).not.toBeInTheDocument();
+
+    const restored = document.querySelector<HTMLElement>('[data-node-id="faq"]')!;
+    await user.click(restored);
+    restored.focus();
+    await user.keyboard('{Delete}');
+    expect(screen.getByRole('button', { name: '元に戻す' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('概要'), '別の編集');
+    expect(screen.queryByRole('button', { name: '元に戻す' })).not.toBeInTheDocument();
+  });
+
   test('exits fullscreen with the Escape key', async () => {
     const user = await renderStartedApp();
-    await user.click(screen.getByRole('button', { name: '⛶ 全画面' }));
+    await user.click(screen.getByRole('button', { name: '全画面' }));
     expect(screen.queryByLabelText('Thinking Panel')).not.toBeInTheDocument();
 
     await user.keyboard('{Escape}');
@@ -980,7 +1002,7 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: 'アウトラインと検索' }));
-    const drawer = screen.getByLabelText('アウトラインドロワー');
+    const drawer = screen.getByLabelText('アウトラインと検索ドロワー');
     expect(within(drawer).getByRole('list', { name: 'アウトライン' })).toBeInTheDocument();
 
     await user.type(within(drawer).getByLabelText('ノードを検索'), '営業');
@@ -991,7 +1013,7 @@ describe('App behavior', () => {
     await user.click(within(drawer).getByRole('button', { name: /営業支援/ }));
 
     // Picking a result selects the node and closes the drawer.
-    expect(screen.queryByLabelText('アウトラインドロワー')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('アウトラインと検索ドロワー')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: '営業支援' })).toBeInTheDocument();
   });
 
@@ -1071,10 +1093,10 @@ describe('App behavior', () => {
     const user = await renderStartedApp();
 
     await user.click(screen.getByRole('button', { name: 'アウトラインと検索' }));
-    expect(screen.getByLabelText('アウトラインドロワー')).toBeInTheDocument();
+    expect(screen.getByLabelText('アウトラインと検索ドロワー')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'マップだけを表示' }));
-    expect(screen.queryByLabelText('アウトラインドロワー')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('アウトラインと検索ドロワー')).not.toBeInTheDocument();
   });
 
   test('right column (thinking panel) collapses and reopens via the toggle', async () => {

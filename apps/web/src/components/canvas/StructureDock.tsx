@@ -42,6 +42,7 @@ export function StructureDock({ isRootSelected, isCollapsed, onAddChild, onCompo
       </button>
       <button type="button" className="danger" aria-label="選択ノードを削除" title="選択ノードを削除 (Delete)" aria-keyshortcuts="Delete" disabled={isRootSelected} onClick={onDelete}>
         <CanvasControlIcon id="delete" />
+        <span className="dock-touch-label">削除</span>
       </button>
     </div>
   );

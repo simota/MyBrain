@@ -32,7 +32,7 @@
 }
 
 .structure-switch button[aria-pressed="true"] {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-weight: var(--weight-bold);
   background: var(--color-surface);
   box-shadow: var(--shadow-e1);
@@ -148,7 +148,7 @@
   color: var(--color-surface);
   font-size: var(--text-xl);
   font-weight: var(--weight-extrabold);
-  background: var(--color-primary);
+  background: var(--color-primary-fill);
   border-color: var(--color-primary);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
@@ -442,12 +442,12 @@
 
 .branch-toggle[aria-expanded="false"] {
   color: var(--color-surface);
-  background: var(--color-primary);
+  background: var(--color-primary-fill);
   border-color: var(--color-surface);
 }
 
 .branch-toggle:hover {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   background: var(--color-surface);
   border-color: var(--color-primary);
 }
@@ -476,7 +476,7 @@
 .drop-indicator {
   position: absolute;
   z-index: 9;
-  background: var(--color-primary);
+  background: var(--color-primary-fill);
   border-radius: var(--radius-pill);
   pointer-events: none !important;
 }
@@ -575,7 +575,7 @@
 }
 
 .branch-composer header button:hover {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   background: var(--color-primary-tint);
 }
 
@@ -619,7 +619,7 @@
 
 .composer-tools button:hover {
   background: var(--color-primary-tint);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 @media (max-width: 800px) {
@@ -684,7 +684,7 @@
 }
 
 .preview-tree strong {
-  background: var(--color-primary);
+  background: var(--color-primary-fill);
   color: var(--color-surface);
 }
 
@@ -822,7 +822,7 @@
 }
 
 .map-overview button span:last-child { margin-left: auto; }
-.map-overview button:hover { background: var(--color-primary-tint); color: var(--color-primary); }
+.map-overview button:hover { background: var(--color-primary-tint); color: var(--color-primary-text); }
 
 .map-overview :focus-visible {
   outline: 2px solid var(--color-focus-ring);
@@ -901,24 +901,17 @@
   border-radius: var(--radius-sm);
 }
 
+.dock-touch-label {
+  display: none;
+}
+
 .structure-dock button:hover:not(:disabled) {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   background: var(--color-primary-tint);
 }
 
-.structure-dock button:first-child {
-  color: var(--color-primary);
-  background: var(--color-primary-tint);
-}
-
-.structure-dock button:first-child:hover {
-  background: var(--color-primary-soft);
-}
-
-.structure-dock .compose-trigger {
-  color: var(--color-primary);
-  border: 1px solid var(--color-primary-border);
-  background: linear-gradient(105deg, var(--color-primary-tint), color-mix(in srgb, var(--color-purple) 9%, var(--color-surface)));
+.structure-dock button:is(:first-child, .compose-trigger) svg {
+  color: var(--color-primary-text);
 }
 
 .structure-dock .compose-trigger:hover svg {
@@ -988,7 +981,7 @@
 }
 
 .canvas-view-options button[aria-pressed="true"] {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   background: var(--color-primary-tint);
 }
 
@@ -1076,7 +1069,7 @@
 }
 
 .panel-path button:hover {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   text-decoration: underline;
 }
 
@@ -1166,7 +1159,7 @@
 }
 
 .structure-insight-nodes button:hover {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   border-color: var(--color-primary);
 }
 
@@ -1245,7 +1238,7 @@
 }
 
 .nav-drawer-results .nav-drawer-result[aria-current="true"] {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   background: var(--color-primary-tint);
 }
 
@@ -1283,7 +1276,7 @@
 }
 
 .theme-form .structure-choice-card:has(:checked) {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   background: var(--color-primary-tint);
   border-color: var(--color-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 12%, transparent);
@@ -1369,14 +1362,26 @@
 }
 
 @media (max-width: 1000px) {
-  .structure-switch button:not([aria-pressed="true"]) span,
-  .structure-dock button span {
+  .structure-switch button:not([aria-pressed="true"]) span {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* No hover to explain an icon by touch: the name moves under it instead of going away. */
+  .structure-dock button {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 50px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .structure-dock .dock-touch-label {
+    display: inline;
   }
 }
 
@@ -1396,14 +1401,6 @@
     padding-inline: var(--space-2);
   }
 
-  .structure-switch button span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
   .canvas-view-options {
     display: none;
   }
@@ -1418,27 +1415,109 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 760px) and (min-height: 481px) {
   .top-bar:has(.structure-switch) {
     padding-inline: 6px;
-    gap: 5px;
-    justify-content: space-between;
+    gap: 6px;
   }
 
-  .top-bar .sync-control {
-    flex-direction: column;
-    gap: 0;
+  /* Two rows: which map this is and what to do with it, then how it is drawn. */
+  .studio-shell:has(.structure-switch) {
+    --top-bar-height: 108px;
   }
 
-  .top-bar .sync-action {
+  .top-bar:has(.structure-switch) {
+    flex-wrap: wrap;
+    align-content: center;
+    overflow: hidden;
+  }
+
+  .top-bar .workspace-title {
+    flex: 1 1 0;
+  }
+
+  .top-bar .structure-switch {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  .top-bar .structure-switch button {
+    position: static;
     justify-content: center;
-    min-height: 34px;
+    gap: 4px;
+    min-height: 40px;
+    padding-inline: 0;
+    font-size: var(--text-xs);
   }
 
-  .top-bar .sync-status {
+  .top-bar .structure-switch button span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .top-bar:has(.structure-switch) :is(.brand, .fullscreen-action) {
+    display: none;
+  }
+}
+
+/* A phone on its side has no height for a second row. */
+@media (max-width: 760px) and (max-height: 480px) {
+  .structure-switch button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 360px) {
+  .top-bar .structure-switch svg {
+    display: none;
+  }
+
+  .structure-dock button {
     font-size: 10px;
   }
 
+  .top-bar .sync-status {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .structure-dock {
+    width: calc(100% - 12px);
+  }
+
+  .structure-dock button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 2px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
+
+/* The dock is wider where its names are written out, so the minimap button sits above it. */
+@media (max-width: 1000px) {
+  .map-overview {
+    bottom: 92px;
+  }
+}
+
+@media (max-height: 480px) {
+  .panel-reopen {
+    top: 72px;
+    translate: none;
+  }
+}
+
+@media (max-width: 560px) {
   .theme-start {
     padding: 12px;
   }
@@ -1451,10 +1530,6 @@
   .theme-form textarea {
     min-width: 0;
     width: 100%;
-  }
-
-  .top-bar:has(.structure-switch) :is(.brand, .fullscreen-action) {
-    display: none;
   }
 
   .structure-choice {
@@ -1494,7 +1569,7 @@
 }
 
 [data-theme="hacker"] .canvas[data-structure] .map-node.root :is(.node-title, .node-icon, .node-eyebrow, .node-description, .node-markdown-preview *, input.node-label-input) {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   border-bottom-color: currentColor;
 }
 
