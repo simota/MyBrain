@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DRAFT_LIMITS, withinTextLimit } from '../../domain/draftValidation';
 import type { BranchDraft } from '../../state/useIdeaMap';
 
@@ -63,7 +63,7 @@ export function BranchComposer({ parent, initialText, remaining, onApply, onClos
   const [text, setText] = useState(() => initialText.replace(/\r\n?/g, '\n'));
   const [activeLine, setActiveLine] = useState(0);
   const [failed, setFailed] = useState(false);
-  const draft = outline(text, remaining);
+  const draft = useMemo(() => outline(text, remaining), [text, remaining]);
   const error = draft.error || (failed ? '追加できませんでした。マップの保存上限を確認してください。' : '');
 
   useEffect(() => {
@@ -72,6 +72,41 @@ export function BranchComposer({ parent, initialText, remaining, onApply, onClos
     input.current?.focus();
     return () => element.close();
   }, []);
+
+  useEffect(() => {
+    const preview = dialog.current?.querySelector<HTMLElement>('.composer-preview');
+    const current = preview?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!preview || !current) return;
+    const bounds = preview.getBoundingClientRect();
+    const target = current.getBoundingClientRect();
+    if (target.top < bounds.top || target.bottom > bounds.bottom) {
+      preview.scrollTop += target.top - bounds.top - (bounds.height - target.height) / 2;
+    }
+    if (target.left < bounds.left || target.right > bounds.right) {
+      preview.scrollLeft += target.left - bounds.left - (bounds.width - target.width) / 2;
+    }
+  }, [activeLine, draft]);
+
+  function changeIndent(deeper: boolean) {
+    const field = input.current!;
+    const { selectionStart, selectionEnd, selectionDirection } = field;
+    const start = text.slice(0, selectionStart).lastIndexOf('\n') + 1;
+    const end = text.indexOf('\n', Math.max(selectionStart, selectionEnd - 1));
+    const block = text.slice(start, end < 0 ? text.length : end);
+    const lines = block.split('\n');
+    const changed = lines.map((line) =>
+      deeper ? '  ' + line : line.replace(/^(?: {1,2}|[\t　])/, ''),
+    );
+    const adjusted = changed.join('\n');
+    const delta = adjusted.length - block.length;
+    const firstDelta = changed[0].length - lines[0].length;
+    const lastStart = start + adjusted.lastIndexOf('\n') + 1;
+    field.focus();
+    field.setRangeText(adjusted, start, start + block.length);
+    field.setSelectionRange(Math.max(start, selectionStart + firstDelta), Math.max(lastStart, selectionEnd + delta), selectionDirection);
+    setText(field.value);
+    setFailed(false);
+  }
 
   function apply() {
     if (!draft.branches?.length) return;
@@ -92,6 +127,11 @@ export function BranchComposer({ parent, initialText, remaining, onApply, onClos
       onCancel={onClose} onKeyDown={(event) => {
         event.stopPropagation();
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.target === input.current && (event.metaKey || event.ctrlKey) && (event.key === '[' || event.key === ']')) {
+          event.preventDefault();
+          changeIndent(event.key === ']');
+          return;
+        }
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
           event.preventDefault();
           apply();
@@ -103,7 +143,19 @@ export function BranchComposer({ parent, initialText, remaining, onApply, onClos
       </header>
       <div className="composer-body">
         <div className="composer-input">
-          <label htmlFor="branch-text">1行にひとつのアイデア</label>
+          <div className="composer-tools">
+            <label htmlFor="branch-text">1行にひとつのアイデア</label>
+            {[false, true].map((deeper) => (
+              <button type="button" key={String(deeper)} aria-label={deeper ? '階層を下げる' : '階層を上げる'}
+                title={deeper ? '階層を下げる (⌘/Ctrl + ])' : '階層を上げる (⌘/Ctrl + [)'}
+                onClick={() => changeIndent(deeper)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M3 4h18M12 9h9M12 15h9M3 20h18" />
+                  <path d={deeper ? 'M4 9l3 3-3 3' : 'M7 9l-3 3 3 3'} />
+                </svg>
+              </button>
+            ))}
+          </div>
           <p id="indent-hint">行頭の空白で階層を作れます。プレビューの枝を選ぶと、その行を編集できます。</p>
           <textarea id="branch-text" ref={input} value={text} placeholder={example}
             aria-describedby="indent-hint" aria-invalid={!!error}

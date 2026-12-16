@@ -1,4 +1,7 @@
 import { displayFilters, type DisplayFilterId } from '../../data/constants';
+import { useState, type PointerEvent } from 'react';
+import type { TreeLayout } from '../../domain/treeLayout';
+import type { CanvasSize, Viewport } from './MindMapCanvas.geometry';
 
 interface CanvasViewOptionsProps {
   displayFilter: DisplayFilterId;
@@ -27,6 +30,89 @@ export function CanvasViewOptions({ displayFilter, showNodeDetails, onSelectDisp
       <button type="button" aria-pressed={showNodeDetails} title="概要や本文をノードに表示する" onClick={onToggleNodeDetails}>
         詳細
       </button>
+    </div>
+  );
+}
+
+interface MapOverviewProps {
+  layout: TreeLayout;
+  links: { id: string; d: string; color?: string }[];
+  viewport: Viewport;
+  size: CanvasSize;
+  selectedId: string;
+  onCenter: (x: number, y: number) => void;
+}
+
+export function MapOverview({ layout, links, viewport, size, selectedId, onCenter }: MapOverviewProps) {
+  const [expanded, setExpanded] = useState<boolean | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const { left, top, right, bottom } = layout.bounds;
+  const { zoom, panX, panY } = viewport;
+  const x = -panX / zoom;
+  const y = -panY / zoom;
+  const width = size.width / zoom;
+  const height = size.height / zoom;
+  const clipped = x > left || y > top || x + width < right || y + height < bottom;
+  if (!clipped && !dragging && !expanded) return null;
+
+  const open = expanded ?? (size.width >= 720 && size.height >= 540);
+  const selected = layout.boxes.get(selectedId);
+  const colors = new Map(links.map((link) => [link.id, link.color]));
+  const padding = Math.max(right - left, bottom - top) * .055;
+  const viewBox = [left - padding, top - padding, right - left + 2 * padding, bottom - top + 2 * padding].join(' ');
+  function move(event: PointerEvent<SVGSVGElement>) {
+    const matrix = event.currentTarget.getScreenCTM();
+    if (!matrix) return;
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    onCenter(Math.max(left, Math.min(point.x, right)), Math.max(top, Math.min(point.y, bottom)));
+  }
+  return (
+    <div className="map-overview" role="group" aria-label="ミニマップ" onDoubleClick={(event) => event.stopPropagation()}
+      onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
+      onPointerDown={(event) => event.stopPropagation()}>
+      <button type="button" aria-expanded={open} aria-label={open ? 'ミニマップを閉じる' : 'ミニマップを開く'}
+        title={open ? 'ミニマップを閉じる' : 'ミニマップを開く'} onClick={() => setExpanded(!open)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17" />
+        </svg>
+        {open && <><span>{layout.boxes.size} ノード</span><span>−</span></>}
+      </button>
+      {open && (
+        <svg className="overview-plane" viewBox={viewBox} role="button" tabIndex={0}
+          aria-label="矢印キーで移動、Enterで選択ノードを中央に表示"
+          onKeyDown={(event) => {
+            const step = .35;
+            const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
+            const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0;
+            if (dx || dy) {
+              onCenter(Math.max(left, Math.min(right, x + width * (.5 + dx))), Math.max(top, Math.min(bottom, y + height * (.5 + dy))));
+            } else if (selected && (event.key === 'Enter' || event.key === ' ')) {
+              onCenter(selected.x + selected.width / 2, selected.y + selected.height / 2);
+            } else return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || !event.isPrimary) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDragging(true);
+            move(event);
+          }}
+          onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) move(event); }}
+          onLostPointerCapture={() => setDragging(false)}>
+          {links.map((link) => (
+            <path key={link.id} d={link.d} fill="none" stroke={link.color ?? 'var(--color-text-secondary)'}
+              opacity=".65" vectorEffect="non-scaling-stroke" />
+          ))}
+          {[...layout.boxes].map(([id, box]) => (
+            <rect key={id} x={box.x} y={box.y} width={box.width} height={box.height} rx={8}
+              fill={colors.get(id) ?? 'var(--color-text-secondary)'} opacity={id === selectedId ? 1 : .72} />
+          ))}
+          <rect className="overview-window" x={x} y={y} width={width} height={height} vectorEffect="non-scaling-stroke" />
+          {selected && <circle cx={selected.x + selected.width / 2} cy={selected.y + selected.height / 2} r={padding * .45}
+            stroke="var(--color-surface)" fill="var(--color-primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
+        </svg>
+      )}
     </div>
   );
 }

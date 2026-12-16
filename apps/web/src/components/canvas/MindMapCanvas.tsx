@@ -35,7 +35,7 @@ import {
 } from './MindMapCanvas.geometry';
 import { MindMapNode } from './MindMapNode';
 import { CanvasControlIcon } from './CanvasControlIcon';
-import { CanvasViewOptions } from './CanvasViewOptions';
+import { CanvasViewOptions, MapOverview } from './CanvasViewOptions';
 import { ShortcutHelp } from './ShortcutHelp';
 import { StructureDock } from './StructureDock';
 import { BranchComposer } from './BranchComposer';
@@ -73,6 +73,7 @@ export type { Viewport };
 export { canvasPointToPercent, zoomToward } from './MindMapCanvas.geometry';
 
 interface MindMapCanvasProps {
+  searchJump?: number;
   nodes: IdeaNode[];
   connections: MindMapConnection[];
   selectedNode: IdeaNode;
@@ -140,6 +141,7 @@ interface ContextMenuState {
 }
 
 export function MindMapCanvas({
+  searchJump = 0,
   nodes,
   connections,
   selectedNode,
@@ -477,6 +479,15 @@ export function MindMapCanvas({
     // pan/zoom frame (which rebuilds baseCenters analytically) never triggers another reveal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNode.id, layout?.boxes.get(selectedNode.id)?.x, layout?.boxes.get(selectedNode.id)?.y, canvasSize?.width, canvasSize?.height]);
+
+  const lastJump = useRef(0);
+  useEffect(() => {
+    if (searchJump === lastJump.current) return;
+    const base = baseCenters.get(selectedNode.id);
+    if (!base) return;
+    lastJump.current = searchJump;
+    focusNode(base, focusMode === 'focus' ? 'focus' : 'center');
+  }, [searchJump, baseCenters, selectedNode.id, focusMode, focusNode]);
 
   // "?" toggles the shortcut legend from anywhere on the canvas, except while typing in a field
   // (where "?" is a literal character). The overlay owns its own Esc handling once open.
@@ -1121,6 +1132,11 @@ export function MindMapCanvas({
           <CanvasControlIcon id="help" />
         </button>
       </div>
+      {layout && canvasSize && !treeDrag && !connectionSourceId && (
+        <MapOverview layout={layout} links={treeLinks} viewport={viewport} size={canvasSize}
+          selectedId={selectedNode.id}
+          onCenter={(x, y) => focusNode({ x: x * 100 / canvasSize.width, y: y * 100 / canvasSize.height }, 'center')} />
+      )}
       {onSelectDisplayFilter && onToggleNodeDetails ? (
         <CanvasViewOptions
           displayFilter={displayFilter}

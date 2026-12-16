@@ -16,6 +16,7 @@ import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 import { isCanvasConnecting, useWorkspaceShortcuts } from './useWorkspaceShortcuts';
+import { isEditableTarget } from '../../lib/editableTarget';
 
 interface WorkspaceProps {
   canvasId: string;
@@ -42,6 +43,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
   // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is
   // derived from this — the open drawer wins, otherwise the canvas ('map') is active.
   const [navDrawer, setNavDrawer] = useState<DrawerKind | null>(null);
+  const [searchJump, setSearchJump] = useState(0);
   const activeNav: NavActiveItem = navDrawer ?? 'map';
   // Right-column (Thinking Panel) collapse is ephemeral UI state, like fullscreen — collapsing it
   // hands its grid track to the canvas; a reopen affordance floats at the canvas's right edge.
@@ -164,6 +166,20 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
   const togglePanelCollapsed = useCallback(() => setPanelCollapsed((current) => !current), []);
   useWorkspaceShortcuts(ideaMap, { enabled: ideaMap.hasStarted, onTogglePanel: togglePanelCollapsed, onToggleCollapse: toggleCollapse });
 
+  useEffect(() => {
+    if (!ideaMap.hasStarted) return;
+    function openSearch(event: globalThis.KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+          event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
+      if (isEditableTarget(event.target) || isCanvasConnecting() || document.querySelector('[role="dialog"], dialog[open]')) return;
+      event.preventDefault();
+      setNavDrawer('search');
+      document.querySelector<HTMLInputElement>('.nav-drawer-search')?.focus();
+    }
+    window.addEventListener('keydown', openSearch);
+    return () => window.removeEventListener('keydown', openSearch);
+  }, [ideaMap.hasStarted]);
+
   // Esc exits fullscreen, unless a connection is in progress (Esc cancels that first).
   useEffect(() => {
     if (!isFullscreen) return undefined;
@@ -213,7 +229,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
         >
         {isFullscreen ? null : <SlimNav activeItem={activeNav} onSelect={handleNavSelect} />}
 
-        {isFullscreen || navDrawer === null ? null : (
+        {navDrawer === null || (isFullscreen && navDrawer !== 'search') ? null : (
           <NavDrawer
             kind={navDrawer}
             nodes={ideaMap.nodes}
@@ -224,7 +240,10 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
             displayFilter={displayFilter}
             showNodeDetails={showNodeDetails}
             panelChoice={panelCollapsed ? 'closed' : panelState}
-            onSelectNode={ideaMap.setSelectedNodeId}
+            onSelectNode={(id) => {
+              ideaMap.setSelectedNodeId(id);
+              setSearchJump((version) => version + 1);
+            }}
             onAddNodeComment={ideaMap.addNodeComment}
             onEditNodeComment={ideaMap.editNodeComment}
             onDeleteNodeComment={ideaMap.deleteNodeComment}
@@ -232,7 +251,12 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
             onSelectDisplayFilter={setDisplayFilter}
             onToggleNodeDetails={() => setShowNodeDetails((current) => !current)}
             onSelectPanelChoice={handleSettingsPanelChoice}
-            onClose={() => setNavDrawer(null)}
+            onClose={() => {
+              setNavDrawer(null);
+              if (navDrawer === 'search') {
+                requestAnimationFrame(() => document.querySelector<HTMLElement>('.map-node[aria-pressed="true"]')?.focus({ preventScroll: true }));
+              }
+            }}
           />
         )}
 
@@ -246,6 +270,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
         )}
 
         <MindMapCanvas
+          searchJump={searchJump}
           nodes={ideaMap.nodes}
           connections={ideaMap.connections}
           selectedNode={ideaMap.selectedNode}

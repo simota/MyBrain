@@ -12,6 +12,8 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
     items: [
       { keys: 'Tab', label: '選択ノードに子を追加（名前の入力中も可）' },
       { keys: 'Enter', label: '同じ階層にノードを追加（入力中は確定）' },
+      { keys: 'Shift + Enter', label: '枝を一括入力（マインドマップ・ロジックツリー）' },
+      { keys: '⌘/Ctrl + V', label: 'ノードに複数行を貼り付けて枝をプレビュー' },
       { keys: 'F2 / ダブルクリック', label: '名前を編集' },
       { keys: 'Delete / Backspace', label: '選択ノードを枝ごと削除（⌘/Ctrl+Zで復元）' },
       { keys: '空白をダブルクリック', label: '主要な枝を追加（自由配置ではその場に追加）' },
@@ -31,6 +33,7 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
     title: '移動・表示',
     items: [
       { keys: '矢印キー', label: 'その方向にあるノードを選択' },
+      { keys: '⌘/Ctrl + K', label: 'ノードを検索して移動（↑ ↓ で選択、Enter で確定）' },
       { keys: 'Space', label: '枝をたたむ / 開く（自由配置を除く）' },
       { keys: 'F', label: '全体をウィンドウに合わせて表示' },
       { keys: 'Shift + F', label: 'フォーカスモードを切り替え（中央固定 / 中央 + ズーム）' },

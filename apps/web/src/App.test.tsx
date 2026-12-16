@@ -138,6 +138,29 @@ describe('App behavior', () => {
       expect(mapNode(/奈良/)).toBeInTheDocument();
     });
 
+    test('indents only selected lines and keeps the selection for outdent', async () => {
+      const user = await renderStartedApp();
+      fireEvent.keyDown(document.querySelector('.map-node.root')!, { key: 'Enter', shiftKey: true });
+      const input = screen.getByLabelText('1行にひとつのアイデア') as HTMLTextAreaElement;
+      const original = '親\n青\n赤\n次';
+      fireEvent.change(input, { target: { value: original } });
+      input.setSelectionRange(2, 6);
+      fireEvent.keyDown(input, { key: ']', ctrlKey: true, isComposing: true });
+      expect(input).toHaveValue(original);
+      await user.click(screen.getByRole('button', { name: '階層を下げる' }));
+      expect(input).toHaveValue('親\n  青\n  赤\n次');
+      expect(input).toHaveFocus();
+      fireEvent.keyDown(input, { key: '[', ctrlKey: true });
+      expect(input).toHaveValue(original);
+      expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('青\n赤\n');
+      fireEvent.change(input, { target: { value: '  青\n  赤' } });
+      input.setSelectionRange(2, 5, 'backward');
+      fireEvent.keyDown(input, { key: '[', metaKey: true });
+      expect(input).toHaveValue('青\n赤');
+      expect(input.selectionEnd).toBe(2);
+      expect(input.selectionDirection).toBe('backward');
+    });
+
     test('rejects oversized outlines without appending a partial branch', async () => {
       const user = await renderStartedApp('旅行', 'logic');
       const root = document.querySelector<HTMLElement>('.map-node.root')!;
@@ -517,6 +540,35 @@ describe('App behavior', () => {
 
     expect(document.querySelectorAll('.map-node')).toHaveLength(count);
     expect(document.querySelector('[data-node-id="sales"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('finds folded Markdown with a full-width query and returns focus to the revealed card', async () => {
+    const user = await renderStartedApp();
+    await user.click(document.querySelector('[data-node-id="customer"]')!);
+    const input = screen.getByLabelText('Markdown');
+    fireEvent.change(input, { target: { value: '対応コード abc123' } });
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true });
+    expect(screen.queryByLabelText('ノードを検索')).toBeNull();
+    const faq = document.querySelector<HTMLElement>('[data-node-id="faq"]')!;
+    await user.click(faq);
+    faq.focus();
+    await user.keyboard(' ');
+    expect(document.querySelector('[data-node-id="customer"]')).toBeNull();
+    fireEvent.keyDown(faq, { key: 'k', metaKey: true });
+    const search = screen.getByLabelText('ノードを検索');
+    expect(search).toHaveFocus();
+    fireEvent.change(search, { target: { value: 'ＡＢＣ１２３' } });
+    const result = within(screen.getByLabelText('検索結果')).getByRole('button');
+    expect(result).toHaveTextContent('対応コード abc123');
+    expect(result.querySelector('mark')).toHaveTextContent('abc123');
+    fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+    expect(search).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(result).toHaveFocus();
+    await user.keyboard('{Enter}');
+    const customer = document.querySelector('[data-node-id="customer"]');
+    expect(customer).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(customer).toHaveFocus());
   });
 
   test('folding a branch hides its nodes until it is opened or one of them is selected', async () => {

@@ -55,7 +55,13 @@ export function NavDrawer({
   onClose,
 }: NavDrawerProps) {
   return (
-    <aside className="nav-drawer" aria-label={`${DRAWER_TITLES[kind]}ドロワー`}>
+    <aside className="nav-drawer" aria-label={`${DRAWER_TITLES[kind]}ドロワー`}
+      onKeyDown={(event) => {
+        if (kind !== 'search' || event.key !== 'Escape' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}>
       <header className="nav-drawer-head">
         <h2 className="nav-drawer-title">{DRAWER_TITLES[kind]}</h2>
         <button type="button" className="nav-drawer-close" aria-label="ドロワーを閉じる" onClick={onClose}>
@@ -89,6 +95,25 @@ export function NavDrawer({
   );
 }
 
+function normalizeSearch(value: string) {
+  return value.normalize('NFKC').toLowerCase();
+}
+
+function highlightMatch(value: string, query: string, offset: number, clip: boolean) {
+  // Compatibility characters can expand or contract, shifting the match in the original string.
+  const end = offset + query.length;
+  const source = normalizeSearch(value.slice(offset, end)) === query ? value : normalizeSearch(value);
+  const before = source.slice(0, offset);
+  const after = source.slice(end);
+  return (
+    <>
+      {clip && before.length > 18 ? '…' + before.slice(-18).replace(/^[\uDC00-\uDFFF]/, '') : before}
+      <mark>{source.slice(offset, end)}</mark>
+      {clip && after.length > 42 ? after.slice(0, 42).replace(/[\uD800-\uDBFF]$/, '') + '…' : after}
+    </>
+  );
+}
+
 function SearchDrawer({
   nodes,
   selectedNodeId,
@@ -101,51 +126,78 @@ function SearchDrawer({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
-  const trimmed = query.trim().toLocaleLowerCase();
-  const results = useMemo(() => {
+  const trimmed = normalizeSearch(query.trim());
+  const entries = useMemo(() => {
     const tree = buildTree(nodes);
-    const entries = outlineOrder(tree).map((id) => ({
-      node: tree.nodeById.get(id)!,
-      depth: tree.depthOf.get(id) ?? 0,
-      path: ancestorIds(tree, id).map((ancestor) => tree.nodeById.get(ancestor)!.label).join(' › '),
-    }));
-    if (!trimmed) return entries;
-    return entries.filter(
-      ({ node }) =>
-        node.label.toLocaleLowerCase().includes(trimmed) ||
-        (node.description?.toLocaleLowerCase().includes(trimmed) ?? false),
-    );
-  }, [nodes, trimmed]);
+    return outlineOrder(tree).map((id) => {
+      const node = tree.nodeById.get(id)!;
+      return {
+        node,
+        depth: tree.depthOf.get(id) ?? 0,
+        path: ancestorIds(tree, id).map((ancestor) => tree.nodeById.get(ancestor)!.label).join(' › '),
+        fields: [node.label, node.displayLabel, node.description, ...(node.subitems ?? []), node.markdownContent?.body]
+          .filter((value): value is string => !!value)
+          .map((value) => ({ value, normalized: normalizeSearch(value) })),
+      };
+    });
+  }, [nodes]);
+  const results = useMemo(() => entries.flatMap((entry) => {
+    const match = entry.fields.find(({ normalized }) => normalized.includes(trimmed));
+    if (!match) return [];
+    const offset = match.normalized.indexOf(trimmed);
+    const inTitle = match === entry.fields[0];
+    const highlighted = trimmed && highlightMatch(match.value, trimmed, offset, !inTitle);
+    const label = inTitle && highlighted ? highlighted : entry.node.label;
+    const excerpt = inTitle ? entry.node.description : highlighted;
+    return [{ ...entry, label, excerpt, rank: inTitle ? (offset === 0 ? 0 : 1) : 2 }];
+  }).sort((a, b) => a.rank - b.rank), [entries, trimmed]);
+
+  function choose(id: string) {
+    onSelectNode(id);
+    onClose();
+  }
 
   return (
-    <div className="nav-drawer-body">
+    <div className="nav-drawer-body node-search" onKeyDown={(event) => {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (event.key === 'Enter' && event.target instanceof HTMLInputElement && results.length) {
+        event.preventDefault();
+        choose(results[0].node.id);
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, .nav-drawer-result'));
+      const index = controls.indexOf(event.target as HTMLElement);
+      controls[(index + (event.key === 'ArrowDown' ? 1 : -1) + controls.length) % controls.length]?.focus();
+    }}>
       <input
         type="search"
         className="nav-drawer-search"
         aria-label="ノードを検索"
-        placeholder="ノード名や概要で検索"
+        placeholder="名前・概要・本文を検索"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         autoFocus
       />
+      <div className="search-summary">
+        <span role="status">{trimmed ? `${results.length}件の一致` : `${entries.length}ノード`}</span>
+        <span>↑ ↓ 選択　↵ 移動</span>
+      </div>
       {results.length === 0 ? (
         <p className="nav-drawer-empty">一致するノードがありません。</p>
       ) : (
         <ul className="nav-drawer-results" aria-label={trimmed ? '検索結果' : 'アウトライン'} data-outline={trimmed ? undefined : 'true'}>
-          {results.map(({ node, depth, path }) => (
+          {results.map(({ node, label, depth, path, excerpt }) => (
             <li key={node.id} style={trimmed ? undefined : { paddingInlineStart: `${Math.min(depth, 6) * 14}px` }}>
               <button
                 type="button"
                 className="nav-drawer-result"
                 aria-current={node.id === selectedNodeId ? 'true' : undefined}
-                onClick={() => {
-                  onSelectNode(node.id);
-                  onClose();
-                }}
+                onClick={() => choose(node.id)}
               >
-                <span className="nav-drawer-result-label">{node.label}</span>
+                <span className="nav-drawer-result-label">{label}</span>
                 {trimmed && path ? <span className="nav-drawer-result-desc">{path}</span> : null}
-                {trimmed && node.description ? <span className="nav-drawer-result-desc">{node.description}</span> : null}
+                {trimmed && excerpt ? <span className="nav-drawer-result-desc">{excerpt}</span> : null}
               </button>
             </li>
           ))}

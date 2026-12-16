@@ -555,6 +555,34 @@
 
 .composer-input label {
   font-weight: var(--weight-bold);
+  margin-right: auto;
+}
+
+.composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.composer-tools button {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.composer-tools button:hover {
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+
+@media (max-width: 800px) {
+  .composer-tools label { font-size: var(--text-sm); }
 }
 
 .composer-input p, .branch-composer footer span {
@@ -724,6 +752,69 @@
 }
 
 /* ---- Canvas controls -------------------------------------------------- */
+.map-overview {
+  position: absolute;
+  z-index: 6;
+  right: 16px;
+  bottom: 92px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  box-shadow: var(--shadow-e1);
+  backdrop-filter: blur(12px);
+  cursor: default;
+}
+
+.map-overview button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-overview button span:last-child { margin-left: auto; }
+.map-overview button:hover { background: var(--color-primary-tint); color: var(--color-primary); }
+
+.map-overview :focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.overview-plane {
+  display: block;
+  width: 172px;
+  height: clamp(64px, 13vh, 110px);
+  background: var(--color-bg);
+  border-radius: var(--radius-sm);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.overview-plane:active { cursor: grabbing; }
+
+.overview-window {
+  fill: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  stroke: var(--color-primary);
+  stroke-width: 1.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overview-plane { animation: open-menu 180ms var(--settle); transform-origin: bottom right; }
+}
+
+@container (max-width: 555px) {
+  .map-overview { bottom: 78px; right: 10px; }
+  .overview-plane { width: 142px; height: 76px; }
+}
+
 .structure-dock,
 .canvas-view-options {
   position: absolute;
@@ -1039,6 +1130,63 @@
 }
 
 /* ---- Outline ---------------------------------------------------------- */
+.workspace.fullscreen .nav-drawer { left: 0; }
+
+.nav-drawer-body.node-search {
+  overflow: hidden;
+}
+
+.node-search .nav-drawer-search {
+  flex: none;
+  min-height: 42px;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.search-summary {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.node-search .nav-drawer-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px;
+  margin: -6px;
+}
+
+.node-search .nav-drawer-result {
+  scroll-margin: 6px;
+  overflow-wrap: anywhere;
+  transition: background-color 140ms, border-color 140ms;
+}
+
+.node-search mark {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  box-shadow: inset 0 -2px var(--color-primary);
+  border-radius: 2px;
+}
+
+.node-search .nav-drawer-result-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.node-search .nav-drawer-result:is(:hover, :focus-visible) {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-tint);
+}
+
+.node-search .nav-drawer-results[data-outline] li:not(:first-child) {
+  background: linear-gradient(var(--color-border), var(--color-border)) 5px 0 / 1px 100% no-repeat;
+}
+
 .nav-drawer-results[data-outline] {
   gap: 0;
 }
