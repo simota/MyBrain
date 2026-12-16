@@ -283,7 +283,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
             draft={ideaMap.currentDraft}
             onClose={() => setExportOpen(false)}
             onImportExport={onImportExport}
-            getCanvasElement={() => document.querySelector<HTMLElement>('.workspace .canvas')}
+            getCanvasElement={() => document.querySelector<HTMLElement>('.workspace > .canvas')}
           />
         )}
 
