@@ -1,6 +1,7 @@
 import { removeCanvasViewState } from '../lib/canvasViewState';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseIdeaMapExport } from '../domain/exportContent';
+import { isTreeImport, parseTreeImport } from '../domain/treeImport';
 import { makeRootNode } from '../data/seed';
 import { isLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
 import { MapSaveQueue, sameDraft, type SaveAttempt } from '../lib/mapSaveQueue';
@@ -401,6 +402,12 @@ export function useCanvasLibrary() {
   }
 
   function importCanvasExport(value: unknown): CanvasImportResult {
+    if (isTreeImport(value)) {
+      const tree = parseTreeImport(value);
+      if (tree.status !== 'ok') return tree;
+      addCanvas(tree.draft, false);
+      return { status: 'ok', title: tree.draft.theme };
+    }
     const parsed = parseIdeaMapExport(value);
     if (parsed.status !== 'ok') return { status: 'invalid', reason: parsed.reason };
     const draft = { ...parsed.exportData.canvas.document, hasStarted: true };

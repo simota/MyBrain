@@ -313,6 +313,24 @@ describe('App behavior', () => {
     expect(screen.getByLabelText('思考キャンバス領域')).toBeInTheDocument();
   });
 
+  test('imports a tree JSON as a new canvas and reports where an invalid one is wrong', async () => {
+    const user = await renderStartedApp('既存キャンバス');
+    const treeFile = (child: object) => new File(
+      [JSON.stringify({ schemaVersion: 'ideamap.tree.v1', root: { label: 'ツリー読み込み', children: [child] } })],
+      'tree.json',
+      { type: 'application/json' },
+    );
+
+    await user.click(screen.getByRole('button', { name: '出力' }));
+    await user.upload(screen.getByLabelText('JSON を読み込む'), treeFile({ label: '' }));
+    expect(await screen.findByText(/^root\.children\[0\]\.label: /)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '既存キャンバス' })).toBeInTheDocument();
+
+    await user.upload(screen.getByLabelText('JSON を読み込む'), treeFile({ label: '取り込んだ枝' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'ツリー読み込み' })).toBeInTheDocument();
+    expect(within(screen.getByLabelText('思考キャンバス領域')).getAllByText('取り込んだ枝').length).toBeGreaterThan(0);
+  });
+
   test('rejects an oversized import file before reading it', async () => {
     const user = await renderStartedApp('既存キャンバス');
     const file = new File(['{}'], 'huge.json', { type: 'application/json' });

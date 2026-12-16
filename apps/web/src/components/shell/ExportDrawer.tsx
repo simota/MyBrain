@@ -156,7 +156,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
       <div className="export-drawer-body">
         {format === 'json' ? (
           <section className="export-section" aria-label="JSON export">
-            <p>再取り込みできる `ideamap.export.v1` データとして保存します。</p>
+            <p>再取り込みできる `ideamap.export.v1` データとして保存します。読み込みは `ideamap.tree.v1` のツリーJSONにも対応しています。</p>
             <button type="button" className="primary-action" onClick={() => void saveJson()}>
               JSON を保存
             </button>

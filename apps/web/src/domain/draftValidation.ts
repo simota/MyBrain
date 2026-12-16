@@ -1,20 +1,20 @@
 import { promptActions } from '../data/constants';
-import type { LocalIdeaMapDraft } from './types';
+import type { LocalIdeaMapDraft, NodeTone, NodeType } from './types';
 
 export const MAX_NODES = 200;
 export const MAX_DRAFT_JSON_BYTES = 8 * 1024 * 1024;
 // Exports are pretty-printed, so a file may be larger than the compact draft it carries; anything far
 // beyond that cannot hold a valid draft and is refused before it is read into memory.
 export const MAX_IMPORT_FILE_BYTES = 4 * MAX_DRAFT_JSON_BYTES;
-export const DRAFT_LIMITS = { label: 120, description: 1000, subitems: 10, markdownBytes: 20_000, commentBytes: 4000 } as const;
+export const DRAFT_LIMITS = { label: 120, description: 1000, icon: 40, subitems: 10, markdownBytes: 20_000, commentBytes: 4000 } as const;
 export const utf8Bytes = (value: string) => new TextEncoder().encode(value).length;
 export const withinTextLimit = (value: string, max: number) => [...value].length <= max;
 export function draftFitsRequest(value: unknown): boolean {
   try { return utf8Bytes(JSON.stringify(value)) <= MAX_DRAFT_JSON_BYTES; } catch { return false; }
 }
 const keysOnly = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every((key) => keys.includes(key));
-const nodeTypes = ['root', 'idea', 'customer', 'problem', 'solution', 'revenue', 'competitor', 'risk', 'mvp', 'learning'];
-const tones = ['green', 'purple', 'amber', 'blue', 'danger', 'default'];
+export const nodeTypes: NodeType[] = ['root', 'idea', 'customer', 'problem', 'solution', 'revenue', 'competitor', 'risk', 'mvp', 'learning'];
+export const tones: NodeTone[] = ['green', 'purple', 'amber', 'blue', 'danger', 'default'];
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown, max: number, min = 0): value is string => typeof value === 'string' && [...value.trim()].length >= min && [...value].length <= max;
 const optionalText = (value: unknown, max: number) => value === undefined || text(value, max);
@@ -38,7 +38,7 @@ export function isLocalIdeaMapDraft(value: unknown): value is LocalIdeaMapDraft 
     if (!record(node) || !id(node.id) || parents.has(node.id) || !text(node.label, 120, 1) ||
         !keysOnly(node, ['id', 'label', 'displayLabel', 'type', 'description', 'position', 'parentId', 'createdBy', 'tone', 'icon', 'subitems', 'markdownContent']) ||
         !optionalText(node.description, 1000) || !optionalText(node.displayLabel, 120) ||
-        !optionalText(node.icon, 40) || !optionalEnum(node.type, nodeTypes) ||
+        !optionalText(node.icon, DRAFT_LIMITS.icon) || !optionalEnum(node.type, nodeTypes) ||
         typeof node.createdBy !== 'string' || !['user', 'ai'].includes(node.createdBy) || !optionalEnum(node.tone, tones) ||
         (node.parentId !== undefined && !id(node.parentId)) || !isNodePosition(node.position)) return false;
     if (node.subitems !== undefined && (!Array.isArray(node.subitems) || node.subitems.length > DRAFT_LIMITS.subitems || !node.subitems.every((item) => text(item, DRAFT_LIMITS.label, 1)))) return false;

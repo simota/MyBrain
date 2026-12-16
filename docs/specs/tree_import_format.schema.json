@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MyBrain tree import (ideamap.tree.v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "root"],
+  "properties": {
+    "schemaVersion": { "const": "ideamap.tree.v1" },
+    "root": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "$ref": "#/$defs/label" },
+        "displayLabel": { "$ref": "#/$defs/displayLabel" },
+        "description": { "$ref": "#/$defs/description" },
+        "markdown": { "$ref": "#/$defs/markdown" },
+        "subitems": { "$ref": "#/$defs/subitems" },
+        "tone": { "$ref": "#/$defs/tone" },
+        "icon": { "$ref": "#/$defs/icon" },
+        "children": { "$ref": "#/$defs/children" }
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "$ref": "#/$defs/label" },
+        "type": {
+          "enum": ["idea", "customer", "problem", "solution", "revenue", "competitor", "risk", "mvp", "learning"]
+        },
+        "displayLabel": { "$ref": "#/$defs/displayLabel" },
+        "description": { "$ref": "#/$defs/description" },
+        "markdown": { "$ref": "#/$defs/markdown" },
+        "subitems": { "$ref": "#/$defs/subitems" },
+        "tone": { "$ref": "#/$defs/tone" },
+        "icon": { "$ref": "#/$defs/icon" },
+        "children": { "$ref": "#/$defs/children" }
+      }
+    },
+    "label": { "type": "string", "maxLength": 120, "pattern": "\\S" },
+    "displayLabel": { "type": "string", "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 1000 },
+    "markdown": {
+      "type": "string",
+      "maxLength": 20000,
+      "description": "The actual limit is 20,000 UTF-8 bytes, which JSON Schema cannot express."
+    },
+    "subitems": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/label" }
+    },
+    "tone": { "enum": ["green", "purple", "amber", "blue", "danger", "default"] },
+    "icon": { "type": "string", "maxLength": 40 },
+    "children": {
+      "type": "array",
+      "maxItems": 199,
+      "items": { "$ref": "#/$defs/node" }
+    }
+  }
+}

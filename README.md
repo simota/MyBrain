@@ -127,7 +127,7 @@ web は既定で `http://localhost:8787` の API を使います。`make dev-all
 
 編集は端末内のドラフトに保存され、キャンバスごとのキューから700msの待機後に順番に同期されます。一覧へ戻ると保存待ちの内容を送信し、通信失敗時はドラフトを保持して接続復旧時・3秒ごとの確認・「更新」操作で再試行します。外部更新とのrevision競合では自動上書きを止めます。競合中の編集は「出力」からJSONとして保存できます。キャンバスのローカルIDは初回同期後も変わりません。
 
-JSONインポートは、ノード1〜200個、接続線・コメント各400個以下、要素の型・ID・参照・親子の循環を検証してから保存します。ラベル120文字・説明1000文字はUnicode文字数、Markdown本文20,000バイト・コメント本文4,000バイトはUTF-8バイト数で数えます。[不具合修正と検証記録](docs/24_persistence_bugfix_verification.md)に保存・MCP・入力操作の回帰検証を記載しています。
+JSONインポートは、出力したJSON（`ideamap.export.v1`）と、手書きや外部ツールで作れる[ツリーJSON（`ideamap.tree.v1`）](docs/specs/tree_import_format.md)に対応します。ノード1〜200個、接続線・コメント各400個以下、要素の型・ID・参照・親子の循環を検証してから保存します。ラベル120文字・説明1000文字はUnicode文字数、Markdown本文20,000バイト・コメント本文4,000バイトはUTF-8バイト数で数えます。[不具合修正と検証記録](docs/24_persistence_bugfix_verification.md)に保存・MCP・入力操作の回帰検証を記載しています。
 
 個人利用では `IDEAMAP_AUTH_PERSONAL_MODE=true` と32文字以上の `IDEAMAP_LOCAL_API_TOKEN` を設定し、同じ値を `Authorization: Bearer <local-token>` で送ります。トークンなしの個人モード起動は拒否されます。デスクトップではTauriが起動ごとに生成し、IPC経由でWebクライアントに渡します。REST用とMCP用のトークンは別です。署名トークン方式を使う場合は個人モードを無効にし、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。`IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` は信頼できる開発環境専用で、個人モードのトークン検証を迂回できません。
 
