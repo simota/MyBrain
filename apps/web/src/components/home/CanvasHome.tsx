@@ -28,6 +28,8 @@ interface CanvasHomeProps {
 interface BranchPreview {
   labels: string[];
   total: number;
+  // Saved before its theme was written (older versions stored maps from the "new map" form).
+  unstarted?: boolean;
 }
 
 // From this many maps on, looking through the cards takes longer than typing a word.
@@ -264,17 +266,20 @@ function CanvasCard({
     );
   }
 
+  const name = branches?.unstarted ? 'テーマ未入力のマップ' : canvas.title;
   return (
     <article className="canvas-card">
-      <button type="button" className="canvas-card-open" aria-label={`${canvas.title} を開く`} onClick={() => onOpen(canvas.id)}>
+      <button type="button" className="canvas-card-open" aria-label={`${name} を開く`} onClick={() => onOpen(canvas.id)}>
         <svg className="card-art" viewBox="0 0 320 96" preserveAspectRatio="none" fill="none" aria-hidden="true">
           {Array.from({ length: 16 }, (_, i) => (
             <path key={i} stroke="currentColor" opacity={0.18 + i * 0.025}
               d={`M-10 ${76 - i * 4} C90 ${-80 + i * 6} 180 ${190 - i * 5 - canvas.nodeCount % 50} 330 ${12 + i * 4}`} />
           ))}
         </svg>
-        <span className="canvas-card-name">{canvas.title}</span>
-        {branches ? (
+        <span className="canvas-card-name">{name}</span>
+        {branches?.unstarted ? (
+          <span className="canvas-card-branch-empty">開いてテーマを書くか、不要なら削除してください。</span>
+        ) : branches ? (
           <span className="canvas-card-branches">
             {branches.labels.length ? (
               <>
@@ -297,7 +302,7 @@ function CanvasCard({
       </button>
 
       {editMode === 'confirm-delete' ? (
-        <div className="canvas-card-actions" role="group" aria-label={`${canvas.title} を削除しますか`}>
+        <div className="canvas-card-actions" role="group" aria-label={`${name} を削除しますか`}>
           <span className="canvas-card-confirm-text">このマップを削除しますか？ 元に戻せません。</span>
           <button type="button" className="secondary-action danger" onClick={() => onDelete(canvas.id)}>
             削除する

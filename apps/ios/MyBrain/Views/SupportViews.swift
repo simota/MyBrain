@@ -102,7 +102,7 @@ struct ExportView: View {
         } header: {
           Text("PNG")
         } footer: {
-          Text("キャンバス全体を高解像度の画像として書き出します。")
+          Text("マップ全体を高解像度の画像として書き出します。")
         }
         if let failure {
           Section { Text(failure).foregroundStyle(.red) }

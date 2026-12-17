@@ -39,6 +39,17 @@ describe('useCanvasLibrary', () => {
     vi.unstubAllEnvs();
   });
 
+  test('marks a saved map that is still a lone untitled root as unstarted', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ maps: [] })));
+    localStorage.setItem('ideamap.canvas.empty-1.v1', JSON.stringify(draft('無題のキャンバス')));
+    localStorage.setItem('ideamap.canvas.named-1.v1', JSON.stringify(draft('集客の仮説')));
+    localStorage.setItem('ideamap.canvas-index.v1', JSON.stringify({ canvases: [{ id: 'empty-1', title: '無題のキャンバス' }, { id: 'named-1', title: '集客の仮説' }] }));
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    expect(result.current.branchPreview('empty-1')).toMatchObject({ unstarted: true });
+    expect(result.current.branchPreview('named-1')).toEqual({ labels: [], total: 0 });
+    unmount();
+  });
+
   test('preserves edits and the local id when an initial import finishes late', async () => {
     const imported = deferred<Response>();
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {

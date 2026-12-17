@@ -95,6 +95,25 @@ describe('ThinkingPanel child nodes', () => {
     expect(onEditNodeDescription).toHaveBeenLastCalledWith('child-1', 'Tシャツ含め約10万円。');
   });
 
+  test('a branch without a summary opens its field from the row and closes it again if left empty', () => {
+    const child: IdeaNode = { ...selectedNode, id: 'child-2', label: '集客', description: undefined, parentId: 'node-1' };
+    const onEditNodeDescription = vi.fn().mockReturnValue(true);
+    renderPanel(selectedNode, vi.fn(), { childNodes: [child], onEditNodeDescription });
+
+    expect(screen.queryByLabelText('集客 の概要')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '集客 に概要を追加' }));
+    const field = screen.getByLabelText('集客 の概要');
+    expect(field).toHaveFocus();
+    fireEvent.blur(field);
+    expect(screen.queryByLabelText('集客 の概要')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '集客 に概要を追加' }));
+    fireEvent.change(screen.getByLabelText('集客 の概要'), { target: { value: '駅前で配る' } });
+    fireEvent.blur(screen.getByLabelText('集客 の概要'));
+    expect(onEditNodeDescription).toHaveBeenLastCalledWith('child-2', '駅前で配る');
+    expect(screen.getByLabelText('集客 の概要')).toHaveValue('駅前で配る');
+  });
+
   test('keeps an emptied child title local instead of committing it', () => {
     const child: IdeaNode = { ...selectedNode, id: 'child-1', label: '収支', parentId: 'node-1' };
     const onEditChildNodeLabel = vi.fn();

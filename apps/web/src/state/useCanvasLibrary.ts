@@ -490,7 +490,11 @@ export function useCanvasLibrary() {
     // Read from the drafts already in memory when the list draws, so the stored index stays as it is.
     branchPreview: (id: string) => {
       const draft = drafts.current.get(id);
-      return draft?.hasStarted ? mainBranches(draft.nodes, BRANCH_PREVIEW_COUNT) : null;
+      if (!draft) return null;
+      // The server keeps no "started" flag, so a map saved from the new-map form by older versions comes
+      // back as a lone root still carrying the placeholder title.
+      const unstarted = !draft.hasStarted || (draft.nodes.length === 1 && (draft.theme.trim() || UNTITLED_CANVAS_TITLE) === UNTITLED_CANVAS_TITLE);
+      return unstarted ? { labels: [], total: 0, unstarted: true } : mainBranches(draft.nodes, BRANCH_PREVIEW_COUNT);
     },
     activeCanvasId,
     activeCanvasIsPending: Boolean(activeCanvasId && pendingCanvasId === activeCanvasId),

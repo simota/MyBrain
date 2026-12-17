@@ -42,7 +42,7 @@ import { clipLink } from './linkClipping';
 import { MandalaGrid } from './MandalaGrid';
 import { MindMapNode, type CardPlacement } from './MindMapNode';
 import { CanvasControlIcon } from './CanvasControlIcon';
-import { CanvasViewOptions, MapOverview } from './CanvasViewOptions';
+import { CanvasViewOptions, MapOverview, OffscreenCues } from './CanvasViewOptions';
 import { ShortcutHelp } from './ShortcutHelp';
 import { StructureDock } from './StructureDock';
 import { BranchComposer } from './BranchComposer';
@@ -1258,6 +1258,10 @@ export function MindMapCanvas({
         <MapOverview layout={layout} links={treeLinks} viewport={viewport} size={canvasSize}
           selectedId={selectedNode.id}
           onCenter={(x, y) => focusNode({ x: x * 100 / canvasSize.width, y: y * 100 / canvasSize.height }, 'center')} />
+      )}
+      {layout && canvasSize && !treeDrag && !connectionSourceId && !isMandala && (
+        <OffscreenCues layout={layout} viewport={viewport} size={canvasSize}
+          onReveal={(x, y) => focusNode({ x: x * 100 / canvasSize.width, y: y * 100 / canvasSize.height }, 'center')} />
       )}
       {onSelectDisplayFilter && onToggleNodeDetails && !isMandala ? (
         <CanvasViewOptions

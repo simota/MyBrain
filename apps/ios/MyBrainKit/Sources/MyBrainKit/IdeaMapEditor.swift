@@ -174,7 +174,7 @@ public final class IdeaMapEditor {
     if let nextTheme { candidate.theme = nextTheme }
     if let nextConnections { candidate.connections = nextConnections }
     if let comments { candidate.nodeComments = comments }
-    return accept(draftFitsRequest(candidate), "キャンバス全体の保存上限（8 MiB）を超えています。本文を短くしてください。")
+    return accept(draftFitsRequest(candidate), "マップ全体の保存上限（8 MiB）を超えています。本文を短くしてください。")
   }
 
   public func clearError() { editingError = nil }
@@ -426,7 +426,7 @@ public final class IdeaMapEditor {
     if connections.contains(where: { $0.sourceNodeId == sourceId && $0.targetNodeId == targetId }) { return false }
     let connection = MindMapConnection(id: "connection-\(UUID().uuidString.lowercased())", sourceNodeId: sourceId, targetNodeId: targetId)
     guard accept(draftFitsRequest({ var d = draft; d.connections.append(connection); return d }()),
-                 "キャンバス全体の保存上限（8 MiB）を超えています。") else { return false }
+                 "マップ全体の保存上限（8 MiB）を超えています。") else { return false }
     commit { $0.connections.append(connection) }
     return true
   }
