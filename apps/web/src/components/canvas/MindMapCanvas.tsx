@@ -84,6 +84,8 @@ export { canvasPointToPercent, zoomToward } from './MindMapCanvas.geometry';
 interface MindMapCanvasProps {
   circuitLinks?: boolean;
   searchJump?: number;
+  // Names the side sheet open over the canvas, if any. Opening one keeps the selected card in sight.
+  coveringSheet?: string | null;
   nodes: IdeaNode[];
   connections: MindMapConnection[];
   selectedNode: IdeaNode;
@@ -155,6 +157,7 @@ interface ContextMenuState {
 export function MindMapCanvas({
   circuitLinks = false,
   searchJump = 0,
+  coveringSheet = null,
   nodes,
   connections,
   selectedNode,
@@ -511,6 +514,18 @@ export function MindMapCanvas({
     // pan/zoom frame (which rebuilds baseCenters analytically) never triggers another reveal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNode.id, layout?.boxes.get(selectedNode.id)?.x, layout?.boxes.get(selectedNode.id)?.y, canvasSize?.width, canvasSize?.height]);
+
+  const lastSheet = useRef(coveringSheet);
+  useEffect(() => {
+    if (lastSheet.current === coveringSheet) return undefined;
+    lastSheet.current = coveringSheet;
+    const box = layout?.boxes.get(selectedNode.id);
+    if (!coveringSheet || !box) return undefined;
+    // After the sheet is laid out, so its edge is where the uncovered area is measured from.
+    const frame = requestAnimationFrame(() => revealBox(box));
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when a sheet opens or changes; reads this render's layout.
+  }, [coveringSheet]);
 
   const lastJump = useRef(0);
   useEffect(() => {
@@ -1266,7 +1281,7 @@ export function MindMapCanvas({
           ) : '移動先のノードに重ねてください'}
         </div>
       )}
-      {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} /> : null}
+      {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} container={canvasRef.current?.closest('.studio-shell')} /> : null}
       {connectionSourceId ? (
         <div className="connection-hint" role="status">
           <span>

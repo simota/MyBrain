@@ -216,7 +216,8 @@ describe('App behavior', () => {
 
     expect(screen.getByLabelText('思考キャンバス一覧')).toBeInTheDocument();
     expect(screen.queryByLabelText('思考テーマ')).not.toBeInTheDocument();
-    expect(screen.getByText('まだマップはありません。考えたいテーマを1つ書くところから始めましょう。')).toBeInTheDocument();
+    // The lead under it depends on whether the saved maps could be listed; this test has no backend.
+    expect(screen.getByRole('heading', { level: 1, name: '何を考えたいですか？' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /無題のキャンバス を開く/ })).not.toBeInTheDocument();
   });
 
@@ -286,6 +287,28 @@ describe('App behavior', () => {
 
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('## 次の実験アクション'));
     expect(await within(drawer).findByText('Markdown をコピーしました。')).toBeInTheDocument();
+  });
+
+  test('keeps one side sheet open at a time, and the help dialog above it', async () => {
+    const user = await renderStartedApp('シートテスト');
+
+    await user.click(screen.getByRole('button', { name: '設定' }));
+    expect(screen.getByLabelText('設定ドロワー')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '出力' }));
+    expect(screen.getByLabelText('出力ドロワー')).toBeInTheDocument();
+    expect(screen.queryByLabelText('設定ドロワー')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'アウトラインと検索' }));
+    expect(screen.queryByLabelText('出力ドロワー')).not.toBeInTheDocument();
+
+    // The dialog is drawn on the shell, outside the canvas that would stack it under the drawer.
+    const trigger = screen.getByRole('button', { name: 'ショートカットを表示 (?)' });
+    await user.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'キーボードショートカット一覧' });
+    expect(dialog.parentElement).toBe(document.querySelector('.studio-shell'));
+    await user.keyboard('{Escape}');
+    expect(trigger).toHaveFocus();
   });
 
   test('imports an export JSON from the export drawer as a new canvas', async () => {
@@ -1081,7 +1104,7 @@ describe('App behavior', () => {
     );
     expect(screen.getByLabelText('思考キャンバス領域').querySelector('[data-node-id="customer"]')).toBeInTheDocument();
 
-    await user.click(within(drawer).getByRole('button', { name: '詳細を表示' }));
+    await user.click(within(drawer).getByRole('checkbox', { name: /詳細を表示/ }));
     expect(within(screen.getByLabelText('思考キャンバス領域')).getByRole('button', { name: '詳細' })).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(within(drawer).getByRole('button', { name: 'ミニ' }));
@@ -1089,8 +1112,8 @@ describe('App behavior', () => {
     expect(screen.queryByRole('region', { name: '選択ノードの基本情報' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '詳細パネルを開く' })).toBeInTheDocument();
 
-    await user.click(within(drawer).getByRole('button', { name: '閉じる' }));
-    expect(within(drawer).getByRole('button', { name: '閉じる' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(drawer).getByRole('button', { name: '隠す' }));
+    expect(within(drawer).getByRole('button', { name: '隠す' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'サイドパネルを開く' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /BtoB SaaS/ })).toHaveAttribute('aria-pressed', 'true');
 

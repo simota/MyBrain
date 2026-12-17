@@ -19,6 +19,14 @@ interface CanvasHomeProps {
   syncStatusById: Record<string, CanvasSyncStatus>;
   canCreate: boolean;
   onImport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
+  branchPreview?: (id: string) => BranchPreview | null;
+  // The saved maps could not be listed: what is shown is only what this device holds.
+  remoteUnavailable?: boolean;
+}
+
+interface BranchPreview {
+  labels: string[];
+  total: number;
 }
 
 // From this many maps on, looking through the cards takes longer than typing a word.
@@ -49,6 +57,8 @@ export function CanvasHome({
   syncStatusById,
   canCreate,
   onImport,
+  branchPreview,
+  remoteUnavailable = false,
 }: CanvasHomeProps) {
   const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
   const [query, setQuery] = useState('');
@@ -62,6 +72,11 @@ export function CanvasHome({
   const libraryMessage = libraryStatusMessage(libraryStatus, canCreate);
   // Library problems take precedence; otherwise confirm the last deletion (the card itself is gone).
   const statusMessage = libraryMessage || (deletedTitle ? `「${deletedTitle}」を削除しました。` : '');
+  const offlineMessage = remoteUnavailable && !libraryMessage
+    ? (canvases.length
+      ? '保存先につながりません。この端末にあるマップだけを表示しています。つながりしだい、ほかのマップも読み込みます。'
+      : '保存先につながらないため、保存済みのマップを読み込めていません。つながりしだい、ここに表示します。')
+    : '';
 
   return (
     <div className="studio-shell library" data-theme={theme} style={{ ...cssVars, ...colorVarsForTheme(theme) }}>
@@ -86,7 +101,9 @@ export function CanvasHome({
             <h1 className="canvas-home-title">{canvases.length ? 'マップ一覧' : '何を考えたいですか？'}</h1>
             <p className="canvas-home-lead">{canvases.length
               ? 'マインドマップで広げ、ロジックツリーで分けて、考えを整理します。'
-              : 'まだマップはありません。考えたいテーマを1つ書くところから始めましょう。'}</p>
+              : remoteUnavailable
+                ? 'この端末にはまだマップがありません。新しいマップは今すぐ作れます。'
+                : 'まだマップはありません。考えたいテーマを1つ書くところから始めましょう。'}</p>
           </div>
           <div className="canvas-home-actions">
             <button type="button" className="primary-action" onClick={onCreate} disabled={createDisabled} aria-busy={isCreating}>
@@ -97,6 +114,7 @@ export function CanvasHome({
         </div>
         {importNotice?.tone === 'error' ? <p className="canvas-home-status" data-tone="error" role="alert">{importNotice.text}</p> : null}
         {statusMessage ? <p className="canvas-home-status" role="status">{statusMessage}</p> : null}
+        {offlineMessage ? <p className="canvas-home-status" data-tone="warning" role="status">{offlineMessage}</p> : null}
 
         {searchable ? (
           <div className="canvas-home-search">
@@ -117,6 +135,7 @@ export function CanvasHome({
               <li key={canvas.id}>
                 <CanvasCard
                   canvas={canvas}
+                  branches={branchPreview?.(canvas.id) ?? null}
                   syncStatus={syncStatusById[canvas.id] ?? (canvas.remoteMapId ? 'synced' : 'idle')}
                   onOpen={onOpen}
                   onRename={onRename}
@@ -167,12 +186,14 @@ function libraryStatusMessage(status: CanvasSyncStatus | undefined, canCreate: b
 
 function CanvasCard({
   canvas,
+  branches,
   onOpen,
   onRename,
   onDelete,
   syncStatus,
 }: {
   canvas: CanvasIndexEntry;
+  branches: BranchPreview | null;
   onOpen: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
@@ -252,10 +273,26 @@ function CanvasCard({
           ))}
         </svg>
         <span className="canvas-card-name">{canvas.title}</span>
+        {branches ? (
+          <span className="canvas-card-branches">
+            {branches.labels.length ? (
+              <>
+                <span className="visually-hidden">主な枝: </span>
+                {branches.labels.map((label, index) => (
+                  <span key={index} className="canvas-card-branch">{label}</span>
+                ))}
+                {branches.total > branches.labels.length ? (
+                  <span className="canvas-card-branch-more">ほか{branches.total - branches.labels.length}本</span>
+                ) : null}
+              </>
+            ) : <span className="canvas-card-branch-empty">まだ枝はありません</span>}
+          </span>
+        ) : null}
         <span className="canvas-card-meta">
-          {canvas.nodeCount}ノード・<span title={new Date(canvas.updatedAt).toLocaleString('ja-JP')}>{formatUpdatedAt(canvas.updatedAt)}に更新</span>
+          <span>{canvas.nodeCount}ノード</span>
+          <span title={new Date(canvas.updatedAt).toLocaleString('ja-JP')}>{formatUpdatedAt(canvas.updatedAt)}に更新</span>
+          <span className={`canvas-card-sync sync-status-${syncStatus}`}>同期: {syncStatusLabel(syncStatus)}</span>
         </span>
-        <span className={`canvas-card-meta sync-status-${syncStatus}`}>同期: {syncStatusLabel(syncStatus)}</span>
       </button>
 
       {editMode === 'confirm-delete' ? (

@@ -47,6 +47,8 @@ function App() {
       syncStatusById={library.syncStatusById}
       canCreate={library.canCreateCanvas}
       onImport={library.importCanvasExport}
+      branchPreview={library.branchPreview}
+      remoteUnavailable={library.remoteListUnavailable}
     /></>
   );
 }

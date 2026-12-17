@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { IdeaNode } from './types';
-import { ancestorIds, buildTree, canMoveUnder, keyboardMove, navigate, nodeSide, outlineOrder, visibleNodeIds } from './treeStructure';
+import { ancestorIds, buildTree, canMoveUnder, keyboardMove, mainBranches, navigate, nodeSide, outlineOrder, visibleNodeIds } from './treeStructure';
 import { structureInsights } from './structureInsights';
 
 const node = (id: string, parentId?: string, left = 80, label = id): IdeaNode => ({
@@ -21,6 +21,12 @@ describe('buildTree', () => {
 
   test('handles an empty map', () => {
     expect(outlineOrder(buildTree([]))).toEqual([]);
+  });
+
+  test('names the first main branches under the theme and counts them all', () => {
+    // A node without a parent hangs off the theme, as in the outline, so it counts as a main branch.
+    expect(mainBranches(nodes, 2)).toEqual({ labels: ['a', 'b'], total: 4 });
+    expect(mainBranches([node('root')], 3)).toEqual({ labels: [], total: 0 });
   });
 });
 

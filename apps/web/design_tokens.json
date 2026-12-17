@@ -510,7 +510,7 @@
     "fitInset": { "inline": 40, "top": 80, "bottom": 96 }
   },
   "typography": {
-    "fontFamily": "Inter, Noto Sans JP, system-ui, sans-serif",
+    "fontFamily": "Inter, Noto Sans JP, Noto Sans CJK JP, system-ui, sans-serif",
     "size": {
       "xs": 12,
       "sm": 13,

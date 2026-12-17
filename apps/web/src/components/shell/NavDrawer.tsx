@@ -30,6 +30,12 @@ interface NavDrawerProps {
   onClose: () => void;
 }
 
+const PANEL_CHOICES: { id: SettingsPanelChoice; label: string; description: string }[] = [
+  { id: 'detail', label: '詳細', description: '選んだノードの内容・枝・問い・本文を編集できます。' },
+  { id: 'mini', label: 'ミニ', description: '選んだノードの名前だけを小さく出します。' },
+  { id: 'closed', label: '隠す', description: 'マップを広く使います。P キーか「パネル」でまた開けます。' },
+];
+
 const DRAWER_TITLES: Record<DrawerKind, string> = {
   search: 'アウトラインと検索',
   memo: '選択ノードのメモ',
@@ -57,7 +63,7 @@ export function NavDrawer({
   onClose,
 }: NavDrawerProps) {
   return (
-    <aside className="nav-drawer" aria-label={`${DRAWER_TITLES[kind]}ドロワー`}
+    <aside className="nav-drawer" data-covers-canvas aria-label={`${DRAWER_TITLES[kind]}ドロワー`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         event.preventDefault();
@@ -393,53 +399,58 @@ function SettingsDrawer({
 
       <section className="settings-section" aria-labelledby="settings-display-title">
         <h3 id="settings-display-title">マップの表示</h3>
-        <div className="settings-button-grid" role="group" aria-label="設定 表示する階層">
-          {displayFilters.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={displayFilter === item.id ? 'settings-choice active' : 'settings-choice'}
-              aria-pressed={displayFilter === item.id}
-              title={item.description}
-              onClick={() => onSelectDisplayFilter(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className="settings-field">
+          <span id="settings-depth-label">表示する階層</span>
+          <div className="settings-segmented" role="group" aria-label="設定 表示する階層">
+            {displayFilters.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={displayFilter === item.id ? 'settings-choice active' : 'settings-choice'}
+                aria-pressed={displayFilter === item.id}
+                aria-describedby="settings-depth-note"
+                onClick={() => onSelectDisplayFilter(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <p className="settings-note" id="settings-depth-note">
+            {displayFilters.find((item) => item.id === displayFilter)?.description}
+          </p>
         </div>
-        <div className="settings-button-grid" role="group" aria-label="設定 ノード内容">
-          <button
-            type="button"
-            className={showNodeDetails ? 'settings-choice active' : 'settings-choice'}
-            aria-pressed={showNodeDetails}
-            onClick={onToggleNodeDetails}
-          >
-            詳細を表示
-          </button>
-        </div>
+        <label className="settings-check">
+          <input type="checkbox" checked={showNodeDetails} onChange={onToggleNodeDetails} />
+          <span>
+            <span className="settings-check-label">詳細を表示</span>
+            <span className="settings-note">カードに概要・詳細項目・本文の冒頭を出します。</span>
+          </span>
+        </label>
       </section>
 
       <section className="settings-section" aria-labelledby="settings-panel-title">
-        <h3 id="settings-panel-title">パネル</h3>
-        <div className="settings-button-grid" role="group" aria-label="設定 右パネル">
-          {[
-            { id: 'detail', label: '詳細' },
-            { id: 'mini', label: 'ミニ' },
-            { id: 'closed', label: '閉じる' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={panelChoice === item.id ? 'settings-choice active' : 'settings-choice'}
-              aria-pressed={panelChoice === item.id}
-              onClick={() => onSelectPanelChoice(item.id as SettingsPanelChoice)}
-            >
-              {item.label}
-            </button>
-          ))}
+        <h3 id="settings-panel-title">Thinkingパネル</h3>
+        <div className="settings-field">
+          <span>右側のパネル</span>
+          <div className="settings-segmented" role="group" aria-label="設定 右パネル">
+            {PANEL_CHOICES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={panelChoice === item.id ? 'settings-choice active' : 'settings-choice'}
+                aria-pressed={panelChoice === item.id}
+                aria-describedby="settings-panel-note"
+                onClick={() => onSelectPanelChoice(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <p className="settings-note" id="settings-panel-note">
+            {PANEL_CHOICES.find((item) => item.id === panelChoice)?.description}
+          </p>
         </div>
       </section>
-
     </div>
   );
 }

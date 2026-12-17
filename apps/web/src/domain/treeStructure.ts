@@ -228,3 +228,13 @@ function nearest(ids: string[], distance: (id: string) => number): string | null
   for (const id of ids) if (best === null || distance(id) < distance(best)) best = id;
   return best;
 }
+
+// The first main branches under the theme, as a map is told apart by on the map list.
+export function mainBranches(nodes: IdeaNode[], limit: number): { labels: string[]; total: number } {
+  const tree = buildTree(nodes);
+  const children = tree.childrenOf.get(tree.rootId) ?? [];
+  return {
+    labels: children.slice(0, limit).map((id) => tree.nodeById.get(id)?.label ?? '').filter(Boolean),
+    total: children.length,
+  };
+}

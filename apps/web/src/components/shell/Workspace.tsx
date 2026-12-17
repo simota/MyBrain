@@ -144,7 +144,9 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
       case 'search':
       case 'memo':
       case 'settings':
-        // View/drawer toggles: clicking the active one closes it, otherwise switch drawer.
+        // View/drawer toggles: clicking the active one closes it, otherwise switch drawer. One side
+        // sheet at a time, so the export sheet makes way rather than leaving a sliver of map between them.
+        setExportOpen(false);
         setNavDrawer((current) => (current === id ? null : id));
         return;
     }
@@ -190,6 +192,11 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
     if (ideaMap.startTheme(themeInput)) onThemeStarted?.();
   }
 
+  function openExport() {
+    setNavDrawer(null);
+    setExportOpen(true);
+  }
+
   const togglePanelCollapsed = useCallback(() => setPanelCollapsed((current) => !current), []);
   useWorkspaceShortcuts({ ...ideaMap, deleteSelectedNode: () => deleteNode(ideaMap.selectedNode.id) }, { enabled: ideaMap.hasStarted, onTogglePanel: togglePanelCollapsed, onToggleCollapse: toggleCollapse });
 
@@ -200,6 +207,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
           event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
       if (isEditableTarget(event.target) || isCanvasConnecting() || document.querySelector('[role="dialog"], dialog[open]')) return;
       event.preventDefault();
+      setExportOpen(false);
       setNavDrawer('search');
       document.querySelector<HTMLInputElement>('.nav-drawer-search')?.focus();
     }
@@ -234,7 +242,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
           onBackToHome={onBackToHome}
           structure={structure}
           onSelectStructure={selectStructure}
-          onOpenExport={ideaMap.hasStarted ? () => setExportOpen(true) : undefined}
+          onOpenExport={ideaMap.hasStarted ? openExport : undefined}
           workspaceControlsVisible={ideaMap.hasStarted}
           onSyncNow={ideaMap.hasStarted ? ideaMap.syncNow : undefined}
           syncStatus={ideaMap.remoteSaveStatus}
@@ -253,6 +261,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
         <main
           className={['workspace', isFullscreen ? 'fullscreen' : ''].join(' ').trim()}
           data-panel-collapsed={!isFullscreen && panelCollapsed ? 'true' : undefined}
+          data-sheet-open={!isFullscreen && navDrawer ? 'start' : undefined}
         >
         {isFullscreen ? null : <SlimNav activeItem={activeNav} onSelect={handleNavSelect} memoCount={ideaMap.selectedNodeComments.filter((comment) => comment.scope !== 'mcp').length} />}
 
@@ -301,6 +310,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
         <MindMapCanvas
           circuitLinks={theme === 'hacker'}
           searchJump={searchJump}
+          coveringSheet={isFullscreen ? null : navDrawer ?? (exportOpen ? 'export' : null)}
           nodes={ideaMap.nodes}
           connections={ideaMap.connections}
           selectedNode={ideaMap.selectedNode}

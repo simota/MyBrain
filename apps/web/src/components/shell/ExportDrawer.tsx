@@ -113,6 +113,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
   return (
     <aside
       className="export-drawer"
+      data-covers-canvas
       aria-label="出力ドロワー"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
