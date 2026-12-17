@@ -24,7 +24,7 @@ export const withinTextLimit = (value: string, max: number) => [...value].length
 const count = (value: number) => value.toLocaleString('en-US');
 /** The editor's messages for each limit, worded once so the numbers always match the limits. */
 export const LIMIT_MESSAGES = {
-  draftSize: `キャンバス全体の保存上限（${MAX_DRAFT_JSON_BYTES / 1024 / 1024} MiB）を超えています。`,
+  draftSize: `マップ全体の保存上限（${MAX_DRAFT_JSON_BYTES / 1024 / 1024} MiB）を超えています。`,
   markdown: `本文はUTF-8で${count(DRAFT_LIMITS.markdownBytes)}バイト以内にしてください。`,
   connections: `接続線は最大${count(DRAFT_LIMITS.connections)}本です。`,
   comment: `コメントは${count(DRAFT_LIMITS.commentBytes)} UTF-8バイト以内です。`,

@@ -390,7 +390,7 @@ describe('MindMapNode canvas detail display', () => {
     expect(screen.getByRole('button')).toHaveTextContent('<script>alert(1)</script>です');
   });
 
-  test('renders all markdown blocks for an unselected detailed node', () => {
+  test('renders the opening markdown blocks of a detailed node and points to the rest', () => {
     const handlers = {
       onSelect: vi.fn(),
       onPointerDown: vi.fn(),
@@ -426,7 +426,9 @@ describe('MindMapNode canvas detail display', () => {
     expect(screen.getByText('最初の未完了')).toBeInTheDocument();
     expect(screen.getByText('二番目の未完了')).toBeInTheDocument();
     expect(screen.getByText('本文ブロック')).toBeInTheDocument();
-    expect(screen.getByText('引用ブロック')).toBeInTheDocument();
+    // The whole note is read in the Thinking Panel; the card says that it goes on.
+    expect(screen.queryByText('引用ブロック')).not.toBeInTheDocument();
+    expect(screen.getByText('続きは本文で')).toBeInTheDocument();
   });
 
   test('title editing does not expose a description editor', async () => {

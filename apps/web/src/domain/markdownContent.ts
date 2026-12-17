@@ -31,3 +31,32 @@ export function markdownPlainText(body: string): string[] {
       .trim())
     .filter(Boolean);
 }
+
+export interface MarkdownExcerpt { body: string; truncated: boolean }
+
+/**
+ * The opening of a note, for a map card. A card that carried a whole note turned a large map into a
+ * wall of small text and buried its structure; the full note stays readable and editable in the
+ * Thinking Panel. Cuts at line ends only, and closes a code fence it would otherwise leave open.
+ */
+export function markdownExcerpt(body: string, limits = { lines: 4, chars: 160 }): MarkdownExcerpt {
+  const lines = body.split(/\r?\n/);
+  const kept: string[] = [];
+  let textLines = 0;
+  let chars = 0;
+  let inFence = false;
+  for (const line of lines) {
+    const text = line.trim();
+    if (text) {
+      if (textLines >= limits.lines || (textLines > 0 && chars + text.length > limits.chars)) {
+        if (inFence) kept.push('```');
+        return { body: kept.join('\n').trimEnd(), truncated: true };
+      }
+      textLines += 1;
+      chars += text.length;
+      if (text.startsWith('```')) inFence = !inFence;
+    }
+    kept.push(line);
+  }
+  return { body, truncated: false };
+}

@@ -95,7 +95,15 @@ export function useCanvasLibrary() {
   const activeId = useRef<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<LocalIdeaMapDraft | null>(null);
   const [activeDraftVersion, setActiveDraftVersion] = useState(0);
-  const [pendingCanvasId, setPendingCanvasId] = useState<string | null>(null);
+  const [pendingCanvasId, setPendingCanvasIdState] = useState<string | null>(null);
+  // A map whose theme has not been written yet lives only in memory: closing or reloading the page on
+  // the "new map" form must not leave an empty, untitled map in the list or on the server.
+  const pendingId = useRef<string | null>(null);
+  function setPendingCanvasId(next: string | null | ((current: string | null) => string | null)) {
+    const value = typeof next === 'function' ? next(pendingId.current) : next;
+    pendingId.current = value;
+    setPendingCanvasIdState(value);
+  }
   const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
   const [lastMcpMapChange, setLastMcpMapChange] = useState<MapChangeEvent | null>(null);
   const refreshInFlight = useRef(false);
@@ -107,13 +115,14 @@ export function useCanvasLibrary() {
     const next = change(entriesRef.current);
     entriesRef.current = next;
     setCanvases(next);
+    const pending = pendingId.current;
     for (const entry of next) {
-      if (before.find((item) => item.id === entry.id) !== entry) storage.write(entry, drafts.current.get(entry.id));
+      if (entry.id !== pending && before.find((item) => item.id === entry.id) !== entry) storage.write(entry, drafts.current.get(entry.id));
     }
     for (const entry of before) {
-      if (!next.some((item) => item.id === entry.id)) storage.write({ ...entry, deleted: true, deletionComplete: true }, undefined);
+      if (entry.id !== pending && !next.some((item) => item.id === entry.id)) storage.write({ ...entry, deleted: true, deletionComplete: true }, undefined);
     }
-    storage.mirrorIndex(next);
+    storage.mirrorIndex(pending ? next.filter((entry) => entry.id !== pending) : next);
     setStorageError(storage.error);
   }
 
@@ -151,7 +160,7 @@ export function useCanvasLibrary() {
   }
 
   function queueFor(id: string): MapSaveQueue | undefined {
-    if (!client) return;
+    if (!client || id === pendingId.current) return;
     const existing = queues.current.get(id);
     if (existing) return existing;
     const entry = entriesRef.current.find((item) => item.id === id);
@@ -201,13 +210,17 @@ export function useCanvasLibrary() {
     if (!changed && followingPeers.current.has(id)) return;
     if (changed) followingPeers.current.delete(id);
     drafts.current.set(id, draft);
+    // Writing the theme turns the in-memory map into a saved one: the update below stores it, and it is
+    // sent at once, as a map created by import is.
+    const started = draft.hasStarted && pendingId.current === id;
+    if (started) setPendingCanvasId(null);
     updateEntries((items) => items.map((item) => item.id === id ? {
       ...item, title: draft.theme.trim() || UNTITLED_CANVAS_TITLE, nodeCount: draft.nodes.length,
       updatedAt: changed || touch ? Date.now() : item.updatedAt, dirty: changed || item.dirty === true,
     } : item));
     if (activeId.current === id) setActiveDraft(draft);
-    if (draft.hasStarted) setPendingCanvasId((current) => current === id ? null : current);
     if (!followingPeers.current.has(id) && (changed || entry.dirty || !entry.remoteMapId)) queueFor(id)?.enqueue(draft);
+    if (started) void syncCanvas(id);
   }
 
   async function refreshRemoteMaps() {
@@ -267,6 +280,7 @@ export function useCanvasLibrary() {
   }
 
   async function syncCanvas(id: string, claim = false) {
+    if (id === pendingId.current) return;
     if (claim) followingPeers.current.delete(id);
     if (followingPeers.current.has(id)) return;
     const entry = entriesRef.current.find((item) => item.id === id);
@@ -338,10 +352,16 @@ export function useCanvasLibrary() {
     if (activeId.current) void queues.current.get(activeId.current)?.flush();
     navigation.current += 1;
     const id = crypto.randomUUID();
+    // An earlier map that never got its theme is dropped rather than kept half-made.
+    const abandoned = pendingId.current;
+    if (abandoned) {
+      updateEntries((items) => items.filter((item) => item.id !== abandoned));
+      drafts.current.delete(abandoned);
+    }
+    setPendingCanvasId(pending ? id : null);
     drafts.current.set(id, draft);
     updateEntries((items) => [{ ...entryFromDraft(id, draft), dirty: true }, ...items]);
     setActive(id, draft);
-    setPendingCanvasId(pending ? id : null);
     void syncCanvas(id);
     return id;
   }
@@ -375,6 +395,14 @@ export function useCanvasLibrary() {
   }
 
   async function deleteCanvas(id: string) {
+    if (id === pendingId.current) {
+      // Never stored or sent anywhere, so there is nothing to tombstone.
+      updateEntries((items) => items.filter((item) => item.id !== id));
+      drafts.current.delete(id);
+      setPendingCanvasId(null);
+      if (activeId.current === id) goHome();
+      return;
+    }
     followingPeers.current.delete(id);
     updateEntries((items) => items.map((item) => item.id === id ? { ...item, deleted: true } : item));
     setRecoveries((items) => items.filter((item) => item.id !== id));
@@ -472,7 +500,6 @@ export function useCanvasLibrary() {
     canCreateCanvas: true,
     createCanvas: () => addCanvas(blankDraft(), true),
     openCanvas, goHome, cancelActiveCanvasCreation,
-    markActiveCanvasStarted: () => setPendingCanvasId(null),
     renameCanvas, deleteCanvas, importCanvasExport, syncStatusById,
     recordActiveDraft,
     syncActiveCanvas: () => activeCanvasId ? syncCanvas(activeCanvasId, true) : Promise.resolve(),

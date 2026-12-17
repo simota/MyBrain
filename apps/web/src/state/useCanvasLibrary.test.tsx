@@ -50,6 +50,8 @@ describe('useCanvasLibrary', () => {
     const { result, unmount } = renderHook(() => useCanvasLibrary());
     let id = '';
     act(() => { id = result.current.createCanvas(); });
+    // The map is first sent when its theme is written; the edit after it lands while that import is out.
+    act(() => result.current.recordActiveDraft(draft('最初のテーマ')));
     act(() => result.current.recordActiveDraft(draft('編集中のテーマ')));
     await act(async () => imported.resolve(jsonResponse({ map_id: 'remote-1', revision: 1 })));
     expect(result.current.activeCanvasId).toBe(id);
@@ -72,6 +74,7 @@ describe('useCanvasLibrary', () => {
     const { result, unmount } = renderHook(() => useCanvasLibrary());
     let id = '';
     act(() => { id = result.current.createCanvas(); });
+    act(() => result.current.recordActiveDraft(draft('最初のテーマ')));
     await waitFor(() => expect(result.current.syncStatusById[id]).toBe('failed'));
     act(() => result.current.recordActiveDraft(draft('応答消失後の編集')));
     await act(async () => result.current.syncActiveCanvas());
@@ -146,6 +149,7 @@ describe('useCanvasLibrary', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://example.test/v1/maps', expect.anything()));
     let id = '';
     act(() => { id = result.current.createCanvas(); });
+    act(() => result.current.recordActiveDraft(draft('無題のキャンバス')));
     await act(async () => listed.resolve(jsonResponse({ maps: [{ id: 'remote-1', title: '無題のキャンバス', revision: 1 }] })));
     expect(result.current.canvases.map((entry) => entry.id)).toEqual([id]);
     await act(async () => imported.resolve(jsonResponse({ map_id: 'remote-1', revision: 1 })));
@@ -166,6 +170,7 @@ describe('useCanvasLibrary', () => {
     const { result, unmount } = renderHook(() => useCanvasLibrary());
     let id = '';
     act(() => { id = result.current.createCanvas(); });
+    act(() => result.current.recordActiveDraft(draft('無題のキャンバス')));
     await waitFor(() => expect(result.current.syncStatusById[id]).toBe('failed'));
     await act(async () => window.dispatchEvent(new Event('online')));
     expect(result.current.canvases.map((entry) => entry.id)).toEqual([id]);
@@ -191,7 +196,21 @@ describe('useCanvasLibrary', () => {
     unmount();
   });
 
-  test('deletes an import that succeeds after creation was canceled', async () => {
+  test('never stores or sends a new map whose theme was not written', async () => {
+    const fetchMock = vi.fn(async (_url: string) => jsonResponse({ maps: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const first = renderHook(() => useCanvasLibrary());
+    act(() => { first.result.current.createCanvas(); });
+    await act(async () => window.dispatchEvent(new Event('online')));
+    // Leaving the "new map" form by closing or reloading the page.
+    first.unmount();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith(':import-local-draft'))).toBe(false);
+    const second = renderHook(() => useCanvasLibrary());
+    expect(second.result.current.canvases).toHaveLength(0);
+    second.unmount();
+  });
+
+  test('deletes an import that succeeds after the new map was deleted', async () => {
     const imported = deferred<Response>();
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       if (url.endsWith(':import-local-draft')) return imported.promise;
@@ -200,8 +219,10 @@ describe('useCanvasLibrary', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     const { result, unmount } = renderHook(() => useCanvasLibrary());
-    act(() => { result.current.createCanvas(); });
-    await act(async () => result.current.cancelActiveCanvasCreation());
+    let id = '';
+    act(() => { id = result.current.createCanvas(); });
+    act(() => result.current.recordActiveDraft(draft('すぐ消すテーマ')));
+    await act(async () => result.current.deleteCanvas(id));
     await act(async () => imported.resolve(jsonResponse({ map_id: 'remote-1', revision: 1 })));
     expect(fetchMock).toHaveBeenCalledWith('http://example.test/v1/maps/remote-1', expect.objectContaining({ method: 'DELETE' }));
     expect(result.current.canvases).toHaveLength(0);
@@ -218,6 +239,7 @@ describe('useCanvasLibrary', () => {
     const { result, unmount } = renderHook(() => useCanvasLibrary());
     let id = '';
     act(() => { id = result.current.createCanvas(); });
+    act(() => result.current.recordActiveDraft(draft('無題のキャンバス')));
     await waitFor(() => expect(result.current.syncStatusById[id]).toBe('failed'));
     available = true;
     await act(async () => window.dispatchEvent(new Event('online')));
@@ -271,6 +293,7 @@ describe('useCanvasLibrary', () => {
 
     await waitFor(() => expect(result.current.activeCanvasId).toBe(createdId));
     expect(result.current.activeDraft?.hasStarted).toBe(false);
+    act(() => result.current.recordActiveDraft(draft('DBに送れないテーマ')));
     await waitFor(() => expect(result.current.syncStatusById[createdId]).toBe('failed'));
     expect(result.current.canCreateCanvas).toBe(true);
 

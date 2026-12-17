@@ -51,9 +51,11 @@ describe('draft recovery and independent tab writes', () => {
     act(() => result.current.recordActiveDraft(draft('editing')));
     await act(async () => result.current.syncActiveCanvas());
     await waitFor(() => expect(result.current.activeSaveStatus).toBe('synced'));
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true);
+    act(() => result.current.recordActiveDraft(draft('edited')));
+    await act(async () => result.current.syncActiveCanvas());
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true));
     expect(result.current.storageError).toBeTruthy();
-    expect(result.current.recoveryBackups.some((backup) => backup.raw.includes('editing'))).toBe(true);
+    expect(result.current.recoveryBackups.some((backup) => backup.raw.includes('edited'))).toBe(true);
     unmount();
   });
 

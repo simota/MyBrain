@@ -10,8 +10,9 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from 'react';
+import { focusSelectedCardNextFrame } from './selectedCard';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
-import { normalizeMarkdownContent } from '../../domain/markdownContent';
+import { markdownExcerpt, normalizeMarkdownContent } from '../../domain/markdownContent';
 import type { IdeaNode } from '../../domain/types';
 import { deriveNodeDisplayMarker, effectiveTone, isRootNode } from '../../domain/nodeContent';
 import { depthNodeVars } from '../../theme/depthStyle';
@@ -142,6 +143,7 @@ export const MindMapNode = memo(function MindMapNode({
   const eyebrow = displayMarker.label ? displayMarker : null;
   const leadingIcon = node.icon ?? (displayMarker.source === 'markdown' ? displayMarker.icon : null);
   const markdownBody = normalizeMarkdownContent(node.markdownContent).body.trim();
+  const noteExcerpt = showDetails && markdownBody ? markdownExcerpt(markdownBody) : null;
   const description = node.description?.trim();
   const sizingVars = nodeSizingVars(node, sizedAsFocus, { showDetails });
   // Colour carries meaning — the user's tone, else the type's default tone — via the tone class;
@@ -177,7 +179,11 @@ export const MindMapNode = memo(function MindMapNode({
 
   function cancelEdit() {
     setEditing(null);
-    if (editing?.isNew) onCancelCreation?.(node.id);
+    if (editing?.isNew) {
+      onCancelCreation?.(node.id);
+      // This card is gone; the keyboard goes back to the card that was selected before it.
+      focusSelectedCardNextFrame({ preventScroll: true });
+    }
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -283,9 +289,10 @@ export const MindMapNode = memo(function MindMapNode({
         )}
       </span>
       {!isEditing && highlightAsMcp ? <span className="node-origin-badge" aria-label="MCP由来のAIノード">MCP</span> : null}
-      {showDetails && markdownBody ? (
-        <div className="node-description">
-          <MarkdownPreview body={markdownBody} className="node-markdown-preview" />
+      {noteExcerpt ? (
+        <div className={`node-description${noteExcerpt.truncated ? ' is-excerpt' : ''}`}>
+          <MarkdownPreview body={noteExcerpt.body} className="node-markdown-preview" />
+          {noteExcerpt.truncated ? <span className="node-note-more">続きは本文で</span> : null}
         </div>
       ) : showDetails && description ? (
         <small className="node-description">{description}</small>

@@ -200,12 +200,31 @@ describe('App behavior', () => {
     await renderNewCanvas();
 
     expect(screen.getByLabelText('思考テーマ')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'マップを作る' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'キャンセル' })).toBeInTheDocument();
     expect(screen.queryByLabelText('表示する階層')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '詳細' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '出力' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('思考キャンバス領域')).not.toBeInTheDocument();
+  });
+
+  test('says next to the theme field why a map was not made, and lets the user fix it there', async () => {
+    const user = await renderNewCanvas();
+    const field = screen.getByLabelText('思考テーマ');
+
+    await user.click(screen.getByRole('button', { name: 'マップを作る' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('考えたいテーマを書いてから');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveFocus();
+
+    await user.type(field, 'あ'.repeat(121));
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('120文字以内にしてください（いま121文字）');
+    expect(screen.getByLabelText('思考テーマ')).toBeInTheDocument();
+
+    await user.keyboard('{Backspace}');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByLabelText('思考テーマ')).not.toBeInTheDocument();
   });
 
   test('cancels theme creation and returns to the canvas home', async () => {
@@ -593,6 +612,8 @@ describe('App behavior', () => {
 
     expect(document.querySelectorAll('.map-node')).toHaveLength(count);
     expect(document.querySelector('[data-node-id="sales"]')).toHaveAttribute('aria-pressed', 'true');
+    // The keyboard stays on the map, so the next Tab or Enter acts on the card that was selected.
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-node-id="sales"]')));
   });
 
   test('finds folded Markdown with a full-width query and returns focus to the revealed card', async () => {

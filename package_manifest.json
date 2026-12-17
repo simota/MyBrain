@@ -184,6 +184,7 @@
     "apps/web/src/domain/exportContent.ts",
     "apps/web/src/domain/hypothesis.test.ts",
     "apps/web/src/domain/hypothesis.ts",
+    "apps/web/src/domain/markdownContent.test.ts",
     "apps/web/src/domain/markdownContent.ts",
     "apps/web/src/domain/nodeContent.test.ts",
     "apps/web/src/domain/nodeFactory.test.ts",

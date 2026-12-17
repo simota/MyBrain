@@ -47,7 +47,7 @@ describe('NavDrawer memo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'メモを削除' }));
 
     expect(props.onDeleteNodeComment).toHaveBeenCalledWith('memo-1');
-    expect(screen.getByRole('status')).toHaveTextContent('メモを削除しました。キャンバスの「元に戻す」');
+    expect(screen.getByRole('status')).toHaveTextContent('メモを削除しました。マップの「元に戻す」');
   });
 
   test('says nothing when the deletion was refused', async () => {

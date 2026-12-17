@@ -19,9 +19,9 @@ describe('DataRecoveryPanel', () => {
     expect(screen.getByText(recovery.reason)).toBeInTheDocument();
     expect(screen.getByLabelText('復元するJSON')).toHaveValue(recovery.raw);
 
-    await userEvent.click(screen.getByRole('button', { name: '別のキャンバスに復元' }));
+    await userEvent.click(screen.getByRole('button', { name: '別のマップとして復元' }));
     expect(onRecover).toHaveBeenCalledWith(recovery.raw);
-    expect(screen.getByRole('status')).toHaveTextContent('別のキャンバスに復元しました。');
+    expect(screen.getByRole('status')).toHaveTextContent('別のマップとして復元しました。');
   });
 
   test('keeps the editor open and shows the reason when recovery is refused', async () => {
@@ -29,7 +29,7 @@ describe('DataRecoveryPanel', () => {
     render(<DataRecoveryPanel storageError={null} recoveries={[recovery]} backups={[]} onRecover={onRecover} onDiscard={vi.fn()} theme="default" />);
 
     await userEvent.click(screen.getByRole('button', { name: '確認・修正' }));
-    await userEvent.click(screen.getByRole('button', { name: '別のキャンバスに復元' }));
+    await userEvent.click(screen.getByRole('button', { name: '別のマップとして復元' }));
 
     expect(screen.getByRole('status')).toHaveTextContent('親ノードの参照が循環しています。');
     expect(screen.getByLabelText('復元するJSON')).toBeInTheDocument();

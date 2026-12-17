@@ -180,8 +180,8 @@ function ThoughtIllustration() {
 
 function libraryStatusMessage(status: CanvasSyncStatus | undefined, canCreate: boolean): string {
   if (!canCreate || status === 'unconfigured') return 'ローカルDBに接続できません。デスクトップアプリを再起動してください。';
-  if (status === 'failed') return 'キャンバスを作成できませんでした。ローカルDBの起動状態を確認して、もう一度試してください。';
-  if (status === 'syncing') return 'キャンバスを作成しています。';
+  if (status === 'failed') return 'マップを作成できませんでした。ローカルDBの起動状態を確認して、もう一度試してください。';
+  if (status === 'syncing') return 'マップを作成しています。';
   return '';
 }
 

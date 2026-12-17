@@ -1542,6 +1542,15 @@
   }
 }
 
+/* With the Thinking Panel open as a bottom sheet, a phone's map is a strip between the top controls
+   and the dock; the minimap button sat on its cards (and on the selected card's add handle). It comes
+   back when the sheet is closed, the state in which the whole map is looked over. */
+@media (max-width: 760px) {
+  .workspace:not([data-panel-collapsed], .fullscreen) .map-overview {
+    display: none;
+  }
+}
+
 /* The dock is wider where its names are written out, so the minimap button sits above it. */
 @media (max-width: 1000px) {
   .map-overview {
@@ -1571,6 +1580,28 @@
     width: 100%;
   }
 
+  /* Two compact columns: stacked full-size cards pushed "マップを作る" two screens down on a phone. */
+  .structure-choice {
+    gap: var(--space-2);
+  }
+
+  .theme-form .structure-choice-card {
+    align-content: start;
+    padding: var(--space-3);
+  }
+
+  .structure-choice-card svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .structure-choice-description {
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+  }
+}
+
+@media (max-width: 340px) {
   .structure-choice {
     grid-template-columns: 1fr;
   }
