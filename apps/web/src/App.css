@@ -2349,6 +2349,15 @@ button {
   font-size: var(--text-sm);
 }
 
+/* Every empty child repeated "概要を追加", so a list of new branches read as a column of the same hint.
+   With a pointer the hint shows on the row being pointed at or edited; the field keeps its line, so
+   nothing shifts. Touch screens keep it, since there it is the only sign the field is editable. */
+@media (hover: hover) {
+  .child-node-editor:not(:hover, :focus-within) .child-node-description::placeholder {
+    color: transparent;
+  }
+}
+
 .node-detail-list .child-node-fields textarea:hover {
   border-color: var(--panel-input-border, var(--color-control-border));
 }
@@ -3385,9 +3394,12 @@ button {
     bottom: calc(min(45dvh, 420px) + 92px);
   }
 
+  /* Full width like the export sheet: a 280px drawer left a sliver of clipped cards and half-hidden
+     controls that could not be used. Choosing a search result closes it and returns to the map. */
   .nav-drawer {
     left: 56px;
-    width: min(280px, calc(100% - 56px));
+    right: 0;
+    width: auto;
   }
 
   .export-drawer,
