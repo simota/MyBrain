@@ -803,14 +803,24 @@ fn update_node_position_schema() -> Value {
             "position": {
                 "type": "object",
                 "additionalProperties": false,
+                "description": "Percent of the logical canvas (100 = one screen width or height at zoom 1), measured from the named edge to the card's near edge. Write \"42%\"; a number, \"42\" or \"42px\" is read as the same percent and stored as \"42%\".",
                 "properties": {
-                    "left": { "type": ["string", "number"] },
-                    "right": { "type": ["string", "number"] },
-                    "top": { "type": ["string", "number"] },
-                    "bottom": { "type": ["string", "number"] }
+                    "left": coordinate_schema(),
+                    "right": coordinate_schema(),
+                    "top": coordinate_schema(),
+                    "bottom": coordinate_schema()
                 }
             }
         }
+    })
+}
+
+fn coordinate_schema() -> Value {
+    json!({
+        "oneOf": [
+            { "type": "string", "pattern": r"^-?\d+(\.\d+)?(%|px)?$" },
+            { "type": "number" }
+        ]
     })
 }
 
@@ -917,12 +927,7 @@ fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
             display_label: None,
             r#type: Some("root".to_string()),
             description: Some(String::new()),
-            position: LocalNodePosition {
-                left: Some(crate::models::CssCoordinate::String("50%".to_string())),
-                right: None,
-                top: Some(crate::models::CssCoordinate::String("10%".to_string())),
-                bottom: None,
-            },
+            position: LocalNodePosition::at(50.0, 10.0),
             parent_id: None,
             created_by: "ai".to_string(),
             tone: None,
@@ -998,16 +1003,10 @@ fn append_nodes_and_edges(
             display_label: None,
             r#type: Some(input.r#type.unwrap_or_else(|| "idea".to_string())),
             description: Some(input.description.unwrap_or_default()),
-            position: LocalNodePosition {
-                left: Some(crate::models::CssCoordinate::Number(
-                    20.0 + (index % 5) as f64 * 15.0,
-                )),
-                right: None,
-                top: Some(crate::models::CssCoordinate::Number(
-                    30.0 + (index / 5) as f64 * 15.0,
-                )),
-                bottom: None,
-            },
+            position: LocalNodePosition::at(
+                20.0 + (index % 5) as f64 * 15.0,
+                30.0 + (index / 5) as f64 * 15.0,
+            ),
             parent_id: Some(parent_id),
             created_by: "ai".to_string(),
             tone: None,
@@ -1106,12 +1105,7 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
                 position: rich
                     .and_then(|value| value.get("position"))
                     .and_then(|value| serde_json::from_value(value.clone()).ok())
-                    .unwrap_or(LocalNodePosition {
-                        left: Some(crate::models::CssCoordinate::Number(node.position_x)),
-                        right: None,
-                        top: Some(crate::models::CssCoordinate::Number(node.position_y)),
-                        bottom: None,
-                    }),
+                    .unwrap_or_else(|| LocalNodePosition::at(node.position_x, node.position_y)),
                 parent_id: node
                     .parent_id
                     .as_ref()
@@ -1157,12 +1151,7 @@ fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
             display_label: None,
             r#type: Some("root".to_string()),
             description: Some(String::new()),
-            position: LocalNodePosition {
-                left: Some(crate::models::CssCoordinate::String("50%".to_string())),
-                right: None,
-                top: Some(crate::models::CssCoordinate::String("10%".to_string())),
-                bottom: None,
-            },
+            position: LocalNodePosition::at(50.0, 10.0),
             parent_id: None,
             created_by: "user".to_string(),
             tone: None,
@@ -1848,6 +1837,89 @@ mod tests {
                 .and_then(Value::as_array)
                 .map(|items| items.len()),
             Some(1)
+        );
+    }
+
+    /// AI-written nodes must reach every client as canvas percentages: the web draws a JSON number
+    /// as CSS pixels and its editing math ignores it, so a numeric position used to put AI nodes in
+    /// the corner and make the first drag jump (node_position_contract.md).
+    #[test]
+    fn ai_written_positions_are_stored_as_canvas_percentages() {
+        let db = Db::open("file::memory:", false).expect("test db");
+        let events = EventBus::new();
+        let context = Arc::new(Mutex::new(None));
+        let runtime = test_runtime();
+        let stored_position = |map_id: &str, node_id: &str| {
+            let document = db.get_map(&runtime.subject, map_id).unwrap().unwrap();
+            let node = document
+                .nodes
+                .into_iter()
+                .find(|node| node.local_id.as_deref() == Some(node_id))
+                .unwrap();
+            (
+                node.rich_content_json.unwrap()["position"].clone(),
+                node.position_x,
+            )
+        };
+
+        let created = call_tool(
+            &db,
+            &events,
+            &context,
+            &runtime,
+            "create_map_from_ai_session",
+            json!({ "title": "営業支援", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }] }),
+        )
+        .expect("created map");
+        let map_id = created["map_id"].as_str().unwrap().to_string();
+        assert_eq!(
+            stored_position(&map_id, "root").0,
+            json!({ "left": "50%", "top": "10%" })
+        );
+        assert_eq!(
+            stored_position(&map_id, "a").0,
+            json!({ "left": "20%", "top": "30%" })
+        );
+        assert_eq!(
+            stored_position(&map_id, "b").0,
+            json!({ "left": "35%", "top": "30%" })
+        );
+
+        let moved = call_tool(
+            &db,
+            &events,
+            &context,
+            &runtime,
+            "update_node_position",
+            json!({
+                "mapId": map_id.clone(),
+                "nodeId": "a",
+                "expectedRevision": created["revision"],
+                "position": { "left": 64, "top": "42px" }
+            }),
+        )
+        .expect("numbers and px are read as percent");
+        assert_eq!(
+            stored_position(&map_id, "a"),
+            (json!({ "left": "64%", "top": "42%" }), 64.0)
+        );
+
+        let refused = call_tool(
+            &db,
+            &events,
+            &context,
+            &runtime,
+            "update_node_position",
+            json!({
+                "mapId": map_id.clone(),
+                "nodeId": "a",
+                "expectedRevision": moved["revision"],
+                "position": { "left": "calc(50% - 10px)" }
+            }),
+        );
+        assert!(
+            refused.is_err(),
+            "a coordinate outside the contract is a schema error"
         );
     }
 }

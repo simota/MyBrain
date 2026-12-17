@@ -391,7 +391,7 @@ struct DesktopCurrentMapContextRequest {
     selected_node_label: String,
     selected_node_description: Option<String>,
     selected_node_markdown_body: Option<String>,
-    selected_node_position: Option<Value>,
+    selected_node_position: Option<crate::models::LocalNodePosition>,
     node_count: usize,
     updated_at: String,
 }

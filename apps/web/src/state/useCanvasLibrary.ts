@@ -5,7 +5,7 @@ import { parseIdeaMapExport } from '../domain/exportContent';
 import { isTreeImport, parseTreeImport } from '../domain/treeImport';
 import { mainBranches } from '../domain/treeStructure';
 import { makeRootNode } from '../data/seed';
-import { isLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
+import { isLocalIdeaMapDraft, parseLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
 import { sameDraft } from '../domain/draftJson';
 import { MapSaveQueue } from '../lib/mapSaveQueue';
 import { CanvasStorage, type CanvasIndexEntry } from '../lib/canvasStorage';
@@ -452,7 +452,8 @@ export function useCanvasLibrary() {
     recoverDraft: (raw: string): CanvasImportResult => {
       try {
         const parsed: unknown = JSON.parse(raw);
-        if (isLocalIdeaMapDraft(parsed)) { addCanvas({ ...parsed, hasStarted: true }, false); return { status: 'ok', title: parsed.theme }; }
+        const draft = parseLocalIdeaMapDraft(parsed);
+        if (draft) { addCanvas({ ...draft, hasStarted: true }, false); return { status: 'ok', title: draft.theme }; }
         return importCanvasExport(parsed);
       } catch { return { status: 'invalid', reason: 'JSONの形式を確認してください。' }; }
     },

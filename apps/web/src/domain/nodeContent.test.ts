@@ -37,7 +37,7 @@ describe('effectiveTone', () => {
 });
 
 describe('themeNodeId / isDeletableNode', () => {
-  const at = { left: '0%', top: '0%' };
+  const at = { left: '0%', top: '0%' } as const;
   const theme: IdeaNode = { id: 'theme', label: 'テーマ', type: 'root', createdBy: 'user', position: at };
   const branch: IdeaNode = { id: 'b', label: '枝', type: 'idea', parentId: 'theme', createdBy: 'user', position: at };
   const nestedRoot: IdeaNode = { id: 'r2', label: '別のルート', type: 'root', parentId: 'b', createdBy: 'user', position: at };

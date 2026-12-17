@@ -196,20 +196,105 @@ pub struct LocalNode {
 #[serde(deny_unknown_fields)]
 pub struct LocalNodePosition {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub left: Option<CssCoordinate>,
+    pub left: Option<CanvasPercent>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub right: Option<CssCoordinate>,
+    pub right: Option<CanvasPercent>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub top: Option<CssCoordinate>,
+    pub top: Option<CanvasPercent>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub bottom: Option<CssCoordinate>,
+    pub bottom: Option<CanvasPercent>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(untagged)]
-pub enum CssCoordinate {
-    String(String),
-    Number(f64),
+/// One node coordinate: a percentage of the logical canvas (100 = one screenful at zoom 1), as
+/// defined in docs/specs/node_position_contract.md. It is parsed, not merely checked: every way in
+/// (REST drafts, MCP arguments, stored rows) yields the canonical text `"N%"`, so the web, iOS and
+/// the database never see two spellings of one position. The legacy spellings a JSON number,
+/// `"N"` and `"Npx"` are read as the same number of percent, which is what the canvas editing math,
+/// the `position_x`/`position_y` columns and the export always took them to mean.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CanvasPercent {
+    text: String,
+    value: f64,
+}
+
+/// Coordinates beyond this many percent are refused: they lie ten thousand screens away (the web
+/// canvas clamps its own writes to -400..500), and the bound keeps every value printable as plain
+/// decimal digits in Rust, TypeScript and Swift alike.
+pub const MAX_COORDINATE_PERCENT: f64 = 1_000_000.0;
+
+impl CanvasPercent {
+    /// The canonical coordinate for a number of percent: at most four decimals, no exponent.
+    pub fn from_percent(value: f64) -> Option<Self> {
+        if !value.is_finite() || value.abs() > MAX_COORDINATE_PERCENT {
+            return None;
+        }
+        let fixed = format!("{value:.4}");
+        let digits = fixed.trim_end_matches('0').trim_end_matches('.');
+        let digits = if digits == "-0" { "0" } else { digits };
+        let value = digits.parse().ok()?;
+        Some(Self {
+            text: format!("{digits}%"),
+            value,
+        })
+    }
+
+    /// A coordinate written as text: `"N%"`, `"Npx"` or `"N"`, where N is `-?digits(.digits)?`.
+    /// The digits are kept as written so that canonical text stays byte-for-byte stable.
+    pub fn parse(raw: &str) -> Option<Self> {
+        let digits = raw
+            .strip_suffix('%')
+            .or_else(|| raw.strip_suffix("px"))
+            .unwrap_or(raw);
+        let unsigned = digits.strip_prefix('-').unwrap_or(digits);
+        let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, "0"));
+        let all_digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        if !all_digits(whole) || !all_digits(fraction) {
+            return None;
+        }
+        let value: f64 = digits.parse().ok()?;
+        (value.abs() <= MAX_COORDINATE_PERCENT).then(|| Self {
+            text: format!("{digits}%"),
+            value,
+        })
+    }
+
+    pub fn value(&self) -> f64 {
+        self.value
+    }
+}
+
+impl Serialize for CanvasPercent {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.text)
+    }
+}
+
+impl<'de> Deserialize<'de> for CanvasPercent {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Text(String),
+            Number(f64),
+        }
+        let parsed = match Raw::deserialize(deserializer)? {
+            Raw::Text(raw) => Self::parse(&raw),
+            Raw::Number(number) => Self::from_percent(number),
+        };
+        parsed.ok_or_else(|| serde::de::Error::custom("invalid canvas coordinate"))
+    }
+}
+
+impl LocalNodePosition {
+    /// The `{ left, top }` position every server-authored node uses.
+    pub fn at(left: f64, top: f64) -> Self {
+        Self {
+            left: CanvasPercent::from_percent(left),
+            right: None,
+            top: CanvasPercent::from_percent(top),
+            bottom: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -351,16 +436,6 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
             }
             for item in items {
                 validate_len(item, 1, MAX_LABEL_CHARS)?;
-            }
-        }
-        for value in [
-            &node.position.left,
-            &node.position.right,
-            &node.position.top,
-            &node.position.bottom,
-        ] {
-            if value.is_some() && coordinate_value(value).is_none() {
-                return Err("invalid coordinate".to_string());
             }
         }
         enum_value(
@@ -518,48 +593,21 @@ pub fn to_persistence_document(draft: &LocalIdeaMapDraft) -> PersistenceMapDocum
 }
 
 fn axis_coordinate(position: &LocalNodePosition, horizontal: bool) -> f64 {
-    let start = if horizontal {
-        &position.left
+    let (start, end) = if horizontal {
+        (&position.left, &position.right)
     } else {
-        &position.top
+        (&position.top, &position.bottom)
     };
-    let end = if horizontal {
-        &position.right
-    } else {
-        &position.bottom
-    };
-    if let Some(value) = coordinate_value(start) {
-        return value;
-    }
-    if let Some(value) = coordinate_value(end) {
-        return 100.0 - value;
-    }
-    0.0
-}
-
-fn coordinate_value(value: &Option<CssCoordinate>) -> Option<f64> {
-    match value {
-        Some(CssCoordinate::Number(number)) if number.is_finite() => Some(*number),
-        Some(CssCoordinate::String(raw)) => {
-            static VALID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-                regex::Regex::new(r"^-?\d+(?:\.\d+)?(?:%|px)?$").expect("coordinate pattern")
-            });
-            if !VALID.is_match(raw) {
-                return None;
-            }
-            let trimmed = raw.trim_end_matches('%').trim_end_matches("px");
-            trimmed
-                .parse::<f64>()
-                .ok()
-                .filter(|number| number.is_finite())
-        }
-        _ => None,
+    match (start, end) {
+        (Some(start), _) => start.value(),
+        (None, Some(end)) => 100.0 - end.value(),
+        (None, None) => 0.0,
     }
 }
 
 fn node_rich_content_json(node: &LocalNode) -> Option<Value> {
     let mut map = serde_json::Map::new();
-    // Keep units and end anchors: the numeric DB coordinates alone cannot represent CSS positions.
+    // Keep the end anchors: the numeric DB columns alone cannot say which edge a position measures.
     map.insert(
         "position".to_string(),
         serde_json::to_value(&node.position).expect("position JSON"),
@@ -659,9 +707,9 @@ mod tests {
         let mut cycle = valid.clone();
         cycle.nodes[0].parent_id = Some("child".to_string());
         assert!(validate_draft(&cycle).is_err());
-        let mut position = valid.clone();
-        position.nodes[0].position.left = Some(CssCoordinate::String("bogus".to_string()));
-        assert!(validate_draft(&position).is_err());
+        let mut position = original.clone();
+        position["nodes"][0]["position"]["left"] = serde_json::json!("bogus");
+        assert!(serde_json::from_value::<LocalIdeaMapDraft>(position).is_err());
         let mut extra = original.clone();
         extra["nodes"][0]["extra"] = serde_json::json!(true);
         assert!(serde_json::from_value::<LocalIdeaMapDraft>(extra).is_err());
@@ -684,8 +732,50 @@ mod tests {
                 .rich_content_json
                 .as_ref()
                 .unwrap()["position"]["left"],
-            "100px"
+            "100%"
         );
+    }
+
+    /// The cases every client shares (docs/specs/node_position_contract.md).
+    #[test]
+    fn coordinates_follow_the_shared_position_contract() {
+        use super::*;
+        let cases: Value =
+            serde_json::from_str(include_str!("../../../docs/specs/node_position_cases.json"))
+                .unwrap();
+        assert_eq!(cases["maxPercent"].as_f64(), Some(MAX_COORDINATE_PERCENT));
+        for case in cases["canonical"].as_array().unwrap() {
+            let parsed: CanvasPercent = serde_json::from_value(case["input"].clone())
+                .unwrap_or_else(|_| panic!("accepts {}", case["input"]));
+            assert_eq!(
+                serde_json::to_value(&parsed).unwrap(),
+                case["output"],
+                "{}",
+                case["input"]
+            );
+            let again: CanvasPercent = serde_json::from_value(case["output"].clone()).unwrap();
+            assert_eq!(
+                again, parsed,
+                "canonical text is stable: {}",
+                case["output"]
+            );
+        }
+        for input in cases["rejected"].as_array().unwrap() {
+            assert!(
+                serde_json::from_value::<CanvasPercent>(input.clone()).is_err(),
+                "rejects {input}"
+            );
+        }
+        for case in cases["positions"].as_array().unwrap() {
+            let parsed: LocalNodePosition = serde_json::from_value(case["input"].clone()).unwrap();
+            assert_eq!(serde_json::to_value(&parsed).unwrap(), case["output"]);
+        }
+        for input in cases["rejectedPositions"].as_array().unwrap() {
+            assert!(
+                serde_json::from_value::<LocalNodePosition>(input.clone()).is_err(),
+                "rejects {input}"
+            );
+        }
     }
 
     #[test]

@@ -54,8 +54,6 @@ final class IdeaMapEditorTests: XCTestCase {
     XCTAssertEqual(node.position, .percent(left: -20, top: 90))
     XCTAssertEqual(editor.selectedNodeId, node.id)
     XCTAssertTrue(editor.canDelete(node.id), "a standalone idea is not the primary root")
-    XCTAssertFalse(editor.addNode(label: "不正", at: NodePosition(left: .string("calc(1px)"))))
-    XCTAssertEqual(editor.nodes.count, 2)
   }
 
   func testSequenceContinuesFromExistingIds() {

@@ -331,11 +331,11 @@ mod regression_tests {
     }
 
     #[test]
-    fn imports_round_trip_comment_timestamps_and_coordinate_units() {
+    fn imports_round_trip_comment_timestamps_and_store_canonical_coordinates() {
         let db = Db::open("file::memory:", false).unwrap();
         let mut source = draft("backup");
-        source.nodes[0].position.left =
-            Some(crate::models::CssCoordinate::String("100px".to_string()));
+        // A legacy "px" coordinate is read as the same number of percent (node_position_contract.md).
+        source.nodes[0].position.left = crate::models::CanvasPercent::parse("100px");
         source.node_comments[0].created_at = Some("2019-03-04T05:06:07Z".to_string());
         source.node_comments[0].created_at_label = "過去のメモ".to_string();
         let (id, _) = db
@@ -359,8 +359,9 @@ mod regression_tests {
         );
         assert_eq!(
             saved.nodes[0].rich_content_json.as_ref().unwrap()["position"]["left"],
-            "100px"
+            "100%"
         );
+        assert_eq!(saved.nodes[0].position_x, 100.0);
     }
 }
 

@@ -17,8 +17,15 @@ import { deriveNodeDisplayMarker, effectiveTone, isRootNode } from '../../domain
 import { depthNodeVars } from '../../theme/depthStyle';
 import { nodeSizingVars } from './MindMapCanvas.geometry';
 
+/** Where an arranged view draws a card, in CSS pixels; it overrides the stored `node.position`. */
+export interface CardPlacement {
+  left: string;
+  top: string;
+}
+
 interface MindMapNodeProps {
   node: IdeaNode;
+  placement?: CardPlacement;
   depth: number;
   showDetails: boolean;
   isRelated: boolean;
@@ -65,6 +72,7 @@ const nudgeByKey: Record<string, { x: number; y: number }> = {
 // unchanged — memo lets React skip its render entirely via shallow prop equality.
 export const MindMapNode = memo(function MindMapNode({
   node,
+  placement,
   depth,
   showDetails,
   isRelated,
@@ -233,7 +241,7 @@ export const MindMapNode = memo(function MindMapNode({
     <div
       ref={cardRef}
       className={classes}
-      style={{ ...node.position, ...depthNodeVars(depth), ...sizingVars, ...(branchColor ? { '--branch-color': branchColor } as CSSProperties : {}) }}
+      style={{ ...(placement ?? node.position), ...depthNodeVars(depth), ...sizingVars, ...(branchColor ? { '--branch-color': branchColor } as CSSProperties : {}) }}
       role="button"
       tabIndex={-1}
       data-node-id={node.id}

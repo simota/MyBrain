@@ -296,18 +296,25 @@ describe('save retries', () => {
     expect(await client.importLocalDraft({ draft: draft() })).toEqual({ status: 'invalid' });
   });
 
-  test('loads preserved CSS units and comment timestamps into exportable drafts', async () => {
+  test('loads legacy coordinates as canvas percentages and keeps comment timestamps', async () => {
+    // Rows stored before the position contract: a "px" spelling, a number an MCP agent wrote, and
+    // a row with only the numeric columns. All of them mean canvas percent (node_position_contract.md).
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({
       map: { id: 'map', title: 'round trip', revision: 1, selected_node_id: 'db-node' },
       nodes: [{ id: 'db-node', local_id: 'topic', label: 'topic', created_by: 'USER', position_x: 100, position_y: 5,
-        rich_content_json: { position: { left: '100px', bottom: '20px' } } }], edges: [],
+        rich_content_json: { position: { left: '100px', bottom: '20px' } } },
+      { id: 'db-ai', local_id: 'ai', parent_id: 'db-node', label: 'ai', created_by: 'AI', position_x: 20, position_y: 30,
+        rich_content_json: { position: { left: 20, top: 30 } } },
+      { id: 'db-old', local_id: 'old', parent_id: 'db-node', label: 'old', created_by: 'USER', position_x: 35.5, position_y: 45 }], edges: [],
       node_comments: [{ id: 'db-comment', local_id: 'comment', node_id: 'db-node', body: 'old', commenter_label: '自分', scope: 'local_note',
         created_at: '2019-03-04T05:06:07Z', created_at_label: '過去のメモ', created_by: 'USER' }],
     })));
     const loaded = await new HttpPersistenceClient('http://example.test').getMap({ mapId: 'map' });
     expect(loaded.status).toBe('ok');
     if (loaded.status !== 'ok') throw new Error('load failed');
-    expect(loaded.draft.nodes[0].position).toEqual({ left: '100px', bottom: '20px' });
+    expect(loaded.draft.nodes.map((node) => node.position)).toEqual([
+      { left: '100%', bottom: '20%' }, { left: '20%', top: '30%' }, { left: '35.5%', top: '45%' },
+    ]);
     expect(loaded.draft.nodeComments[0]).toMatchObject({ createdAt: '2019-03-04T05:06:07Z', createdAtLabel: '過去のメモ' });
     expect(isLocalIdeaMapDraft(loaded.draft)).toBe(true);
   });

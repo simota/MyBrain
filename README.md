@@ -132,7 +132,7 @@ VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
 
 RESTは許可されたOriginとHostを検証し、POST／PUTと本文のあるコンテキスト削除に `Content-Type: application/json` を要求します。`IDEAMAP_ALLOWED_HOSTS` はホスト名のカンマ区切り（既定 `localhost,127.0.0.1,[::1]`）、`IDEAMAP_CORS_ORIGINS` は追加するOriginのカンマ区切りです。Host設定にはポートを含めません。mock AI ルート（`/v1/maps:generate` など）のレート制限は全ルート共有の 30 リクエスト／60 秒で、`X-Forwarded-For` は信頼しません。エラー応答の `x-request-id` は、送信値が128文字以内の英数字と `-` `_` `.` `:` のみの場合に限り反映し、それ以外はサーバーが UUID を発行します。
 
-保存JSONはドラフト全体で8 MiB、HTTP本文はその値＋4 KiBまでです。ドラフト内の未知のフィールドはインポート時に拒否します。Markdownは原文を保存し、表示時にHTMLをテキスト化し、危険なURLを制限します。座標の `px`／`%` とコメントの `createdAt`／`createdAtLabel` は保存・インポートで保持します。
+保存JSONはドラフト全体で8 MiB、HTTP本文はその値＋4 KiBまでです。ドラフト内の未知のフィールドはインポート時に拒否します。Markdownは原文を保存し、表示時にHTMLをテキスト化し、危険なURLを制限します。ノードの座標は論理キャンバスのパーセントで、保存・送信時は常に `"N%"` に正規化します（旧データの数値・`px` も同じ数のパーセントとして読みます。`docs/specs/node_position_contract.md`）。コメントの `createdAt`／`createdAtLabel` は保存・インポートで保持します。
 
 端末への書き込み失敗時もDB同期を続け、画面の「JSONを保存」からメモリ上の編集を退避できます。復元できないドラフトや別タブとの同時編集は自動で破棄せず、「確認・修正」から元のJSONを出力・修正し、別のキャンバスに復元できます。不要になったデータは「削除」でこの端末から消せます（元に戻せません。保存先に同期済みのマップは残ります）。詳細と回帰検証は[保存とREST保護の修正記録](docs/25_persistence_hardening.md)を参照してください。
 

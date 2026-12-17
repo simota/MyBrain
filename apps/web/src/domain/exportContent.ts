@@ -1,7 +1,8 @@
 import { UNTITLED_CANVAS_TITLE } from '../data/constants';
 import { buildHypothesis } from './hypothesis';
 import { isJsonObject } from './draftJson';
-import { isLocalIdeaMapDraft } from './draftValidation';
+import { parseLocalIdeaMapDraft } from './draftValidation';
+import { percentValue } from './nodePosition';
 import { normalizeMarkdownContent } from './markdownContent';
 import { deriveNodeDisplayMarker } from './nodeContent';
 import type { IdeaNode, MindMapConnection, NodeComment } from './types';
@@ -72,7 +73,8 @@ export function parseIdeaMapExport(value: unknown): ParseExportResult {
   if (value.schemaVersion !== IDEA_MAP_EXPORT_SCHEMA_VERSION) {
     return { status: 'invalid', reason: 'MyBrainのマップではないか、対応していない形式です。schemaVersion が ideamap.export.v1 か ideamap.tree.v1 のJSONを選んでください。' };
   }
-  if (!isJsonObject(value.canvas) || typeof value.canvas.title !== 'string' || !isLocalIdeaMapDraft(value.canvas.document)) {
+  const document = isJsonObject(value.canvas) ? parseLocalIdeaMapDraft(value.canvas.document) : null;
+  if (!isJsonObject(value.canvas) || typeof value.canvas.title !== 'string' || !document) {
     return { status: 'invalid', reason: 'マップの内容が壊れているか、上限を超えているため読み込めません。' };
   }
 
@@ -84,7 +86,7 @@ export function parseIdeaMapExport(value: unknown): ParseExportResult {
       app: { name: 'MyBrain' },
       canvas: {
         title: value.canvas.title,
-        document: value.canvas.document,
+        document,
       },
     },
   };
@@ -548,30 +550,23 @@ function exportNodeHeight(node: IdeaNode): number {
 }
 
 function horizontalAnchorPercent(position: IdeaNode['position']): number {
-  if (typeof position.left === 'string' || typeof position.left === 'number') return positionPercent(position.left, 50);
-  if (typeof position.right === 'string' || typeof position.right === 'number') return 100 - positionPercent(position.right, 50);
+  if (position.left) return percentValue(position.left);
+  if (position.right) return 100 - percentValue(position.right);
   return 50;
 }
 
 function verticalAnchorPercent(position: IdeaNode['position']): number {
-  if (typeof position.top === 'string' || typeof position.top === 'number') return positionPercent(position.top, 50);
-  if (typeof position.bottom === 'string' || typeof position.bottom === 'number') return 100 - positionPercent(position.bottom, 50);
+  if (position.top) return percentValue(position.top);
+  if (position.bottom) return 100 - percentValue(position.bottom);
   return 50;
 }
 
 function hasRightAnchor(position: IdeaNode['position']): boolean {
-  return typeof position.right === 'string' || typeof position.right === 'number';
+  return !position.left && Boolean(position.right);
 }
 
 function hasBottomAnchor(position: IdeaNode['position']): boolean {
-  return typeof position.bottom === 'string' || typeof position.bottom === 'number';
-}
-
-function positionPercent(value: string | number | undefined, fallback: number): number {
-  if (typeof value === 'number') return value;
-  if (typeof value !== 'string') return fallback;
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
+  return !position.top && Boolean(position.bottom);
 }
 
 function escapeXml(value: string): string {

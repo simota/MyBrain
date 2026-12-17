@@ -444,9 +444,9 @@ describe('useIdeaMap', () => {
       hasStarted: true,
       theme: 'BtoB SaaS',
       nodes: [
-        { id: 'root', label: 'BtoB SaaS', type: 'idea' as const, position: { left: '50%', top: '50%' }, createdBy: 'user' as const },
-        { id: 'sales', label: '営業支援', type: 'idea' as const, position: { left: '40%', top: '50%' }, createdBy: 'user' as const },
-        { id: 'faq', label: 'FAQ', type: 'idea' as const, position: { left: '60%', top: '50%' }, createdBy: 'user' as const }
+        { id: 'root', label: 'BtoB SaaS', type: 'idea' as const, position: { left: '50%', top: '50%' } as const, createdBy: 'user' as const },
+        { id: 'sales', label: '営業支援', type: 'idea' as const, position: { left: '40%', top: '50%' } as const, createdBy: 'user' as const },
+        { id: 'faq', label: 'FAQ', type: 'idea' as const, position: { left: '60%', top: '50%' } as const, createdBy: 'user' as const }
       ],
       connections: [],
       nodeComments: [

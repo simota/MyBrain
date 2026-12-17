@@ -73,8 +73,7 @@ public func validateDraft(_ draft: LocalIdeaMapDraft) -> DraftValidationError? {
           optionalText(node.description, max: DraftLimits.description),
           optionalText(node.displayLabel, max: DraftLimits.label),
           optionalText(node.icon, max: DraftLimits.icon),
-          node.parentId.map(validId) ?? true,
-          node.position.isValid else { return .node(node.id) }
+          node.parentId.map(validId) ?? true else { return .node(node.id) }
     if let subitems = node.subitems {
       guard subitems.count <= DraftLimits.subitems,
             subitems.allSatisfy({ text($0, max: DraftLimits.label, min: 1) }) else { return .node(node.id) }

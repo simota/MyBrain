@@ -6,8 +6,8 @@ final class ModelCodingTests: XCTestCase {
   func testDecodesWebDraftAndOmitsAbsentKeysWhenEncoding() throws {
     let json = #"{"version":1,"hasStarted":true,"theme":"t","selectedNodeId":"root","selectedPromptActionId":"mvp_slice","nodes":[{"id":"root","label":"t","position":{"left":"44%","top":12.5},"createdBy":"user"}],"connections":[],"nodeComments":[]}"#
     let draft = try JSONDecoder().decode(LocalIdeaMapDraft.self, from: Data(json.utf8))
-    XCTAssertEqual(draft.nodes[0].position.left, .string("44%"))
-    XCTAssertEqual(draft.nodes[0].position.top, .number(12.5))
+    XCTAssertEqual(draft.nodes[0].position.left, "44%")
+    XCTAssertEqual(draft.nodes[0].position.top, "12.5%", "a JSON number is read as canvas percent")
     XCTAssertEqual(draft.selectedPromptActionId, .mvpSlice)
     let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as? [String: Any])
     let node = try XCTUnwrap((encoded["nodes"] as? [[String: Any]])?.first)
@@ -15,30 +15,49 @@ final class ModelCodingTests: XCTestCase {
     XCTAssertEqual(Set((node["position"] as? [String: Any])?.keys ?? [:].keys), ["left", "top"])
   }
 
-  func testCSSCoordinatePatternAndNumericValue() {
-    XCTAssertTrue(CSSCoordinate.string("-12.5%").isValid)
-    XCTAssertTrue(CSSCoordinate.string("100px").isValid)
-    XCTAssertTrue(CSSCoordinate.string("7").isValid)
-    XCTAssertFalse(CSSCoordinate.string("1e3%").isValid)
-    XCTAssertFalse(CSSCoordinate.string("calc(1px)").isValid)
-    XCTAssertFalse(CSSCoordinate.string("").isValid)
-    XCTAssertFalse(CSSCoordinate.number(.infinity).isValid)
-    XCTAssertEqual(CSSCoordinate.string("-12.5%").numericValue, -12.5)
-    XCTAssertEqual(CSSCoordinate.string("100px").numericValue, 100)
+  /// The cases the server and the web app assert too (docs/specs/node_position_contract.md).
+  func testCoordinatesFollowTheSharedPositionContract() throws {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../../docs/specs/node_position_cases.json").standardizedFileURL
+    let cases = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url), options: .fragmentsAllowed) as? [String: Any])
+    XCTAssertEqual(cases["maxPercent"] as? Double, CanvasPercent.maxPercent)
+    // Each input is decoded on its own, exactly as it would arrive inside a draft.
+    func decode<T: Decodable>(_ type: T.Type, _ value: Any) -> T? {
+      guard let data = try? JSONSerialization.data(withJSONObject: [value], options: .fragmentsAllowed) else { return nil }
+      return (try? JSONDecoder().decode([T].self, from: data))?.first
+    }
+    for item in try XCTUnwrap(cases["canonical"] as? [[String: Any]]) {
+      let input = try XCTUnwrap(item["input"]), output = try XCTUnwrap(item["output"] as? String)
+      let parsed = decode(CanvasPercent.self, input)
+      XCTAssertEqual(parsed?.text, output, "\(input)")
+      XCTAssertEqual(decode(CanvasPercent.self, output), parsed, "canonical text is stable: \(output)")
+      let encoded = try JSONEncoder().encode([parsed])
+      XCTAssertEqual(String(decoding: encoded, as: UTF8.self), "[\"\(output)\"]")
+    }
+    for input in try XCTUnwrap(cases["rejected"] as? [Any]) {
+      XCTAssertNil(decode(CanvasPercent.self, input), "rejects \(input)")
+    }
+    for item in try XCTUnwrap(cases["positions"] as? [[String: Any]]) {
+      let parsed = decode(NodePosition.self, try XCTUnwrap(item["input"]))
+      XCTAssertEqual(parsed, decode(NodePosition.self, try XCTUnwrap(item["output"])))
+      XCTAssertEqual(PersistedMapMapper.position(item["input"]), parsed, "server rows read the same way")
+    }
+    for input in try XCTUnwrap(cases["rejectedPositions"] as? [Any]) {
+      XCTAssertNil(decode(NodePosition.self, input), "rejects \(input)")
+      XCTAssertNil(PersistedMapMapper.position(input), "server rows reject \(input)")
+    }
   }
 
-  func testJSNumberFormatting() {
-    XCTAssertEqual(jsNumber(50), "50")
-    XCTAssertEqual(jsNumber(-0.0), "0")
-    XCTAssertEqual(jsNumber(44.5), "44.5")
-    XCTAssertEqual(NodePosition.percent(left: 3, top: -7).left, .string("3%"))
+  func testAppAuthoredPositionsArePercentages() {
+    XCTAssertEqual(NodePosition.percent(left: 3, top: -7), NodePosition(left: "3%", top: "-7%"))
+    XCTAssertEqual(NodePosition.percent(left: -0.0, top: 44.5), NodePosition(left: "0%", top: "44.5%"))
   }
 
   func testGeometryRoundsLikeJavaScriptAndClampsToBounds() {
     XCTAssertEqual(jsRound(-2.5), -2)
     XCTAssertEqual(jsRound(2.5), 3)
     XCTAssertEqual(pointToPosition(CanvasPoint(x: 9999, y: -9999)), NodePosition.percent(left: 500, top: -300))
-    let anchored = NodePosition(right: .string("10%"), bottom: .string("20%"))
+    let anchored = NodePosition(right: "10%", bottom: "20%")
     XCTAssertEqual(positionToCanvasPoint(anchored, halfSize: CanvasPoint(x: 5, y: 2)), CanvasPoint(x: 80, y: 76))
     XCTAssertEqual(positionToCanvasPoint(NodePosition()), CanvasPoint(x: 50, y: 50))
   }
@@ -96,7 +115,7 @@ final class DomainBehaviourTests: XCTestCase {
     }
     let first = computeAutoLayout(nodes)
     XCTAssertEqual(first["root"], NodePosition.percent(left: 50, top: jsRound(50 - heightPctOf(nodes[0]) / 2)))
-    let lefts = first.values.compactMap { $0.left?.numericValue }
+    let lefts = first.values.compactMap { $0.left?.value }
     XCTAssertTrue(lefts.contains(10) && lefts.contains(90), "branches radiate to both sides")
     let relaid = nodes.map { node -> IdeaNode in var copy = node; copy.position = first[node.id]!; return copy }
     XCTAssertEqual(computeAutoLayout(relaid), first)
@@ -208,7 +227,7 @@ final class CanvasMetricsTests: XCTestCase {
     var node = IdeaNode(id: "n", label: "n", position: .percent(left: 10, top: 20), createdBy: .user, subitems: ["a", "b"])
     XCTAssertEqual(CanvasMetrics.cardHeight(for: node), 56 + 40, accuracy: 0.0001)
     XCTAssertEqual(CanvasMetrics.contentFrame(for: node), ScreenRect(x: 100, y: 140, width: 168, height: 96))
-    node.position = NodePosition(right: .string("10%"), bottom: .string("10%"))
+    node.position = NodePosition(right: "10%", bottom: "10%")
     let frame = CanvasMetrics.contentFrame(for: node)
     XCTAssertEqual(frame.maxX, 900, accuracy: 0.0001, "right: 10% puts the card's right edge at 90%")
     XCTAssertEqual(frame.maxY, 630, accuracy: 0.0001)
