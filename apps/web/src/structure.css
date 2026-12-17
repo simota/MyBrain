@@ -1864,3 +1864,89 @@
     top: 70px;
   }
 }
+
+/* ---- Fullscreen: the canvas gets the screen, its controls shrink to one slim row per edge ---- */
+.workspace.fullscreen .canvas-zoom-controls,
+.workspace.fullscreen .canvas-history-controls {
+  top: var(--space-3);
+  padding: 2px;
+}
+
+.workspace.fullscreen .canvas-zoom-controls { left: var(--space-3); }
+.workspace.fullscreen .canvas-history-controls { left: calc(var(--space-3) + 106px); }
+
+.workspace.fullscreen :is(.canvas-zoom-controls, .canvas-history-controls) button {
+  width: 28px;
+  height: 28px;
+}
+
+.workspace.fullscreen .canvas-zoom-controls .zoom-level {
+  width: auto;
+  min-width: 42px;
+  font-size: var(--text-xs);
+}
+
+.workspace.fullscreen .focus-mode-badge {
+  top: calc(var(--space-3) + 40px);
+  left: var(--space-3);
+}
+
+.workspace.fullscreen .canvas-view-options {
+  top: var(--space-3);
+  right: calc(var(--space-3) + 42px);
+  padding: 2px;
+}
+
+.workspace.fullscreen .canvas-view-options button {
+  min-height: 28px;
+  padding-inline: var(--space-2);
+}
+
+.workspace.fullscreen .structure-dock {
+  bottom: var(--space-3);
+  padding: 2px;
+}
+
+.workspace.fullscreen .structure-dock button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+}
+
+.workspace.fullscreen .structure-dock button :is(span, kbd) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.workspace.fullscreen .map-overview {
+  right: var(--space-3);
+  bottom: var(--space-3);
+}
+
+.workspace.fullscreen .overview-plane {
+  width: 140px;
+  height: clamp(56px, 10vh, 88px);
+}
+
+@media (pointer: coarse) {
+  .workspace.fullscreen .structure-dock button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 400px) {
+  .workspace.fullscreen .structure-dock {
+    width: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .workspace.fullscreen .map-overview {
+    bottom: 64px;
+  }
+}

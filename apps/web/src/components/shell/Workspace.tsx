@@ -368,8 +368,8 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
         </div>
 
           {isFullscreen ? (
-            <button className="fullscreen-exit" type="button" onClick={toggleFullscreen}>
-              通常表示に戻る (Esc)
+            <button className="fullscreen-exit" type="button" aria-label="通常表示に戻る (Esc)" title="通常表示に戻る (Esc)" onClick={toggleFullscreen}>
+              <CanvasControlIcon id="shrink" />
             </button>
           ) : panelCollapsed ? (
             <button
