@@ -8,7 +8,7 @@ import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent'
 import { normalizeMarkdownContent } from '../domain/markdownContent';
 import { isDeletableNode, themeNodeId } from '../domain/nodeContent';
 import { makeNode } from '../domain/nodeFactory';
-import { pointToPosition, positionToCanvasPoint } from '../domain/nodePosition';
+import { isNodePosition, pointToPosition, positionToCanvasPoint } from '../domain/nodePosition';
 import { beforeNext, buildTree, canMoveUnder, descendantIds, nodeSide, type TreeMove } from '../domain/treeStructure';
 import type {
   IdeaNode,
@@ -24,7 +24,7 @@ import {
 } from '../lib/persistence';
 import { getDesktopRuntimeConfig } from '../lib/desktopRuntime';
 import { MapSaveQueue, type MapSaveStatus } from '../lib/mapSaveQueue';
-import { isLocalIdeaMapDraft, MAX_NODES, DRAFT_LIMITS, LIMIT_MESSAGES, withinTextLimit, utf8Bytes, ownDraftFitsRequest, isNodePosition } from '../domain/draftValidation';
+import { parseLocalIdeaMapDraft, MAX_NODES, DRAFT_LIMITS, LIMIT_MESSAGES, withinTextLimit, utf8Bytes, ownDraftFitsRequest } from '../domain/draftValidation';
 
 export type RemoteSaveStatus = MapSaveStatus;
 
@@ -66,11 +66,7 @@ function readLegacyLocalDraft(): LocalIdeaMapDraft | undefined {
   if (typeof localStorage === 'undefined') return undefined;
 
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(LEGACY_LOCAL_DRAFT_KEY) ?? '');
-    if (!isLocalIdeaMapDraft(parsed)) {
-      return undefined;
-    }
-    return parsed;
+    return parseLocalIdeaMapDraft(JSON.parse(localStorage.getItem(LEGACY_LOCAL_DRAFT_KEY) ?? '')) ?? undefined;
   } catch (_error: unknown) {
     return undefined;
   }

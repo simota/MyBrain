@@ -1,0 +1,39 @@
+{
+  "description": "Shared cases for docs/specs/node_position_contract.md. Each `canonical` input is a node coordinate as it may arrive (REST draft, MCP argument, JSON import, stored row) and its output is the only spelling that may be stored or shown. Each `rejected` input must be refused. Read by the Rust server, web and iOS tests.",
+  "maxPercent": 1000000,
+  "canonical": [
+    { "input": "42%", "output": "42%" },
+    { "input": "-12%", "output": "-12%" },
+    { "input": "12.5%", "output": "12.5%" },
+    { "input": "42.50%", "output": "42.50%" },
+    { "input": "0007%", "output": "0007%" },
+    { "input": "42", "output": "42%" },
+    { "input": "42px", "output": "42%" },
+    { "input": "-3.25px", "output": "-3.25%" },
+    { "input": "1000000%", "output": "1000000%" },
+    { "input": "-1000000px", "output": "-1000000%" },
+    { "input": 42, "output": "42%" },
+    { "input": -3, "output": "-3%" },
+    { "input": 12.5, "output": "12.5%" },
+    { "input": 33.333333, "output": "33.3333%" },
+    { "input": 0.00001, "output": "0%" },
+    { "input": -0.00001, "output": "0%" },
+    { "input": 1000000, "output": "1000000%" },
+    { "input": -1000000, "output": "-1000000%" }
+  ],
+  "rejected": [
+    "bogus", "", "%", "-", "px", "42 %", " 42%", "+42%", ".5%", "5.%", "1e3%", "1e3", "42em", "42%%", "42pxpx",
+    "calc(50% - 10px)", "auto", "1000001%", "-1000000.5%", 1000001, -1000000.5, null, true, [], {}
+  ],
+  "positions": [
+    { "input": { "left": 20, "top": "30px" }, "output": { "left": "20%", "top": "30%" } },
+    { "input": { "right": "9%", "bottom": "22" }, "output": { "right": "9%", "bottom": "22%" } },
+    { "input": {}, "output": {} }
+  ],
+  "rejectedPositions": [
+    { "left": "10%", "center": "5%" },
+    { "left": "auto" },
+    "50%",
+    null
+  ]
+}

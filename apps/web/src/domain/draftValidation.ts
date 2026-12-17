@@ -1,5 +1,6 @@
 import { promptActionIds } from '../data/constants';
 import { draftBytes, isJsonObject, utf8Bytes } from './draftJson';
+import { isNodePosition, parseNodePosition } from './nodePosition';
 import type { CreatedBy, LocalIdeaMapDraft, NodeTone, NodeType } from './types';
 
 export { utf8Bytes } from './draftJson';
@@ -9,7 +10,8 @@ export const MAX_DRAFT_JSON_BYTES = 8 * 1024 * 1024;
 // Exports are pretty-printed, so a file may be larger than the compact draft it carries; anything far
 // beyond that cannot hold a valid draft and is refused before it is read into memory.
 export const MAX_IMPORT_FILE_BYTES = 4 * MAX_DRAFT_JSON_BYTES;
-// Mirrors the server's limits in apps/server-rs/src/models.rs. Text limits count Unicode code points
+// The server's limits (apps/server-rs/src/models.rs); docs/specs/draft_limits.json holds them for all three
+// clients and each test suite checks its copy against it. Text limits count Unicode code points
 // (`withinTextLimit`); `*Bytes` limits count UTF-8 bytes (`utf8Bytes`).
 // `title` is the stored map title. Editors cap a title at `label` instead, because renaming the theme
 // also renames the root node, whose label has the shorter limit.
@@ -42,11 +44,24 @@ export const createdByValues: CreatedBy[] = ['user', 'ai'];
 const text = (value: unknown, max: number, min = 0): value is string => typeof value === 'string' && [...value.trim()].length >= min && [...value].length <= max;
 const optionalText = (value: unknown, max: number) => value === undefined || text(value, max);
 const id = (value: unknown): value is string => text(value, DRAFT_LIMITS.id, 1);
-const coordinate = (value: unknown) => value === undefined || (typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && /^-?\d+(?:\.\d+)?(?:%|px)?$/.test(value));
 const optionalEnum = (value: unknown, values: string[]) => value === undefined || (typeof value === 'string' && values.includes(value));
-export const isNodePosition = (value: unknown): value is LocalIdeaMapDraft['nodes'][number]['position'] => isJsonObject(value) &&
-  Object.entries(value).every(([key, item]) => ['left', 'right', 'top', 'bottom'].includes(key) && coordinate(item));
+/**
+ * A draft from outside the running app (device storage, an imported file) as app state, or null
+ * when it is not a valid draft. Node positions are brought into their one spelling first
+ * (`parseNodePosition`), so the rest of the app never meets a legacy coordinate.
+ */
+export function parseLocalIdeaMapDraft(value: unknown): LocalIdeaMapDraft | null {
+  if (!isJsonObject(value) || !Array.isArray(value.nodes)) return null;
+  const nodes = value.nodes.map((node: unknown) => {
+    if (!isJsonObject(node)) return node;
+    const position = parseNodePosition(node.position);
+    return position ? { ...node, position } : node;
+  });
+  const draft = { ...value, nodes };
+  return isLocalIdeaMapDraft(draft) ? draft : null;
+}
 
+/** True only for a draft already in app-state form (canonical positions); see `parseLocalIdeaMapDraft`. */
 export function isLocalIdeaMapDraft(value: unknown): value is LocalIdeaMapDraft {
   if (!isJsonObject(value) || value.version !== 1 || !text(value.theme, DRAFT_LIMITS.title, 1) || typeof value.hasStarted !== 'boolean') return false;
   if (!keysOnly(value, ['version', 'hasStarted', 'theme', 'nodes', 'connections', 'nodeComments', 'selectedNodeId', 'selectedPromptActionId']) || !draftFitsRequest(value)) return false;

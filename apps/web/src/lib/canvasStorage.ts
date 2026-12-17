@@ -1,5 +1,5 @@
 import { draftJson, isJsonObject } from '../domain/draftJson';
-import { isLocalIdeaMapDraft } from '../domain/draftValidation';
+import { parseLocalIdeaMapDraft } from '../domain/draftValidation';
 import { fromDelta, toDelta } from './draftDelta';
 import type { SaveAttempt } from './mapSaveQueue';
 import type { LocalIdeaMapDraft } from './persistence';
@@ -96,7 +96,7 @@ export class CanvasStorage {
     const accept = (entry: CanvasIndexEntry, raw: string | null) => {
       if (entry.deleted) { entries.set(entry.id, entry); return; }
       let draft: LocalIdeaMapDraft | undefined;
-      try { const parsed: unknown = JSON.parse(raw ?? ''); if (isLocalIdeaMapDraft(parsed)) draft = parsed; } catch { /* Preserve the raw value below. */ }
+      try { const parsed: unknown = JSON.parse(raw ?? ''); draft = parseLocalIdeaMapDraft(parsed) ?? undefined; } catch { /* Preserve the raw value below. */ }
       const recovery = entry.recovery === true || (!draft && (raw !== null || entry.dirty !== false));
       entries.set(entry.id, { ...entry, nodeCount: draft?.nodes.length ?? entry.nodeCount, recovery, dirty: recovery || entry.dirty !== false });
       if (draft) drafts.set(entry.id, draft);
@@ -239,6 +239,8 @@ function withFullDrafts(entry: unknown, raw: unknown): unknown {
 
 function readEntry(value: unknown): CanvasIndexEntry | null {
   if (!isJsonObject(value) || typeof value.id !== 'string' || typeof value.title !== 'string') return null;
+  const importDraft = parseLocalIdeaMapDraft(value.importDraft);
+  const saveAttemptDraft = isJsonObject(value.saveAttempt) ? parseLocalIdeaMapDraft(value.saveAttempt.draft) : null;
   return {
     id: value.id, title: value.title,
     nodeCount: typeof value.nodeCount === 'number' ? value.nodeCount : 0,
@@ -248,8 +250,8 @@ function readEntry(value: unknown): CanvasIndexEntry | null {
     ...(typeof value.remoteMapId === 'string' ? { remoteMapId: value.remoteMapId } : {}),
     ...(typeof value.remoteRevision === 'number' ? { remoteRevision: value.remoteRevision } : {}),
     ...(typeof value.syncedAt === 'number' ? { syncedAt: value.syncedAt } : {}),
-    ...(isLocalIdeaMapDraft(value.importDraft) ? { importDraft: value.importDraft } : {}),
-    ...(isJsonObject(value.saveAttempt) && isLocalIdeaMapDraft(value.saveAttempt.draft) && typeof value.saveAttempt.requestId === 'string'
-      ? { saveAttempt: { draft: value.saveAttempt.draft, requestId: value.saveAttempt.requestId, ...(typeof value.saveAttempt.revision === 'number' ? { revision: value.saveAttempt.revision } : {}) } } : {}),
+    ...(importDraft ? { importDraft } : {}),
+    ...(isJsonObject(value.saveAttempt) && saveAttemptDraft && typeof value.saveAttempt.requestId === 'string'
+      ? { saveAttempt: { draft: saveAttemptDraft, requestId: value.saveAttempt.requestId, ...(typeof value.saveAttempt.revision === 'number' ? { revision: value.saveAttempt.revision } : {}) } } : {}),
   };
 }

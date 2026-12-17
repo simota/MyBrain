@@ -9,7 +9,7 @@ IDEAMAP_AUTH_PERSONAL_MODE ?= true
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server typecheck validate-json verify static doctor
+.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios check-ios-parity typecheck validate-json verify static doctor
 
 help: ## Show available commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "MyBrain commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -64,10 +64,19 @@ validate-json: ## Validate JSON files and that package_manifest.json lists exact
 	@# Packaged = every tracked file except top-level dotfiles and dot-directories (.agents/), loops/ and the manifest itself.
 	@git ls-files | $(PYTHON) -c 'import json, sys; tracked = {p for p in sys.stdin.read().split() if not p.startswith((".", "loops/")) and p != "package_manifest.json"}; listed = set(json.load(open("package_manifest.json"))["files"]); diff = sorted(tracked ^ listed); sys.exit("package_manifest.json is out of date:\n" + "\n".join(("missing: " if p in tracked else "untracked: ") + p for p in diff)) if diff else None'
 
-verify: validate-json ## Run the full local verification gate.
+test-ios: ## Run the iOS logic tests (needs a Swift toolchain; Linux works).
+	cd apps/ios/MyBrainKit && swift test
+
+check-ios-parity: ## Regenerate the iOS parity fixtures from the web code and fail if they changed.
+	npx vitest run --config apps/ios/scripts/parity/vitest.config.ts
+	@git diff --exit-code --stat -- apps/ios/MyBrainKit/Tests/MyBrainKitTests/Fixtures || { echo "iOS parity fixtures are stale: commit the regenerated files and fix the Swift ports until 'make test-ios' passes." >&2; exit 1; }
+
+verify: validate-json ## Run the full local verification gate (iOS tests too when Swift is installed).
 	$(NPM) test
 	$(NPM) run build
 	$(NPM) run typecheck
+	$(MAKE) check-ios-parity
+	@if command -v swift >/dev/null 2>&1; then $(MAKE) test-ios; else echo "NOTE: swift not found, so the iOS tests (make test-ios) did NOT run; CI runs them." >&2; fi
 	git diff --check
 
 static: ## Serve the static mockup at http://localhost:8000/prototype/static_mockup.html.

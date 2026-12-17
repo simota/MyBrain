@@ -27,78 +27,116 @@ public enum PromptActionId: String, Codable, CaseIterable, Sendable {
   case pricingAngle = "pricing_angle"
 }
 
-/// A CSS coordinate as the web app stores it: usually a string such as `"44%"`, occasionally a number.
-public enum CSSCoordinate: Codable, Equatable, Hashable, Sendable {
-  case string(String)
-  case number(Double)
+/// One node coordinate: a percentage of the logical canvas (100 = one screenful at zoom 1), always
+/// spelled "N%" (docs/specs/node_position_contract.md, shared with the server and the web app).
+/// Decoding is the only way in and it canonicalises: "N%" is kept as written, while a JSON number,
+/// "N" and "Npx" are read as the same number of percent. Anything else fails to decode.
+public struct CanvasPercent: Codable, Equatable, Hashable, Sendable, ExpressibleByStringLiteral {
+  /// Larger coordinates are refused; the bound keeps every value printable as plain decimals.
+  public static let maxPercent = 1_000_000.0
+
+  public let text: String
+  public let value: Double
+
+  /// The canonical coordinate for a number of percent: at most four decimals, no exponent.
+  public init?(percent: Double) {
+    guard percent.isFinite, abs(percent) <= CanvasPercent.maxPercent else { return nil }
+    var digits = String(format: "%.4f", percent)
+    while digits.hasSuffix("0") { digits.removeLast() }
+    if digits.hasSuffix(".") { digits.removeLast() }
+    if digits == "-0" { digits = "0" }
+    guard let value = Double(digits) else { return nil }
+    self.text = "\(digits)%"
+    self.value = value
+  }
+
+  /// A coordinate written as text: "N%", "Npx" or "N", where N is `-?digits(.digits)?`.
+  public init?(text raw: String) {
+    var digits = Substring(raw)
+    if digits.hasSuffix("%") { digits = digits.dropLast() } else if digits.hasSuffix("px") { digits = digits.dropLast(2) }
+    let unsigned = digits.hasPrefix("-") ? digits.dropFirst() : digits
+    let parts = unsigned.split(separator: ".", omittingEmptySubsequences: false)
+    guard parts.count == 1 || parts.count == 2,
+          parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+          let value = Double(digits), abs(value) <= CanvasPercent.maxPercent else { return nil }
+    self.text = "\(digits)%"
+    self.value = value
+  }
+
+  /// For coordinates written in source code, such as `"44%"`; an invalid literal is a programming error.
+  public init(stringLiteral raw: String) {
+    guard let parsed = CanvasPercent(text: raw) else { preconditionFailure("invalid canvas coordinate literal \(raw)") }
+    self = parsed
+  }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.singleValueContainer()
-    if let number = try? container.decode(Double.self) {
-      self = .number(number)
+    let parsed: CanvasPercent?
+    if let raw = try? container.decode(String.self) {
+      parsed = CanvasPercent(text: raw)
+    } else if (try? container.decode(Bool.self)) != nil {
+      parsed = nil
     } else {
-      self = .string(try container.decode(String.self))
+      parsed = CanvasPercent(percent: try container.decode(Double.self))
     }
+    guard let parsed else {
+      throw DecodingError.dataCorruptedError(in: container, debugDescription: "invalid canvas coordinate")
+    }
+    self = parsed
   }
 
   public func encode(to encoder: Encoder) throws {
     var container = encoder.singleValueContainer()
-    switch self {
-    case .string(let value): try container.encode(value)
-    case .number(let value): try container.encode(value)
-    }
-  }
-
-  /// Valid when finite and, for strings, matching the server's `^-?\d+(?:\.\d+)?(?:%|px)?$`.
-  public var isValid: Bool {
-    switch self {
-    case .number(let value): return value.isFinite
-    case .string(let raw): return CSSCoordinate.matchesPattern(raw)
-    }
-  }
-
-  /// `parseFloat` semantics for the strings the app writes ("44%", "-12%", "100px").
-  public var numericValue: Double? {
-    switch self {
-    case .number(let value): return value.isFinite ? value : nil
-    case .string(let raw):
-      guard CSSCoordinate.matchesPattern(raw) else { return Double(raw) }
-      var trimmed = raw
-      if trimmed.hasSuffix("%") { trimmed.removeLast() } else if trimmed.hasSuffix("px") { trimmed.removeLast(2) }
-      return Double(trimmed)
-    }
-  }
-
-  static func matchesPattern(_ raw: String) -> Bool {
-    var chars = Substring(raw)
-    if chars.hasSuffix("%") { chars = chars.dropLast() } else if chars.hasSuffix("px") { chars = chars.dropLast(2) }
-    if chars.hasPrefix("-") { chars = chars.dropFirst() }
-    let parts = chars.split(separator: ".", omittingEmptySubsequences: false)
-    guard parts.count == 1 || parts.count == 2 else { return false }
-    return parts.allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
+    try container.encode(text)
   }
 }
 
+/// Distance from the named canvas edge to the card's near edge; the app itself writes `{ left, top }`.
 public struct NodePosition: Codable, Equatable, Hashable, Sendable {
-  public var left: CSSCoordinate?
-  public var right: CSSCoordinate?
-  public var top: CSSCoordinate?
-  public var bottom: CSSCoordinate?
+  public var left: CanvasPercent?
+  public var right: CanvasPercent?
+  public var top: CanvasPercent?
+  public var bottom: CanvasPercent?
 
-  public init(left: CSSCoordinate? = nil, right: CSSCoordinate? = nil, top: CSSCoordinate? = nil, bottom: CSSCoordinate? = nil) {
+  public init(left: CanvasPercent? = nil, right: CanvasPercent? = nil, top: CanvasPercent? = nil, bottom: CanvasPercent? = nil) {
     self.left = left
     self.right = right
     self.top = top
     self.bottom = bottom
   }
 
-  /// Convenience for the `{ left: "x%", top: "y%" }` shape every app-authored position uses.
-  public static func percent(left: Double, top: Double) -> NodePosition {
-    NodePosition(left: .string("\(jsNumber(left))%"), top: .string("\(jsNumber(top))%"))
+  private enum CodingKeys: String, CodingKey, CaseIterable { case left, right, top, bottom }
+
+  private struct AnyKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
   }
 
-  public var isValid: Bool {
-    [left, right, top, bottom].allSatisfy { $0?.isValid ?? true }
+  /// Like the server (`deny_unknown_fields`) and the web, a key other than the four edges makes the
+  /// position invalid instead of being dropped.
+  public init(from decoder: Decoder) throws {
+    let keys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
+    if let unknown = keys.first(where: { CodingKeys(rawValue: $0) == nil }) {
+      throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown position key \(unknown)"))
+    }
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      left: try container.decodeIfPresent(CanvasPercent.self, forKey: .left),
+      right: try container.decodeIfPresent(CanvasPercent.self, forKey: .right),
+      top: try container.decodeIfPresent(CanvasPercent.self, forKey: .top),
+      bottom: try container.decodeIfPresent(CanvasPercent.self, forKey: .bottom)
+    )
+  }
+
+  /// The `{ left: "x%", top: "y%" }` shape every app-authored position uses; values are clamped to
+  /// the contract's bound (the canvas clamps its own writes far inside it).
+  public static func percent(left: Double, top: Double) -> NodePosition {
+    func coordinate(_ value: Double) -> CanvasPercent? {
+      CanvasPercent(percent: min(max(value, -CanvasPercent.maxPercent), CanvasPercent.maxPercent))
+    }
+    return NodePosition(left: coordinate(left), top: coordinate(top))
   }
 }
 
@@ -224,21 +262,11 @@ public let untitledCanvasTitle = "無題のキャンバス"
 public func makeRootNode(theme: String) -> IdeaNode {
   IdeaNode(
     id: "root", label: theme, type: .root, description: "入力テーマ",
-    position: NodePosition(left: .string("44%"), top: .string("40%")), createdBy: .ai, icon: "⚛"
+    position: NodePosition(left: "44%", top: "40%"), createdBy: .ai, icon: "⚛"
   )
 }
 
 /// Port of `blankDraft` (apps/web/src/state/useCanvasLibrary.ts).
 public func blankDraft(title: String = untitledCanvasTitle) -> LocalIdeaMapDraft {
   LocalIdeaMapDraft(hasStarted: false, theme: title, nodes: [makeRootNode(theme: title)], selectedNodeId: "root")
-}
-
-/// Formats a number the way JavaScript's `String(number)` does for the values the app produces
-/// (integers without a trailing ".0", otherwise the shortest round-trip representation).
-public func jsNumber(_ value: Double) -> String {
-  if value == value.rounded(), abs(value) < 1e15 {
-    let integer = Int(value)
-    return integer == 0 ? "0" : String(integer)
-  }
-  return String(value)
 }

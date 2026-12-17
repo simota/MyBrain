@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import type { PromptActionId } from '../data/constants';
 
 export type NodeType =
@@ -17,7 +16,20 @@ export type CreatedBy = 'user' | 'ai';
 export type Confidence = 'unknown' | 'low' | 'medium' | 'high';
 export type NodeTone = 'green' | 'purple' | 'amber' | 'blue' | 'danger' | 'default';
 
-export type NodePosition = Pick<CSSProperties, 'left' | 'right' | 'top' | 'bottom'>;
+/**
+ * A node coordinate: a percentage of the logical canvas (100 = one screenful at zoom 1), always
+ * spelled "N%". docs/specs/node_position_contract.md defines it for the server, web and iOS;
+ * `parseNodePosition` (domain/nodePosition) is the only way data from outside becomes one.
+ */
+export type CanvasPercent = `${number}%`;
+
+/** Distance from the named canvas edge to the card's near edge; the app itself writes `{ left, top }`. */
+export interface NodePosition {
+  left?: CanvasPercent;
+  right?: CanvasPercent;
+  top?: CanvasPercent;
+  bottom?: CanvasPercent;
+}
 
 export interface IdeaNode {
   id: string;

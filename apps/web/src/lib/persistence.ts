@@ -1,7 +1,8 @@
 import { DEFAULT_PROMPT_ACTION_ID } from '../data/constants';
 import type { IdeaNode, LocalIdeaMapDraft } from '../domain/types';
 import { getDesktopRuntimeConfig } from './desktopRuntime';
-import { createdByValues, draftFitsRequest, isNodePosition, nodeTypes, tones } from '../domain/draftValidation';
+import { createdByValues, draftFitsRequest, nodeTypes, tones } from '../domain/draftValidation';
+import { canvasPercent, parseNodePosition } from '../domain/nodePosition';
 import { isJsonObject } from '../domain/draftJson';
 import { emptyMarkdownContent } from '../domain/markdownContent';
 
@@ -168,8 +169,13 @@ function nodeUiMetadata(value: unknown): Pick<IdeaNode, 'displayLabel' | 'tone' 
   };
 }
 
-function percentPosition(value: unknown, fallback: number): string {
-  return `${numberValue(value, fallback)}%`;
+// Rows without a stored position (written before positions were kept whole) fall back to the
+// numeric columns, which hold the same canvas percentages.
+function columnPosition(node: Record<string, unknown>): IdeaNode['position'] {
+  return {
+    left: canvasPercent(numberValue(node.position_x, 50)) ?? '50%',
+    top: canvasPercent(numberValue(node.position_y, 10)) ?? '10%',
+  };
 }
 
 function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
@@ -194,10 +200,7 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
       ...uiMetadata,
       type: enumValue(node.type, nodeTypes, 'idea'),
       description: stringValue(node.description),
-      position: isJsonObject(node.rich_content_json) && isNodePosition(node.rich_content_json.position) ? node.rich_content_json.position : {
-        left: percentPosition(node.position_x, 50),
-        top: percentPosition(node.position_y, 10),
-      },
+      position: (isJsonObject(node.rich_content_json) && parseNodePosition(node.rich_content_json.position)) || columnPosition(node),
       ...(parentId ? { parentId } : {}),
       createdBy: enumValue(node.created_by, createdByValues, 'user'),
       markdownContent,

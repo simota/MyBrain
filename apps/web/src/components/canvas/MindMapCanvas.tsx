@@ -40,7 +40,7 @@ import {
 } from './MindMapCanvas.geometry';
 import { clipLink } from './linkClipping';
 import { MandalaGrid } from './MandalaGrid';
-import { MindMapNode } from './MindMapNode';
+import { MindMapNode, type CardPlacement } from './MindMapNode';
 import { CanvasControlIcon } from './CanvasControlIcon';
 import { CanvasViewOptions, MapOverview } from './CanvasViewOptions';
 import { ShortcutHelp } from './ShortcutHelp';
@@ -260,21 +260,22 @@ export function MindMapCanvas({
     const branchNode = tree.nodeById.get(tree.childrenOf.get(tree.rootId)![branch])!;
     return toneLinkStroke(effectiveTone(branchNode)) ?? `var(--connector-depth-${BRANCH_HUES[branch % BRANCH_HUES.length]})`;
   };
-  // Nodes as drawn: stored positions in the free view, layout positions otherwise. Unmoved cards keep
-  // their object identity so memoised cards skip re-rendering.
-  const placedNodesRef = useRef(new Map<string, { source: IdeaNode; placed: IdeaNode }>());
-  const drawnNodes = useMemo(() => visibleNodes.map((node) => {
+  // Nodes as drawn: the free view uses each stored position (canvas %); the arranged views draw a
+  // card where the layout puts it, as a CSS-pixel placement beside the untouched node. An unmoved
+  // card keeps its placement object so the memoised card skips re-rendering.
+  const placementsRef = useRef(new Map<string, CardPlacement>());
+  const drawnNodes = useMemo(() => visibleNodes.map((node): { node: IdeaNode; placement?: CardPlacement } => {
     const box = layout?.boxes.get(node.id);
-    if (!box) return node;
+    if (!box) return { node };
     const shift = draggedIds.has(node.id) ? treeDrag! : { dx: 0, dy: 0 };
     // A root card is anchored at its horizontal centre (CSS translateX(-50%)), the others at their corner.
     const left = `${box.x + shift.dx + (isRootNode(node) ? box.width / 2 : 0)}px`;
     const top = `${box.y + shift.dy}px`;
-    const cached = placedNodesRef.current.get(node.id);
-    if (cached?.source === node && cached.placed.position.left === left && cached.placed.position.top === top) return cached.placed;
-    const placed = { ...node, position: { left, top } };
-    placedNodesRef.current.set(node.id, { source: node, placed });
-    return placed;
+    const cached = placementsRef.current.get(node.id);
+    if (cached?.left === left && cached.top === top) return { node, placement: cached };
+    const placement = { left, top };
+    placementsRef.current.set(node.id, placement);
+    return { node, placement };
   }), [visibleNodes, layout, draggedIds, treeDrag]);
 
   // The logic tree's level names stand above the cards and belong in the frame.
@@ -1053,10 +1054,11 @@ export function MindMapCanvas({
       style={link.accent ? { stroke: link.accent } : link.skipped ? { '--skipped': link.skipped } as CSSProperties : undefined}
     />
   )), [nodeLinks, customLinks]);
-  const cardElements = useMemo(() => drawnNodes.map((node) => (
+  const cardElements = useMemo(() => drawnNodes.map(({ node, placement }) => (
     <MindMapNode
       key={node.id}
       node={node}
+      placement={placement}
       depth={depthOf(node.id)}
       showDetails={showNodeDetails && !isMandala}
       keepSizeWhenSelected={layout !== null}

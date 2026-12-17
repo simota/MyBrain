@@ -17,6 +17,7 @@ public enum DraftLimits {
   public static let commentBytes = 4000
   public static let icon = 40
   public static let idLength = 120
+  public static let timestamp = 80
 }
 
 /// Character count as JavaScript `[...value].length` / Rust `chars().count()` (Unicode scalars).
@@ -73,14 +74,13 @@ public func validateDraft(_ draft: LocalIdeaMapDraft) -> DraftValidationError? {
           optionalText(node.description, max: DraftLimits.description),
           optionalText(node.displayLabel, max: DraftLimits.label),
           optionalText(node.icon, max: DraftLimits.icon),
-          node.parentId.map(validId) ?? true,
-          node.position.isValid else { return .node(node.id) }
+          node.parentId.map(validId) ?? true else { return .node(node.id) }
     if let subitems = node.subitems {
       guard subitems.count <= DraftLimits.subitems,
             subitems.allSatisfy({ text($0, max: DraftLimits.label, min: 1) }) else { return .node(node.id) }
     }
     if let markdown = node.markdownContent {
-      guard utf8Bytes(markdown.body) <= DraftLimits.markdownBytes, text(markdown.updatedAt, max: 80, min: 1) else {
+      guard utf8Bytes(markdown.body) <= DraftLimits.markdownBytes, text(markdown.updatedAt, max: DraftLimits.timestamp, min: 1) else {
         return .node(node.id)
       }
     }
@@ -106,7 +106,7 @@ public func validateDraft(_ draft: LocalIdeaMapDraft) -> DraftValidationError? {
   for comment in draft.nodeComments {
     guard validId(comment.id), !commentIds.contains(comment.id), parents[comment.nodeId] != nil,
           text(comment.body, max: DraftLimits.commentBytes, min: 1), utf8Bytes(comment.body) <= DraftLimits.commentBytes,
-          text(comment.commenterLabel, max: 120, min: 1), text(comment.createdAtLabel, max: 80, min: 1),
+          text(comment.commenterLabel, max: DraftLimits.label, min: 1), text(comment.createdAtLabel, max: DraftLimits.timestamp, min: 1),
           text(comment.scope, max: 120, min: 1) else { return .comment(comment.id) }
     if let createdAt = comment.createdAt, !isRFC3339(createdAt) { return .comment(comment.id) }
     commentIds.insert(comment.id)

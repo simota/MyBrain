@@ -43,15 +43,15 @@ public enum PersistedMapMapper {
     guard let dict = value as? [String: Any] else { return nil }
     var position = NodePosition()
     for (key, raw) in dict {
-      let coordinate: CSSCoordinate
+      let coordinate: CanvasPercent?
       if let text = raw as? String {
-        coordinate = .string(text)
+        coordinate = CanvasPercent(text: text)
       } else if let number = number(raw), !(raw is Bool) {
-        coordinate = .number(number)
+        coordinate = CanvasPercent(percent: number)
       } else {
-        return nil
+        coordinate = nil
       }
-      guard coordinate.isValid else { return nil }
+      guard let coordinate else { return nil }
       switch key {
       case "left": position.left = coordinate
       case "right": position.right = coordinate
@@ -85,8 +85,10 @@ public enum PersistedMapMapper {
       }
       let tone = (rich?["tone"] as? String).flatMap(NodeTone.init(rawValue:))
       let subitems = (rich?["subitems"] as? [Any]).map { $0.compactMap { $0 as? String } }
-      let position = position(rich?["position"]) ?? NodePosition.percent(
-        left: number(node["position_x"]) ?? 50, top: number(node["position_y"]) ?? 10
+      // Rows without a stored position fall back to the numeric columns (the same canvas percent).
+      let position = position(rich?["position"]) ?? NodePosition(
+        left: number(node["position_x"]).flatMap(CanvasPercent.init(percent:)) ?? CanvasPercent(percent: 50),
+        top: number(node["position_y"]).flatMap(CanvasPercent.init(percent:)) ?? CanvasPercent(percent: 10)
       )
       return IdeaNode(
         id: id, label: string(node["label"], "Untitled node"), displayLabel: rich?["displayLabel"] as? String,
@@ -99,7 +101,7 @@ public enum PersistedMapMapper {
     let title = string(map["title"], "Untitled map")
     if nodes.isEmpty {
       nodes = [IdeaNode(id: "root", label: title, type: .root, description: "", markdownContent: .empty,
-                        position: NodePosition(left: .string("50%"), top: .string("10%")), createdBy: .user)]
+                        position: NodePosition(left: "50%", top: "10%"), createdBy: .user)]
     }
     let nodeIds = Set(nodes.map(\.id))
     let connections: [MindMapConnection] = rawEdges.enumerated().compactMap { index, edge in

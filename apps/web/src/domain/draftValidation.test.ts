@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { promptActionIds } from '../data/constants';
 import { makeRootNode } from '../data/seed';
 import { makeNode } from './nodeFactory';
-import { DRAFT_LIMITS, isLocalIdeaMapDraft, isNodePosition, withinTextLimit } from './draftValidation';
+import { DRAFT_LIMITS, MAX_DRAFT_JSON_BYTES, MAX_NODES, createdByValues, isLocalIdeaMapDraft, nodeTypes, parseLocalIdeaMapDraft, tones, withinTextLimit } from './draftValidation';
 import type { LocalIdeaMapDraft } from './types';
 
 function validDraft(): LocalIdeaMapDraft {
@@ -62,15 +65,37 @@ describe('isLocalIdeaMapDraft', () => {
 });
 
 describe('position and text helpers', () => {
-  test('accepts percentage/pixel/number anchors only', () => {
-    expect(isNodePosition({ left: '12%', top: '-3.5%' })).toBe(true);
-    expect(isNodePosition({ right: '8px', bottom: 4 })).toBe(true);
-    expect(isNodePosition({ left: 'calc(1px)' })).toBe(false);
-    expect(isNodePosition({ center: '1%' })).toBe(false);
+  test('a draft from outside is valid only in app-state form until it is parsed', () => {
+    const draft = validDraft();
+    const legacy = { ...draft, nodes: draft.nodes.map((node, index) => index === 0 ? { ...node, position: { right: '8px', bottom: 4 } } : node) };
+    expect(isLocalIdeaMapDraft(legacy)).toBe(false);
+    const parsed = parseLocalIdeaMapDraft(legacy);
+    expect(parsed?.nodes[0]?.position).toEqual({ right: '8%', bottom: '4%' });
+    expect(parsed && isLocalIdeaMapDraft(parsed)).toBe(true);
+    expect(parseLocalIdeaMapDraft(validDraft())).toEqual(validDraft());
+    expect(parseLocalIdeaMapDraft({ ...draft, nodes: [{ ...draft.nodes[0], position: { left: 'calc(1px)' } }] })).toBeNull();
+    expect(parseLocalIdeaMapDraft({ ...draft, nodes: [{ ...draft.nodes[0], position: { center: '1%' } }] })).toBeNull();
   });
 
   test('counts code points, not UTF-16 units', () => {
     expect(withinTextLimit('😀'.repeat(3), 3)).toBe(true);
     expect(withinTextLimit('😀'.repeat(4), 3)).toBe(false);
+  });
+});
+
+// The server enforces these; the web checks them first so a save is not refused (docs/specs/draft_limits.json).
+describe('the shared draft limits', () => {
+  const shared = JSON.parse(readFileSync(resolve(process.cwd(), '../../docs/specs/draft_limits.json'), 'utf8')) as {
+    limits: Record<string, number>; enums: Record<string, string[]>;
+  };
+
+  test('match the server', () => {
+    expect({
+      nodes: MAX_NODES, connections: DRAFT_LIMITS.connections, comments: DRAFT_LIMITS.comments, draftJsonBytes: MAX_DRAFT_JSON_BYTES,
+      titleChars: DRAFT_LIMITS.title, idChars: DRAFT_LIMITS.id, labelChars: DRAFT_LIMITS.label, descriptionChars: DRAFT_LIMITS.description,
+      iconChars: DRAFT_LIMITS.icon, subitems: DRAFT_LIMITS.subitems, timestampChars: DRAFT_LIMITS.timestamp,
+      markdownBytes: DRAFT_LIMITS.markdownBytes, commentBytes: DRAFT_LIMITS.commentBytes,
+    }).toEqual(shared.limits);
+    expect({ nodeType: nodeTypes, tone: tones, createdBy: createdByValues, promptAction: [...promptActionIds] }).toEqual(shared.enums);
   });
 });

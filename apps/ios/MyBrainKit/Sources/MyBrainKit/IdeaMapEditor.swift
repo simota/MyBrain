@@ -264,7 +264,7 @@ public final class IdeaMapEditor {
   /// A standalone top-level idea at a canvas position (no parent link).
   @discardableResult public func addNode(label rawLabel: String, at position: NodePosition) -> Bool {
     let label = IdeaMapEditor.trimmed(rawLabel)
-    guard !label.isEmpty, acceptText(label, DraftLimits.label, "タイトル"), position.isValid, reserveNode() else { return false }
+    guard !label.isEmpty, acceptText(label, DraftLimits.label, "タイトル"), reserveNode() else { return false }
     let node = IdeaNode(id: nextNodeId(), label: label, type: .idea, markdownContent: .empty, position: position, createdBy: .user)
     guard acceptDraft(nodes: nodes + [node]) else { return false }
     commit {
@@ -369,7 +369,7 @@ public final class IdeaMapEditor {
 
   /// Intermediate drag frame: no history entry and no save.
   public func updateMove(_ nodeId: String, to position: NodePosition) {
-    guard position.isValid, node(nodeId) != nil else { return }
+    guard node(nodeId) != nil else { return }
     if preDragSnapshot == nil { preDragSnapshot = snapshot }
     nodes = update(nodeId) { $0.position = position }
   }
@@ -378,7 +378,7 @@ public final class IdeaMapEditor {
   public func commitMove(_ nodeId: String, to position: NodePosition) {
     let before = preDragSnapshot ?? snapshot
     preDragSnapshot = nil
-    guard position.isValid, before.nodes.contains(where: { $0.id == nodeId }) else {
+    guard before.nodes.contains(where: { $0.id == nodeId }) else {
       apply(before)
       return
     }

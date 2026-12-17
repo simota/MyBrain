@@ -28,22 +28,8 @@ public func clamp(_ value: Double, _ lower: Double, _ upper: Double) -> Double {
 /// Top-left corner of a node in canvas %. `halfSize` is half the card size in canvas % and is only
 /// needed for right/bottom anchored positions (which measure to the card's far edge).
 public func positionToCanvasPoint(_ position: NodePosition, halfSize: CanvasPoint = CanvasPoint(x: 0, y: 0)) -> CanvasPoint {
-  let x: Double
-  if case .string = position.left, let left = position.left?.numericValue {
-    x = left
-  } else if case .string = position.right, let right = position.right?.numericValue {
-    x = 100 - right - halfSize.x * 2
-  } else {
-    x = 50
-  }
-  let y: Double
-  if case .string = position.top, let top = position.top?.numericValue {
-    y = top
-  } else if case .string = position.bottom, let bottom = position.bottom?.numericValue {
-    y = 100 - bottom - halfSize.y * 2
-  } else {
-    y = 50
-  }
+  let x = position.left.map(\.value) ?? position.right.map { 100 - $0.value - halfSize.x * 2 } ?? 50
+  let y = position.top.map(\.value) ?? position.bottom.map { 100 - $0.value - halfSize.y * 2 } ?? 50
   return CanvasPoint(x: x, y: y)
 }
 

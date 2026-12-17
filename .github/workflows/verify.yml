@@ -1,0 +1,23 @@
+# Runs the same gate as `make verify` locally, with Swift installed so the iOS logic tests and the
+# shared contract cases (docs/specs/node_position_cases.json) are checked on every push.
+name: verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.0"
+      - run: npm ci
+      - run: make verify
