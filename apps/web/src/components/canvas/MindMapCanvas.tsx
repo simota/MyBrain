@@ -279,7 +279,7 @@ export function MindMapCanvas({
 
   // The logic tree's level names stand above the cards and belong in the frame.
   const framedBounds = layout && { ...layout.bounds, top: layout.bounds.top - (layout.columns.length > 0 ? tokens.tree.columnLabelOffset : 0) };
-  const { viewport, focusMode, isPanning, isGliding, handleZoomButton, fitView, cycleFocusMode, revealNode, revealBox, recenter, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
+  const { viewport, focusMode, isPanning, isGliding, handleZoomButton, resetZoom, fitView, cycleFocusMode, revealNode, revealBox, recenter, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
     useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id, showDetails: showNodeDetails, treeBounds: framedBounds });
   const frameMap = () => {
     const box = layout?.boxes.get(selectedNode.id);
@@ -627,6 +627,22 @@ export function MindMapCanvas({
     window.addEventListener('keydown', handleFitKey);
     return () => window.removeEventListener('keydown', handleFitKey);
   }, [fitView]);
+
+  useEffect(() => {
+    function handleZoomKey(event: globalThis.KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey || isEditableTarget(event.target)) return;
+      const zoom = event.key === '+' || event.key === '=' ? () => handleZoomButton(ZOOM_BUTTON_STEP)
+        : event.key === '-' ? () => handleZoomButton(1 / ZOOM_BUTTON_STEP)
+        : event.key === '0' ? resetZoom
+        : null;
+      if (!zoom) return;
+      event.preventDefault();
+      zoom();
+    }
+
+    window.addEventListener('keydown', handleZoomKey);
+    return () => window.removeEventListener('keydown', handleZoomKey);
+  }, [handleZoomButton, resetZoom]);
 
   useEffect(() => {
     function handleFocusModeKey(event: globalThis.KeyboardEvent) {

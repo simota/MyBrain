@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { isEditableTarget } from '../../lib/editableTarget';
 import type { useIdeaMap } from '../../state/useIdeaMap';
 import { focusSelectedCardNextFrame } from '../canvas/selectedCard';
+import type { StructureView } from '../../domain/treeStructure';
+import { structureViews } from './structureViews';
 
 type ShortcutMap = Pick<
   ReturnType<typeof useIdeaMap>,
@@ -38,8 +40,8 @@ function cardHasFocus() {
 }
 
 /**
- * Global keyboard shortcuts of the workspace canvas (undo/redo, building and folding the tree,
- * panel toggle). Registered only once the map has started. Arrow keys belong to the canvas, which
+ * Global keyboard shortcuts of the workspace canvas (undo/redo, building, walking and folding the
+ * tree, how it is drawn, panel and fullscreen toggles). Registered only once the map has started. Arrow keys belong to the canvas, which
  * knows where the cards are.
  *
  * Tab adds a child and Enter a node on the same level, as outliners do. The canvas is still never a
@@ -47,8 +49,24 @@ function cardHasFocus() {
  * Esc moves on to the canvas controls that follow it. The shortcut legend and the canvas's
  * description both say so.
  */
-export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: boolean; onTogglePanel: () => void; onToggleCollapse: (nodeId: string) => void }) {
-  const { enabled, onTogglePanel, onToggleCollapse } = options;
+export type TreeStep = 'root' | 'parent' | 'child';
+
+interface WorkspaceShortcutOptions {
+  enabled: boolean;
+  onTogglePanel: () => void;
+  onToggleCollapse: (nodeId: string) => void;
+  onToggleAllBranches: () => void;
+  onSelectStructure: (structure: StructureView) => void;
+  onToggleFullscreen: () => void;
+  onToggleNodeDetails: () => void;
+  onStepDisplayFilter: (step: -1 | 1) => void;
+  onStepInTree: (step: TreeStep) => boolean;
+}
+
+const treeStepKeys: Record<string, TreeStep> = { ArrowUp: 'parent', ArrowDown: 'child' };
+
+export function useWorkspaceShortcuts(map: ShortcutMap, options: WorkspaceShortcutOptions) {
+  const { enabled, onTogglePanel, onToggleCollapse, onToggleAllBranches, onSelectStructure, onToggleFullscreen, onToggleNodeDetails, onStepDisplayFilter, onStepInTree } = options;
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -68,6 +86,20 @@ export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: bool
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
         event.preventDefault();
         map.redo();
+        return;
+      }
+
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        onToggleFullscreen();
+        return;
+      }
+
+      const treeStep = treeStepKeys[event.key];
+      if (treeStep && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+        if (!focusIsOnMap({ includeCanvasSurface: false })) return;
+        event.preventDefault();
+        if (onStepInTree(treeStep)) focusSelectedNode();
         return;
       }
 
@@ -93,6 +125,39 @@ export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: bool
       if (event.key === 'Escape') {
         if (isConnecting() || !cardHasFocus()) return;
         document.querySelector<HTMLButtonElement>(CANVAS_CONTROL_SELECTOR)?.focus();
+        return;
+      }
+
+      const bare = !event.metaKey && !event.ctrlKey && !event.altKey;
+
+      if (bare && event.key === 'Home') {
+        event.preventDefault();
+        if (onStepInTree('root')) focusSelectedNode();
+        return;
+      }
+
+      const structure = structureViews[Number(event.key) - 1];
+      if (bare && structure && /^[1-9]$/.test(event.key)) {
+        event.preventDefault();
+        onSelectStructure(structure.id);
+        return;
+      }
+
+      if (bare && (event.key === '[' || event.key === ']')) {
+        event.preventDefault();
+        onStepDisplayFilter(event.key === '[' ? -1 : 1);
+        return;
+      }
+
+      if (bare && !event.shiftKey && event.key.toLowerCase() === 'd') {
+        event.preventDefault();
+        onToggleNodeDetails();
+        return;
+      }
+
+      if (bare && event.shiftKey && event.key === ' ') {
+        event.preventDefault();
+        onToggleAllBranches();
         return;
       }
 
@@ -122,7 +187,7 @@ export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: bool
         return;
       }
 
-      if (event.key.toLowerCase() === 'p' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (bare && event.key.toLowerCase() === 'p') {
         // "P" toggles the right Thinking Panel collapsed/expanded. Bare key only; no modifier.
         event.preventDefault();
         onTogglePanel();
@@ -131,7 +196,7 @@ export function useWorkspaceShortcuts(map: ShortcutMap, options: { enabled: bool
 
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [enabled, map, onTogglePanel, onToggleCollapse]);
+  }, [enabled, map, onTogglePanel, onToggleCollapse, onToggleAllBranches, onSelectStructure, onToggleFullscreen, onToggleNodeDetails, onStepDisplayFilter, onStepInTree]);
 }
 
 export { isConnecting as isCanvasConnecting };

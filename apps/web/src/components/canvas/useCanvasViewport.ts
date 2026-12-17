@@ -54,6 +54,7 @@ interface UseCanvasViewportResult {
     originPanY: number;
   } | null>;
   handleZoomButton: (factor: number) => void;
+  resetZoom: () => void;
   // `keepReadable` is the map-px point to centre on when framing everything would make text illegible.
   fitView: (options?: { keepReadable?: { x: number; y: number }; animate?: boolean }) => void;
   cycleFocusMode: (selectedBase?: LinkPoint | null) => void;
@@ -186,6 +187,10 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     zoomAt(factor, rect.width / 2, rect.height / 2, 220);
+  }
+
+  function resetZoom() {
+    handleZoomButton(1 / (motion.current?.target ?? displayed.current).zoom);
   }
 
   // The closest centre to `point` that leaves no blank side: where the tree reaches past the screen,
@@ -401,6 +406,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     isGliding,
     panStateRef,
     handleZoomButton,
+    resetZoom,
     fitView,
     cycleFocusMode,
     revealNode,

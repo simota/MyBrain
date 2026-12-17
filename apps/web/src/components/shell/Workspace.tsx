@@ -10,10 +10,10 @@ import type { CanvasImportResult } from '../../state/useCanvasLibrary';
 import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
 import { useDeletionNotice } from './useDeletionNotice';
 import { WorkspaceNotice } from './WorkspaceNotice';
-import { displayFilterMaxDepth, type DisplayFilterId } from '../../data/constants';
+import { displayFilterMaxDepth, displayFilters, type DisplayFilterId } from '../../data/constants';
 import { structureInsights } from '../../domain/structureInsights';
 import { mandalaCenter } from '../../domain/mandalaLayout';
-import { ancestorIds, buildTree, type StructureView } from '../../domain/treeStructure';
+import { ancestorIds, buildTree, descendantIds, type StructureView } from '../../domain/treeStructure';
 import { readCanvasViewState, writeCanvasViewState, type CanvasViewState } from '../../lib/canvasViewState';
 import { StructureIcon, structureViews } from './structureViews';
 import { type RemoteSaveStatus, useIdeaMap } from '../../state/useIdeaMap';
@@ -21,7 +21,7 @@ import type { LocalIdeaMapDraft, MapChangeEvent, RemoteMapRef } from '../../lib/
 import { cssVars } from '../../theme/cssVars';
 import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
-import { isCanvasConnecting, useWorkspaceShortcuts } from './useWorkspaceShortcuts';
+import { isCanvasConnecting, useWorkspaceShortcuts, type TreeStep } from './useWorkspaceShortcuts';
 import { isEditableTarget } from '../../lib/editableTarget';
 import { focusSelectedCardNextFrame } from '../canvas/selectedCard';
 
@@ -200,7 +200,39 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
   }
 
   const togglePanelCollapsed = useCallback(() => setPanelCollapsed((current) => !current), []);
-  useWorkspaceShortcuts({ ...ideaMap, deleteSelectedNode: () => deleteNode(ideaMap.selectedNode.id) }, { enabled: ideaMap.hasStarted, onTogglePanel: togglePanelCollapsed, onToggleCollapse: toggleCollapse });
+  const foldsBranches = structure !== 'mandala' && structure !== 'free';
+  function toggleAllBranches() {
+    if (!foldsBranches) return;
+    if (collapsedIds.size > 0) {
+      setViewState((current) => ({ ...current, collapsedIds: [] }));
+      return;
+    }
+    const kept = new Set([selectedNodeId, ...ancestorIds(tree, selectedNodeId), ...descendantIds(tree, selectedNodeId)]);
+    setViewState((current) => ({ ...current, collapsedIds: [...tree.childrenOf.keys()].filter((id) => id !== tree.rootId && !kept.has(id)) }));
+  }
+  function stepDisplayFilter(step: -1 | 1) {
+    if (structure === 'mandala') return;
+    const index = displayFilters.findIndex((filter) => filter.id === displayFilter) + step;
+    const next = displayFilters[index];
+    if (next) setDisplayFilter(next.id);
+  }
+  function stepInTree(step: TreeStep) {
+    const next = step === 'root' ? tree.rootId : step === 'parent' ? tree.parentOf.get(selectedNodeId) : tree.childrenOf.get(selectedNodeId)?.[0];
+    if (!next) return false;
+    selectNode(next);
+    return true;
+  }
+  useWorkspaceShortcuts({ ...ideaMap, deleteSelectedNode: () => deleteNode(ideaMap.selectedNode.id) }, {
+    enabled: ideaMap.hasStarted,
+    onTogglePanel: togglePanelCollapsed,
+    onToggleCollapse: toggleCollapse,
+    onToggleAllBranches: toggleAllBranches,
+    onSelectStructure: selectStructure,
+    onToggleFullscreen: toggleFullscreen,
+    onToggleNodeDetails: () => { if (structure !== 'mandala') setShowNodeDetails((current) => !current); },
+    onStepDisplayFilter: stepDisplayFilter,
+    onStepInTree: stepInTree,
+  });
 
   useEffect(() => {
     if (!ideaMap.hasStarted) return;

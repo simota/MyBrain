@@ -1256,6 +1256,101 @@ describe('App behavior', () => {
     void user;
   });
 
+  test('number keys switch how the map is drawn, and ⌘/Ctrl+Shift+F toggles fullscreen', async () => {
+    await renderStartedApp();
+    const canvas = () => screen.getByLabelText('思考キャンバス領域');
+
+    fireEvent.keyDown(window, { key: '2' });
+    expect(canvas()).toHaveAttribute('data-structure', 'logic');
+    fireEvent.keyDown(window, { key: '5' });
+    expect(canvas()).toHaveAttribute('data-structure', 'free');
+    fireEvent.keyDown(window, { key: '1' });
+    expect(canvas()).toHaveAttribute('data-structure', 'mindmap');
+
+    fireEvent.keyDown(window, { key: 'F', metaKey: true, shiftKey: true });
+    expect(screen.queryByLabelText('Top Bar')).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true, shiftKey: true });
+    expect(screen.getByLabelText('Top Bar')).toBeInTheDocument();
+  });
+
+  test('⌘/Ctrl+↑/↓ steps to the parent and first child, and Home returns to the theme', async () => {
+    const user = await renderStartedApp();
+    const selected = () => document.querySelector('.map-node[aria-pressed="true"]')?.getAttribute('data-node-id');
+    const problem = document.querySelector<HTMLElement>('[data-node-id="problem"]')!;
+    await user.click(problem);
+    problem.focus();
+
+    await user.keyboard('{Meta>}{ArrowUp}{/Meta}');
+    expect(selected()).toBe('faq');
+    await waitFor(() => expect(document.querySelector('[data-node-id="faq"]')).toHaveFocus());
+
+    await user.keyboard('{Control>}{ArrowDown}{/Control}');
+    expect(selected()).toBe('customer');
+
+    await user.keyboard('{Home}');
+    expect(selected()).toBe('root');
+    await user.keyboard('{Meta>}{ArrowUp}{/Meta}');
+    expect(selected()).toBe('root');
+  });
+
+  test('[ and ] step the shown levels, D toggles details, and keys are ignored while typing', async () => {
+    await renderStartedApp();
+    const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+    fireEvent.keyDown(window, { key: '[' });
+    expect(pressed('2階層')).toBe('true');
+    fireEvent.keyDown(window, { key: '[' });
+    fireEvent.keyDown(window, { key: '[' });
+    expect(pressed('1階層')).toBe('true');
+    fireEvent.keyDown(window, { key: ']' });
+    fireEvent.keyDown(window, { key: ']' });
+    fireEvent.keyDown(window, { key: ']' });
+    expect(pressed('すべて')).toBe('true');
+
+    fireEvent.keyDown(window, { key: 'd' });
+    expect(pressed('詳細')).toBe('false');
+
+    const guard = document.createElement('input');
+    document.body.appendChild(guard);
+    guard.focus();
+    fireEvent.keyDown(guard, { key: 'd' });
+    fireEvent.keyDown(guard, { key: '2' });
+    guard.remove();
+    expect(pressed('詳細')).toBe('false');
+    expect(screen.getByLabelText('思考キャンバス領域')).toHaveAttribute('data-structure', 'mindmap');
+  });
+
+  test('Shift+Space folds every branch outside the selected one, and again opens them all', async () => {
+    const user = await renderStartedApp();
+    const sales = document.querySelector<HTMLElement>('[data-node-id="sales"]')!;
+    await user.click(sales);
+    sales.focus();
+
+    await user.keyboard('{Shift>} {/Shift}');
+    expect(document.querySelector('[data-node-id="customer"]')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-node-id="sales"]')).toHaveAttribute('aria-pressed', 'true');
+
+    await user.keyboard('{Shift>} {/Shift}');
+    expect(document.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
+  });
+
+  test('+, − and 0 zoom the canvas like its zoom buttons', async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 1200, height: 800 }));
+    await renderStartedApp();
+    const level = () => screen.getByRole('button', { name: /^表示倍率/ }).textContent;
+    const settle = { timeout: 4000, interval: 300 };
+
+    await waitFor(() => {
+      fireEvent.keyDown(window, { key: '+' });
+      expect(level()).not.toBe('100%');
+    }, settle);
+    fireEvent.keyDown(window, { key: '0' });
+    await waitFor(() => expect(level()).toBe('100%'), settle);
+    fireEvent.keyDown(window, { key: '-' });
+    await waitFor(() => expect(level()).not.toBe('100%'), settle);
+    rect.mockRestore();
+  });
+
   test('undoes and redoes an edit via the history controls', async () => {
     const user = await renderStartedApp();
 
