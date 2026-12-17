@@ -193,11 +193,12 @@ python3 -m json.tool apps/web/design_tokens.json
 
 ### iOS アプリ
 
-`apps/ios/` に SwiftUI ネイティブの iOS / iPadOS 17+ クライアントがあります（[apps/ios/README.md](apps/ios/README.md)、設計は [docs/ios/](docs/ios/architecture.md)、[ADR-0005](docs/architecture/decisions/0005-ios-native-client.md)）。既存 API（`apps/server-rs`）に Bearer トークンで接続し、端末内保存＋DB 同期で編集します。UI 以外のロジックは Swift パッケージ `apps/ios/MyBrainKit` にあり、macOS / Linux でテストできます。
+`apps/ios/` に SwiftUI ネイティブの iOS / iPadOS 17+ クライアントがあります（[apps/ios/README.md](apps/ios/README.md)、設計は [docs/ios/](docs/ios/architecture.md)、[ADR-0005](docs/architecture/decisions/0005-ios-native-client.md)）。既存 API（`apps/server-rs`）に Bearer トークンで接続し、端末内保存＋DB 同期で編集します。UI 以外のロジックは Swift パッケージ `apps/ios/MyBrainKit` にあり、macOS / Linux でテストできます。`make verify` は Swift があれば iOS テストも実行し、CI（`.github/workflows/verify.yml`）は常に実行します。
 
 ```bash
 cd apps/ios/MyBrainKit && swift test            # ロジック（Linux 可）
 sh apps/ios/scripts/run_integration_tests.sh    # 実 API との契約テスト込み
+make check-ios-parity                           # Web 実装から生成するパリティ fixture が最新か確認
 open apps/ios/MyBrain.xcodeproj                 # アプリ（macOS + Xcode 15 以上）
 ```
 

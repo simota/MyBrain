@@ -30,15 +30,15 @@ Run from the repo root (npm scripts delegate to web/desktop workspaces or to car
 - `npm -w apps/web run build:wasm` — build the Rust auto-layout crate to WASM (`wasm/canvas_layout/`) and copy it into the web app
 - `npm -w apps/web run bench:e2e -- --profile large` — end-to-end interaction benchmark (production build + release Rust server + headless Chrome; needs `npm run build` and `cargo build --release --manifest-path apps/server-rs/Cargo.toml` first; `docs/27_web_performance.md`)
 - `npm -w apps/web run preview` — preview the frontend production build
-- `cd apps/ios/MyBrainKit && swift test` — iOS logic tests; `sh apps/ios/scripts/run_integration_tests.sh` adds real-backend contract tests; the SwiftUI app itself needs macOS + Xcode (`xcodebuild -project apps/ios/MyBrain.xcodeproj -scheme MyBrain`)
+- `cd apps/ios/MyBrainKit && swift test` (= `make test-ios`) — iOS logic tests, also on Linux; `make check-ios-parity` regenerates the web-derived parity fixtures and fails if they changed; `sh apps/ios/scripts/run_integration_tests.sh` adds real-backend contract tests; the SwiftUI app itself needs macOS + Xcode (`xcodebuild -project apps/ios/MyBrain.xcodeproj -scheme MyBrain`)
 
 Non-code validation (much of the repo is docs/JSON):
 
 - `make validate-json` — validate `package_manifest.json` and `apps/web/design_tokens.json` as JSON, and check the manifest lists exactly the packaged files
-- `make verify` — the full local gate: `validate-json`, `npm test`, `npm run build`, `npm run typecheck`, `git diff --check`
+- `make verify` — the full local gate: `validate-json`, `npm test`, `npm run build`, `npm run typecheck`, `check-ios-parity`, `test-ios` (only when `swift` is installed; it says so when skipped), `git diff --check`
 - `python3 -m http.server 8000` — serve the repo to review `prototype/static_mockup.html`
 
-There is no lint config or CI yet. The frontend has a vitest suite and the backend has a cargo test suite; `npm test` runs both.
+There is no lint config. CI (`.github/workflows/verify.yml`) runs `make verify` with Swift installed on every push and pull request. The frontend has a vitest suite and the backend has a cargo test suite; `npm test` runs both.
 
 ## Architecture
 
