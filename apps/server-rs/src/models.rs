@@ -4,6 +4,44 @@ use serde_json::Value;
 pub const DEFAULT_PROMPT_ACTION: &str = "customer_profile";
 pub const MAX_DRAFT_JSON_BYTES: usize = 8 * 1024 * 1024;
 
+// Draft limits shared by REST, MCP and the desktop context report. Character limits count
+// Unicode scalar values (`validate_len`); byte limits count UTF-8 bytes (`str::len`).
+pub const MAX_TITLE_CHARS: usize = 200;
+pub const MAX_NODES: usize = 200;
+pub const MAX_CONNECTIONS: usize = 400;
+pub const MAX_COMMENTS: usize = 400;
+pub const MAX_ID_CHARS: usize = 120;
+pub const MAX_LABEL_CHARS: usize = 120;
+pub const MAX_DESCRIPTION_CHARS: usize = 1000;
+pub const MAX_ICON_CHARS: usize = 40;
+pub const MAX_SUBITEMS: usize = 10;
+pub const MAX_MARKDOWN_BYTES: usize = 20_000;
+pub const MAX_COMMENT_BYTES: usize = 4000;
+
+pub const PROMPT_ACTIONS: &[&str] = &[
+    "customer_profile",
+    "problem_frame",
+    "solution_generation",
+    "revenue_model",
+    "competitor_scan",
+    "mvp_slice",
+    "pricing_angle",
+];
+pub const NODE_TYPES: &[&str] = &[
+    "root",
+    "idea",
+    "customer",
+    "problem",
+    "solution",
+    "revenue",
+    "competitor",
+    "risk",
+    "mvp",
+    "learning",
+];
+pub const NODE_TONES: &[&str] = &["green", "purple", "amber", "blue", "danger", "default"];
+pub const CREATED_BY_VALUES: &[&str] = &["user", "ai"];
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ProblemDetails {
     pub r#type: String,
@@ -274,25 +312,14 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
     if size.0 > MAX_DRAFT_JSON_BYTES {
         return Err("invalid draft size".to_string());
     }
-    enum_value(
-        &draft.selected_prompt_action_id,
-        &[
-            "customer_profile",
-            "problem_frame",
-            "solution_generation",
-            "revenue_model",
-            "competitor_scan",
-            "mvp_slice",
-            "pricing_angle",
-        ],
-    )?;
-    if draft.version != 1 || validate_len(&draft.theme, 1, 200).is_err() {
+    enum_value(&draft.selected_prompt_action_id, PROMPT_ACTIONS)?;
+    if draft.version != 1 || validate_len(&draft.theme, 1, MAX_TITLE_CHARS).is_err() {
         return Err("invalid draft metadata".to_string());
     }
     if draft.nodes.is_empty()
-        || draft.nodes.len() > 200
-        || draft.connections.len() > 400
-        || draft.node_comments.len() > 400
+        || draft.nodes.len() > MAX_NODES
+        || draft.connections.len() > MAX_CONNECTIONS
+        || draft.node_comments.len() > MAX_COMMENTS
     {
         return Err("invalid draft shape".to_string());
     }
@@ -303,22 +330,27 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
         if !node_ids.insert(node.id.as_str()) {
             return Err(format!("Duplicate node id: {}", node.id));
         }
-        validate_len(&node.label, 1, 120)?;
-        validate_len(node.description.as_deref().unwrap_or(""), 0, 1000)?;
-        validate_len(node.display_label.as_deref().unwrap_or(""), 0, 120)?;
-        validate_len(node.icon.as_deref().unwrap_or(""), 0, 40)?;
+        validate_len(&node.label, 1, MAX_LABEL_CHARS)?;
+        validate_len(
+            node.description.as_deref().unwrap_or(""),
+            0,
+            MAX_DESCRIPTION_CHARS,
+        )?;
+        validate_len(
+            node.display_label.as_deref().unwrap_or(""),
+            0,
+            MAX_LABEL_CHARS,
+        )?;
+        validate_len(node.icon.as_deref().unwrap_or(""), 0, MAX_ICON_CHARS)?;
         if let Some(tone) = &node.tone {
-            enum_value(
-                tone,
-                &["green", "purple", "amber", "blue", "danger", "default"],
-            )?;
+            enum_value(tone, NODE_TONES)?;
         }
         if let Some(items) = &node.subitems {
-            if items.len() > 10 {
+            if items.len() > MAX_SUBITEMS {
                 return Err("invalid subitems".to_string());
             }
             for item in items {
-                validate_len(item, 1, 120)?;
+                validate_len(item, 1, MAX_LABEL_CHARS)?;
             }
         }
         for value in [
@@ -339,20 +371,9 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
                 } else {
                     "root"
                 }),
-            &[
-                "root",
-                "idea",
-                "customer",
-                "problem",
-                "solution",
-                "revenue",
-                "competitor",
-                "risk",
-                "mvp",
-                "learning",
-            ],
+            NODE_TYPES,
         )?;
-        enum_value(&node.created_by, &["user", "ai"])?;
+        enum_value(&node.created_by, CREATED_BY_VALUES)?;
         if let Some(markdown) = &node.markdown_content {
             validate_markdown(&markdown.body)?;
             validate_len(&markdown.updated_at, 1, 80)?;
@@ -417,7 +438,7 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
         validate_len(&comment.created_at_label, 1, 80)?;
         validate_len(&comment.scope, 1, 120)?;
         if let Some(created_by) = &comment.created_by {
-            enum_value(created_by, &["user", "ai"])?;
+            enum_value(created_by, CREATED_BY_VALUES)?;
         }
         if let Some(created_at) = &comment.created_at {
             chrono::DateTime::parse_from_rfc3339(created_at)
@@ -425,7 +446,7 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
         }
         if !node_ids.contains(comment.node_id.as_str())
             || comment.body.trim().is_empty()
-            || comment.body.len() > 4000
+            || comment.body.len() > MAX_COMMENT_BYTES
         {
             return Err(format!("Comment node does not exist: {}", comment.id));
         }
@@ -568,7 +589,7 @@ fn node_rich_content_json(node: &LocalNode) -> Option<Value> {
 }
 
 pub fn validate_markdown(value: &str) -> Result<(), String> {
-    if value.len() > 20_000 {
+    if value.len() > MAX_MARKDOWN_BYTES {
         return Err("invalid markdown length".to_string());
     }
     // Markdown is source text. Rendering owns HTML escaping and URL restrictions.
@@ -576,7 +597,7 @@ pub fn validate_markdown(value: &str) -> Result<(), String> {
 }
 
 pub fn validate_local_id(value: &str) -> Result<(), String> {
-    validate_len(value.trim(), 1, 120)
+    validate_len(value.trim(), 1, MAX_ID_CHARS)
 }
 
 pub fn validate_len(value: &str, min: usize, max: usize) -> Result<(), String> {

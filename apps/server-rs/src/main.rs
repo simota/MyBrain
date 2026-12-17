@@ -81,32 +81,24 @@ impl axum::extract::FromRef<AppState> for mcp::McpState {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
-    let default_port = if env::var("IDEAMAP_DESKTOP_MODE").ok().as_deref() == Some("true") {
-        0
-    } else {
-        8787
-    };
+    let desktop_mode = env::var("IDEAMAP_DESKTOP_MODE").ok().as_deref() == Some("true");
+    // Desktop mode defaults to an OS-assigned port; the desktop shell normally passes PORT.
+    let default_port = if desktop_mode { 0 } else { 8787 };
     let port = env::var("PORT")
         .ok()
         .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(default_port);
-    let desktop_mode = env::var("IDEAMAP_DESKTOP_MODE").ok().as_deref() == Some("true");
     let database_url =
         env::var("DATABASE_URL").unwrap_or_else(|_| "file:.data/ideamap.dev.db".to_string());
     let db = Db::open(&database_url, desktop_mode).map_err(std::io::Error::other)?;
     let state = AppState {
         db,
-        auth: AuthConfig::from_env(),
+        auth: AuthConfig::from_env()?,
         events: EventBus::new(),
         mcp_runtime: mcp::resolve_mcp_runtime(),
         desktop_current_map_context: Arc::new(Mutex::new(None)),
         rate_limiter: Arc::new(Mutex::new(Bucket::new())),
     };
-    if state.auth.personal_subject.is_some() && state.auth.local_api_token.is_none() {
-        return Err(
-            "Personal mode requires IDEAMAP_LOCAL_API_TOKEN (at least 32 characters).".into(),
-        );
-    }
     let app = app(state);
     let listener = tokio::net::TcpListener::bind(format!("{host}:{port}")).await?;
     let addr = listener.local_addr()?;
@@ -121,7 +113,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn app(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/v1/healthz", get(healthz))
         .route("/openapi.json", get(openapi))
         .route("/v1/maps", get(list_maps).post(create_map))
@@ -139,8 +131,14 @@ fn app(state: AppState) -> Router {
             get(get_map).put(save_map).delete(delete_map),
         )
         .route("/v1/maps/{map_id}/export", get(export_map))
-        .route("/v1/account:delete-data", post(delete_account_data))
-        .route("/mcp", get(mcp::get_mcp).post(mcp::post_mcp))
+        .route("/v1/account:delete-data", post(delete_account_data));
+    // Disabled MCP is not routed: `/mcp` then answers like any unknown path.
+    let router = if state.mcp_runtime.is_some() {
+        router.route("/mcp", get(mcp::get_mcp).post(mcp::post_mcp))
+    } else {
+        router
+    };
+    router
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(models::MAX_DRAFT_JSON_BYTES + 4096))
         .layer(middleware::from_fn_with_state(
@@ -284,14 +282,18 @@ async fn healthz() -> Json<Value> {
 async fn openapi() -> Json<Value> {
     Json(json!({
         "openapi": "3.1.0",
-        "info": { "title": "MyBrain Backend API", "version": "0.1.0" },
+        "info": {
+            "title": "MyBrain Backend API",
+            "version": "0.1.0",
+            "description": "REST paths only. The MCP JSON-RPC endpoint (POST /mcp, routed only when MCP is enabled) is documented in docs/specs/mcp_server_llm_guide.md. Errors are application/problem+json with an error_code."
+        },
         "paths": {
             "/v1/healthz": { "get": { "responses": { "200": { "description": "healthy" } } } },
             "/v1/maps": { "get": { "responses": { "200": { "description": "map list" } } }, "post": { "responses": { "201": { "description": "created map" } } } },
             "/v1/maps/events": { "get": { "responses": { "200": { "description": "map change event stream" } } } },
             "/v1/maps:generate": { "post": { "responses": { "200": { "description": "generated map" } } } },
             "/v1/maps:import-local-draft": { "post": { "responses": { "201": { "description": "imported persisted map" } } } },
-            "/v1/desktop/current-map-context": { "put": { "responses": { "200": { "description": "updated desktop current map context" } } } },
+            "/v1/desktop/current-map-context": { "put": { "responses": { "200": { "description": "updated desktop current map context" } } }, "delete": { "responses": { "200": { "description": "cleared desktop current map context" } } } },
             "/v1/maps/{mapId}": { "get": { "responses": { "200": { "description": "complete map document" } } }, "put": { "responses": { "200": { "description": "saved map document" } } }, "delete": { "responses": { "204": { "description": "soft deleted map" } } } },
             "/v1/hypothesis:generate": { "post": { "responses": { "200": { "description": "hypothesis" } } } },
             "/v1/validation:generate": { "post": { "responses": { "200": { "description": "validation actions" } } } },
@@ -333,7 +335,7 @@ async fn create_map(State(state): State<AppState>, headers: HeaderMap, body: Byt
     let Ok(input) = parse_json::<CreateMapRequest>(&body) else {
         return invalid_input(&headers, "/v1/maps");
     };
-    if models::validate_len(&input.title, 1, 200).is_err() {
+    if models::validate_len(&input.title, 1, models::MAX_TITLE_CHARS).is_err() {
         return invalid_input(&headers, "/v1/maps");
     }
     match state.db.create_map(&subject, &input.title) {
@@ -422,18 +424,20 @@ async fn update_desktop_current_map_context(
     };
     if input.session_id.as_deref().is_some_and(|id| !is_uuid(id))
         || !is_uuid(&input.map_id)
-        || models::validate_len(&input.title, 1, 200).is_err()
-        || models::validate_len(&input.selected_node_id, 1, 120).is_err()
-        || models::validate_len(&input.selected_node_label, 1, 120).is_err()
+        || models::validate_len(&input.title, 1, models::MAX_TITLE_CHARS).is_err()
+        || models::validate_local_id(&input.selected_node_id).is_err()
+        || models::validate_len(&input.selected_node_label, 1, models::MAX_LABEL_CHARS).is_err()
         || input
             .selected_node_description
             .as_deref()
-            .is_some_and(|value| models::validate_len(value, 0, 1000).is_err())
+            .is_some_and(|value| {
+                models::validate_len(value, 0, models::MAX_DESCRIPTION_CHARS).is_err()
+            })
         || input
             .selected_node_markdown_body
             .as_deref()
-            .is_some_and(|value| value.len() > 20_000)
-        || input.node_count > 200
+            .is_some_and(|value| models::validate_markdown(value).is_err())
+        || input.node_count > models::MAX_NODES
         || input.updated_at.trim().is_empty()
         || input.updated_at.len() > 80
     {
@@ -910,9 +914,10 @@ fn rate_limit(state: &AppState, headers: &HeaderMap, path: &str) -> Option<Respo
             "Too Many Requests",
             "The AI route rate limit was exceeded.",
         );
-        response
-            .headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+        response.headers_mut().insert(
+            header::RETRY_AFTER,
+            HeaderValue::from(AI_RATE_LIMIT_WINDOW.as_secs()),
+        );
         return Some(response);
     }
     bucket.count += 1;
@@ -1065,6 +1070,27 @@ mod tests {
             mcp_runtime: None,
             desktop_current_map_context: Arc::new(Mutex::new(None)),
             rate_limiter: Arc::new(Mutex::new(Bucket::new())),
+        }
+    }
+
+    #[tokio::test]
+    async fn disabled_mcp_answers_like_an_unknown_path() {
+        let router = app(personal_test_state());
+        for method in ["GET", "POST"] {
+            let request = axum::http::Request::builder()
+                .method(method)
+                .uri("/mcp")
+                .header("host", "localhost:8787")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from("{}"))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let problem: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(problem["error_code"], "NOT_FOUND");
         }
     }
 

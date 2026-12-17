@@ -135,7 +135,7 @@ web は既定で `http://localhost:8787` の API を使います。`make dev-all
 
 JSONインポートは、出力したJSON（`ideamap.export.v1`）と、手書きや外部ツールで作れる[ツリーJSON（`ideamap.tree.v1`）](docs/specs/tree_import_format.md)に対応します。ノード1〜200個、接続線・コメント各400個以下、要素の型・ID・参照・親子の循環を検証してから保存します。ラベル120文字・説明1000文字はUnicode文字数、Markdown本文20,000バイト・コメント本文4,000バイトはUTF-8バイト数で数えます。[不具合修正と検証記録](docs/24_persistence_bugfix_verification.md)に保存・MCP・入力操作の回帰検証を記載しています。
 
-個人利用では `IDEAMAP_AUTH_PERSONAL_MODE=true` と32文字以上の `IDEAMAP_LOCAL_API_TOKEN` を設定し、同じ値を `Authorization: Bearer <local-token>` で送ります。トークンなしの個人モード起動は拒否されます。デスクトップではTauriが起動ごとに生成し、IPC経由でWebクライアントに渡します。REST用とMCP用のトークンは別です。署名トークン方式を使う場合は個人モードを無効にし、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。`IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` は信頼できる開発環境専用で、個人モードのトークン検証を迂回できません。
+個人利用では `IDEAMAP_AUTH_PERSONAL_MODE=true` と32文字以上の `IDEAMAP_LOCAL_API_TOKEN` を設定し、同じ値を `Authorization: Bearer <local-token>` で送ります。トークンなしの個人モード起動は拒否されます。`IDEAMAP_LOCAL_API_TOKEN`・`IDEAMAP_AUTH_TOKEN_SECRET` が32文字未満の場合と、`IDEAMAP_AUTH_PERSONAL_SUBJECT`（個人モードの subject。既定 `local|default`）が200バイトを超える場合も、無視せず起動エラーにします。デスクトップではTauriが起動ごとに生成し、IPC経由でWebクライアントに渡します。REST用とMCP用のトークンは別です。署名トークン方式を使う場合は個人モードを無効にし、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。`IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` は信頼できる開発環境専用で、個人モードのトークン検証を迂回できません。
 
 ```bash
 make dev-all
@@ -174,13 +174,9 @@ curl -s http://localhost:8787/mcp \
 MCP の有効化とクライアント設定は `docs/specs/mcp_server_setup.md`、LLM/MCP クライアント向けの呼び出し規約は `docs/specs/mcp_server_llm_guide.md` を参照してください。
 Claude Code に登録する MCP server name は `mybrain` を使ってください。
 
-SQLite persistence の schema は Rust API 起動時に自動作成されます。データディレクトリだけを事前作成する場合:
+SQLite のデータディレクトリと schema は Rust API が起動時に自動作成します。事前の DB 準備コマンドはありません。
 
-```bash
-make db-migrate
-```
-
-既定の開発用接続先は `file:.data/ideamap.dev.db` です。`Makefile` 経由では DB ファイルはリポジトリ直下の `.data/` 配下に作成され、git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。
+既定の開発用接続先は `file:.data/ideamap.dev.db` で、相対パスは API を起動したディレクトリ（`npm run server:dev`／`make dev-server` ではリポジトリ直下）から解決されます。`.data/` は git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。
 
 デスクトップアプリを起動する場合:
 

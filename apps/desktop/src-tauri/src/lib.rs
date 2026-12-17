@@ -211,15 +211,15 @@ fn ensure_local_api(
         .app_data_dir()
         .map_err(|error| error.to_string())?;
     let data_dir = app_data_dir.join("data");
-    let logs_dir = app_data_dir.join("logs");
     std::fs::create_dir_all(&data_dir).map_err(|error| error.to_string())?;
-    std::fs::create_dir_all(&logs_dir).map_err(|error| error.to_string())?;
 
     let port = reserve_loopback_port(Some(desktop_api_port()))?;
     let base_url = format!("http://127.0.0.1:{port}");
     let api_token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
     let mcp = desktop_mcp_config(&base_url);
     let mut command = local_api_command(app)?;
+    // The child inherits this process's environment. HOST and IDEAMAP_ALLOWED_HOSTS repeat the
+    // server defaults on purpose, so an inherited value cannot widen the desktop API's exposure.
     command
         .env("HOST", "127.0.0.1")
         .env("PORT", port.to_string())
@@ -233,17 +233,16 @@ fn ensure_local_api(
         )
         .env(
             "IDEAMAP_CORS_ORIGINS",
-            "tauri://localhost,http://tauri.localhost,http://127.0.0.1:5173,http://localhost:5173",
+            // The server always allows the Vite dev origins (localhost / 127.0.0.1 port 5173).
+            "tauri://localhost,http://tauri.localhost",
         );
     if mcp.enabled {
         command.env("MYBRAIN_MCP_ENABLED", "true");
+        // The server resolves MYBRAIN_MCP_SUBJECT (or IDEAMAP_MCP_SUBJECT) from the inherited
+        // environment itself.
         if let Some(token) = &mcp.token {
             command.env("MYBRAIN_MCP_TOKEN", token);
         }
-        command.env(
-            "MYBRAIN_MCP_SUBJECT",
-            mcp_subject().unwrap_or_else(|| "mcp|local".to_string()),
-        );
     } else {
         command.env("MYBRAIN_MCP_ENABLED", "false");
     }
@@ -321,14 +320,6 @@ fn mcp_token() -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn mcp_subject() -> Option<String> {
-    env::var("MYBRAIN_MCP_SUBJECT")
-        .ok()
-        .or_else(|| env::var("IDEAMAP_MCP_SUBJECT").ok())
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-}
-
 fn local_api_command(app: &tauri::AppHandle) -> Result<Command, String> {
     if let Ok(binary) = env::var("IDEAMAP_DESKTOP_API_BIN") {
         let mut command = Command::new(binary);
@@ -362,9 +353,7 @@ fn local_api_command(app: &tauri::AppHandle) -> Result<Command, String> {
     }
 
     let mut command = Command::new(server_entry);
-    command
-        .current_dir(server_dir)
-        .env("NODE_ENV", "production");
+    command.current_dir(server_dir);
     Ok(command)
 }
 

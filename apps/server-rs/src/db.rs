@@ -402,8 +402,8 @@ impl Db {
         let conn = self.lock()?;
         conn.execute(
             r#"INSERT INTO maps (id, title, revision, selected_prompt_action_id, created_at, updated_at)
-               VALUES (?1, ?2, 1, 'customer_profile', ?3, ?3)"#,
-            params![id, title.trim(), now],
+               VALUES (?1, ?2, 1, ?3, ?4, ?4)"#,
+            params![id, title.trim(), crate::models::DEFAULT_PROMPT_ACTION, now],
         ).map_err(|error| error.to_string())?;
         self.map_summary_locked(&conn, &id)
             .map_err(|error| error.to_string())?
@@ -470,7 +470,6 @@ impl Db {
                 }
             }
             if expected_revision.is_some_and(|revision| revision != existing.revision) {
-                let _ = load_map_document(&conn, map_id).map_err(|error| error.to_string())?;
                 return Ok(SaveResult::Conflict);
             }
 
