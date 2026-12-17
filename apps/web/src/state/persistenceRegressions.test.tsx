@@ -86,6 +86,88 @@ describe('draft recovery and independent tab writes', () => {
     expect(restored.recoveries[0].raw).toContain('orphan');
   });
 
+  const discardAll = (library: { current: ReturnType<typeof useCanvasLibrary> }) => {
+    for (const item of library.current.recoveries) act(() => library.current.discardRecovery(item.id, item.raw));
+  };
+  const reread = () => new CanvasStorage().read();
+
+  test.each<[string, () => void]>([
+    ['an orphaned v1 map', () => localStorage.setItem('ideamap.canvas.orphan.v1', JSON.stringify(draft('orphan')))],
+    ['an unreadable v1 map in the index', () => {
+      localStorage.setItem('ideamap.canvas.bad.v1', '{broken');
+      localStorage.setItem('ideamap.canvas-index.v1', JSON.stringify({ canvases: [entry('bad')] }));
+    }],
+    ['an unreadable index', () => localStorage.setItem('ideamap.canvas-index.v1', '{broken')],
+    ['an unreadable v2 record', () => localStorage.setItem('ideamap.canvas-record.v2.x', '{broken')],
+    ['a v2 record with an unreadable map and a predecessor left behind', () => {
+      const record = (previous?: string) => JSON.stringify({ entry: entry('bad'), raw: '{broken', writtenAt: previous ? 2 : 1, previous });
+      localStorage.setItem('ideamap.canvas-record.v2.old', record());
+      localStorage.setItem('ideamap.canvas-record.v2.new', record('ideamap.canvas-record.v2.old'));
+    }],
+  ])('a discarded recovery stays gone after a restart: %s', (_label, seed) => {
+    window.__IDEAMAP_DESKTOP__ = { desktopMode: true };
+    new CanvasStorage().write({ ...entry('kept') }, draft('kept'));
+    seed();
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    expect(result.current.recoveries).toHaveLength(1);
+    discardAll(result);
+    expect(result.current.recoveries).toEqual([]);
+    expect(result.current.canvases.map((item) => item.id)).toEqual(['kept']);
+    unmount();
+    expect(reread().recoveries).toEqual([]);
+    expect(reread().entries.map((item) => item.id)).toEqual(['kept']);
+    expect(reread().drafts.get('kept')?.theme).toBe('kept');
+  });
+
+  test('discarding one side of a concurrent edit keeps the other', () => {
+    window.__IDEAMAP_DESKTOP__ = { desktopMode: true };
+    const seed = new CanvasStorage(); seed.write(entry('same'), draft('base'));
+    const a = new CanvasStorage(), b = new CanvasStorage();
+    for (const store of [a, b]) store.adopt('same', store.read().keys.get('same'));
+    a.write(entry('same'), draft('A'));
+    b.write(entry('same'), draft('B'));
+    const kept = reread().drafts.get('same')!.theme;
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    discardAll(result);
+    unmount();
+    expect(reread().recoveries).toEqual([]);
+    expect(reread().drafts.get('same')?.theme).toBe(kept);
+  });
+
+  test('does not discard data that changed after it was shown', () => {
+    localStorage.setItem('ideamap.canvas.orphan.v1', JSON.stringify(draft('newer')));
+    expect(new CanvasStorage().discard('orphan', JSON.stringify(draft('shown')))).toBe(false);
+    expect(reread().recoveries[0].raw).toContain('newer');
+  });
+
+  test('discarding a broken copy brings the map back from the server and never deletes it there', async () => {
+    localStorage.setItem('ideamap.canvas.local.v1', '{broken');
+    localStorage.setItem('ideamap.canvas-index.v1', JSON.stringify({ canvases: [{ ...entry('local'), remoteMapId: 'remote', remoteRevision: 1 }] }));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => json({ maps: [{ id: 'remote', title: 'server', revision: 2 }] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    await act(async () => {});
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/v1/maps/remote'))).toBe(false);
+    discardAll(result);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/v1/maps/remote'))).toBe(true));
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    expect(reread().entries.some((item) => item.deleted)).toBe(false);
+    unmount();
+  });
+
+  test('another open tab lets go of a recovery discarded elsewhere', () => {
+    window.__IDEAMAP_DESKTOP__ = { desktopMode: true };
+    localStorage.setItem('ideamap.canvas.orphan.v1', JSON.stringify(draft('orphan')));
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    const other = new CanvasStorage();
+    const [item] = other.read().recoveries;
+    other.discard(item.id, item.raw);
+    act(() => window.dispatchEvent(new StorageEvent('storage')));
+    expect(result.current.recoveries).toEqual([]);
+    expect(result.current.canvases).toEqual([]);
+    unmount();
+  });
+
   test('incorporates another tab through a storage notification', () => {
     window.__IDEAMAP_DESKTOP__ = { desktopMode: true };
     const { result, unmount } = renderHook(() => useCanvasLibrary());

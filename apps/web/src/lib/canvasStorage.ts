@@ -176,12 +176,46 @@ export class CanvasStorage {
     return dropped;
   }
 
+  /**
+   * Deletes protected data from this device for good. Does nothing when it is no longer what the user was shown.
+   * A v1 copy that differs from the deleted map stays, and is reported on its own by the next read.
+   */
+  discard(id: string, shownRaw: string): boolean {
+    const { recoveries, keys } = this.read();
+    if (!recoveries.some((item) => item.id === id && item.raw === shownRaw)) return false;
+    if (id === INDEX || id.startsWith(PREFIX)) {
+      this.removeWithPredecessors(id);
+      return true;
+    }
+    const key = keys.get(id);
+    if (key) this.removeWithPredecessors(key);
+    if (!key || localStorage.getItem(legacyKey(id)) === shownRaw) localStorage.removeItem(legacyKey(id));
+    this.heads.delete(id);
+    return true;
+  }
+
+  // A predecessor left behind by an interrupted write would otherwise come back as the current record.
+  private removeWithPredecessors(key: string) {
+    for (let next: string | null = key; next;) {
+      const raw: string | null = localStorage.getItem(next);
+      localStorage.removeItem(next);
+      next = raw && predecessorOf(raw);
+    }
+  }
+
   mirrorIndex(entries: CanvasIndexEntry[]) {
     // The maps of saves in flight stay in the records; the index only lists.
     const canvases = entries.map(({ importDraft: _importDraft, saveAttempt: _saveAttempt, ...entry }) => entry);
     try { localStorage.setItem(INDEX, JSON.stringify({ version: 1, activeId: null, canvases })); }
     catch { this.failed(); }
   }
+}
+
+function predecessorOf(raw: string): string | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return record(value) && typeof value.previous === 'string' && value.previous.startsWith(PREFIX) ? value.previous : null;
+  } catch { return null; }
 }
 
 function withDeltas(entry: CanvasIndexEntry, base: LocalIdeaMapDraft) {

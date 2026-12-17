@@ -291,7 +291,7 @@ export function useCanvasLibrary() {
       const loaded = storage.read();
       setRecoveries(loaded.recoveries);
       setStorageError(storage.error);
-      const next = [...entriesRef.current];
+      const next = entriesRef.current.filter((entry) => !entry.recovery || loaded.entries.some((item) => item.id === entry.id));
       for (const entry of loaded.entries) {
         const index = next.findIndex((item) => item.id === entry.id);
         const current = next[index];
@@ -371,12 +371,32 @@ export function useCanvasLibrary() {
   async function deleteCanvas(id: string) {
     followingPeers.current.delete(id);
     updateEntries((items) => items.map((item) => item.id === id ? { ...item, deleted: true } : item));
+    setRecoveries((items) => items.filter((item) => item.id !== id));
     removeCanvasViewState(id);
     if (activeId.current === id) goHome();
     setPendingCanvasId((current) => current === id ? null : current);
     const queue = queues.current.get(id);
     // Do not wait for a slow import to return before closing the workspace.
     void (queue?.stop() ?? Promise.resolve()).then(() => finishDeletion(id));
+  }
+
+  // Only this device's copy goes: no tombstone is written, so a map the server holds is listed again.
+  function discardRecovery(id: string, shownRaw: string) {
+    if (storage.discard(id, shownRaw)) {
+      const others = entriesRef.current.filter((entry) => entry.id !== id);
+      storage.mirrorIndex(others);
+      const loaded = storage.read();
+      const remaining = loaded.entries.find((entry) => entry.id === id);
+      const draft = loaded.drafts.get(id);
+      drafts.current.delete(id);
+      if (draft) drafts.current.set(id, draft);
+      storage.adopt(id, loaded.keys.get(id));
+      entriesRef.current = remaining ? [...others, remaining] : others;
+      setCanvases(entriesRef.current);
+    }
+    setRecoveries(storage.read().recoveries);
+    setStorageError(storage.error);
+    void retryPending();
   }
 
   async function cancelActiveCanvasCreation() {
@@ -417,7 +437,7 @@ export function useCanvasLibrary() {
   // A map opened and not edited yet has no save of its own to report: it is as synced as its entry says.
   const activeStatus = syncStatusById[activeCanvasId ?? ''] ?? (activeEntry?.remoteMapId && !activeEntry.dirty ? 'synced' as const : undefined);
   return {
-    storageError, recoveries,
+    storageError, recoveries, discardRecovery,
     recoveryBackups: storageError ? [...drafts.current].map(([id, draft]) => ({
       id, title: draft.theme,
       // Written out only when the user asks for it, not on every render of every map.
