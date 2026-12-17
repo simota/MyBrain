@@ -17,6 +17,7 @@ pub const MAX_ICON_CHARS: usize = 40;
 pub const MAX_SUBITEMS: usize = 10;
 pub const MAX_MARKDOWN_BYTES: usize = 20_000;
 pub const MAX_COMMENT_BYTES: usize = 4000;
+pub const MAX_TIMESTAMP_CHARS: usize = 80;
 
 pub const PROMPT_ACTIONS: &[&str] = &[
     "customer_profile",
@@ -451,7 +452,7 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
         enum_value(&node.created_by, CREATED_BY_VALUES)?;
         if let Some(markdown) = &node.markdown_content {
             validate_markdown(&markdown.body)?;
-            validate_len(&markdown.updated_at, 1, 80)?;
+            validate_len(&markdown.updated_at, 1, MAX_TIMESTAMP_CHARS)?;
         }
     }
     if !node_ids.contains(draft.selected_node_id.as_str()) {
@@ -510,7 +511,7 @@ pub fn validate_draft(draft: &LocalIdeaMapDraft) -> Result<(), String> {
             return Err("Duplicate comment id".to_string());
         }
         validate_len(&comment.commenter_label, 1, 120)?;
-        validate_len(&comment.created_at_label, 1, 80)?;
+        validate_len(&comment.created_at_label, 1, MAX_TIMESTAMP_CHARS)?;
         validate_len(&comment.scope, 1, 120)?;
         if let Some(created_by) = &comment.created_by {
             enum_value(created_by, CREATED_BY_VALUES)?;
@@ -734,6 +735,45 @@ mod tests {
                 .unwrap()["position"]["left"],
             "100%"
         );
+    }
+
+    /// The limits and enums the web and iOS clients check against too (docs/specs/draft_limits.json).
+    #[test]
+    fn limits_and_enums_match_the_shared_contract() {
+        use super::*;
+        let shared: Value =
+            serde_json::from_str(include_str!("../../../docs/specs/draft_limits.json")).unwrap();
+        let limit = |name: &str| shared["limits"][name].as_u64().map(|value| value as usize);
+        let ours = [
+            ("nodes", MAX_NODES),
+            ("connections", MAX_CONNECTIONS),
+            ("comments", MAX_COMMENTS),
+            ("draftJsonBytes", MAX_DRAFT_JSON_BYTES),
+            ("titleChars", MAX_TITLE_CHARS),
+            ("idChars", MAX_ID_CHARS),
+            ("labelChars", MAX_LABEL_CHARS),
+            ("descriptionChars", MAX_DESCRIPTION_CHARS),
+            ("iconChars", MAX_ICON_CHARS),
+            ("subitems", MAX_SUBITEMS),
+            ("timestampChars", MAX_TIMESTAMP_CHARS),
+            ("markdownBytes", MAX_MARKDOWN_BYTES),
+            ("commentBytes", MAX_COMMENT_BYTES),
+        ];
+        assert_eq!(
+            ours.len(),
+            shared["limits"].as_object().unwrap().len(),
+            "every shared limit is checked"
+        );
+        for (name, value) in ours {
+            assert_eq!(limit(name), Some(value), "{name}");
+        }
+        let names = |name: &str| -> Vec<String> {
+            serde_json::from_value(shared["enums"][name].clone()).unwrap()
+        };
+        assert_eq!(names("nodeType"), NODE_TYPES);
+        assert_eq!(names("tone"), NODE_TONES);
+        assert_eq!(names("createdBy"), CREATED_BY_VALUES);
+        assert_eq!(names("promptAction"), PROMPT_ACTIONS);
     }
 
     /// The cases every client shares (docs/specs/node_position_contract.md).

@@ -1,0 +1,24 @@
+{
+  "description": "Draft limits and enum values that the server enforces (apps/server-rs/src/models.rs, validate_draft) and that the web (domain/draftValidation.ts) and iOS (DraftValidation.swift, Models.swift) check before sending. Character limits count Unicode code points, *Bytes limits count UTF-8 bytes. The cargo, vitest and swift test suites each assert their constants equal these values, so changing a limit in one client alone fails the gate.",
+  "limits": {
+    "nodes": 200,
+    "connections": 400,
+    "comments": 400,
+    "draftJsonBytes": 8388608,
+    "titleChars": 200,
+    "idChars": 120,
+    "labelChars": 120,
+    "descriptionChars": 1000,
+    "iconChars": 40,
+    "subitems": 10,
+    "timestampChars": 80,
+    "markdownBytes": 20000,
+    "commentBytes": 4000
+  },
+  "enums": {
+    "nodeType": ["root", "idea", "customer", "problem", "solution", "revenue", "competitor", "risk", "mvp", "learning"],
+    "tone": ["green", "purple", "amber", "blue", "danger", "default"],
+    "createdBy": ["user", "ai"],
+    "promptAction": ["customer_profile", "problem_frame", "solution_generation", "revenue_model", "competitor_scan", "mvp_slice", "pricing_angle"]
+  }
+}

@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { promptActionIds } from '../data/constants';
 import { makeRootNode } from '../data/seed';
 import { makeNode } from './nodeFactory';
-import { DRAFT_LIMITS, isLocalIdeaMapDraft, parseLocalIdeaMapDraft, withinTextLimit } from './draftValidation';
+import { DRAFT_LIMITS, MAX_DRAFT_JSON_BYTES, MAX_NODES, createdByValues, isLocalIdeaMapDraft, nodeTypes, parseLocalIdeaMapDraft, tones, withinTextLimit } from './draftValidation';
 import type { LocalIdeaMapDraft } from './types';
 
 function validDraft(): LocalIdeaMapDraft {
@@ -77,5 +80,22 @@ describe('position and text helpers', () => {
   test('counts code points, not UTF-16 units', () => {
     expect(withinTextLimit('😀'.repeat(3), 3)).toBe(true);
     expect(withinTextLimit('😀'.repeat(4), 3)).toBe(false);
+  });
+});
+
+// The server enforces these; the web checks them first so a save is not refused (docs/specs/draft_limits.json).
+describe('the shared draft limits', () => {
+  const shared = JSON.parse(readFileSync(resolve(process.cwd(), '../../docs/specs/draft_limits.json'), 'utf8')) as {
+    limits: Record<string, number>; enums: Record<string, string[]>;
+  };
+
+  test('match the server', () => {
+    expect({
+      nodes: MAX_NODES, connections: DRAFT_LIMITS.connections, comments: DRAFT_LIMITS.comments, draftJsonBytes: MAX_DRAFT_JSON_BYTES,
+      titleChars: DRAFT_LIMITS.title, idChars: DRAFT_LIMITS.id, labelChars: DRAFT_LIMITS.label, descriptionChars: DRAFT_LIMITS.description,
+      iconChars: DRAFT_LIMITS.icon, subitems: DRAFT_LIMITS.subitems, timestampChars: DRAFT_LIMITS.timestamp,
+      markdownBytes: DRAFT_LIMITS.markdownBytes, commentBytes: DRAFT_LIMITS.commentBytes,
+    }).toEqual(shared.limits);
+    expect({ nodeType: nodeTypes, tone: tones, createdBy: createdByValues, promptAction: [...promptActionIds] }).toEqual(shared.enums);
   });
 });

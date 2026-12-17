@@ -48,6 +48,26 @@ final class ModelCodingTests: XCTestCase {
     }
   }
 
+  /// The server enforces these; iOS checks them first so a save is not refused (docs/specs/draft_limits.json).
+  func testLimitsAndEnumsMatchTheServer() throws {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../../../../docs/specs/draft_limits.json").standardizedFileURL
+    let shared = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    let limits = try XCTUnwrap(shared["limits"] as? [String: Int])
+    XCTAssertEqual(limits, [
+      "nodes": DraftLimits.maxNodes, "connections": DraftLimits.maxConnections, "comments": DraftLimits.maxComments,
+      "draftJsonBytes": DraftLimits.maxDraftJSONBytes, "titleChars": DraftLimits.theme, "idChars": DraftLimits.idLength,
+      "labelChars": DraftLimits.label, "descriptionChars": DraftLimits.description, "iconChars": DraftLimits.icon,
+      "subitems": DraftLimits.subitems, "timestampChars": DraftLimits.timestamp,
+      "markdownBytes": DraftLimits.markdownBytes, "commentBytes": DraftLimits.commentBytes,
+    ])
+    let enums = try XCTUnwrap(shared["enums"] as? [String: [String]])
+    XCTAssertEqual(enums["nodeType"], NodeType.allCases.map(\.rawValue))
+    XCTAssertEqual(enums["tone"], NodeTone.allCases.map(\.rawValue))
+    XCTAssertEqual(enums["createdBy"], CreatedBy.allCases.map(\.rawValue))
+    XCTAssertEqual(enums["promptAction"], PromptActionId.allCases.map(\.rawValue))
+  }
+
   func testAppAuthoredPositionsArePercentages() {
     XCTAssertEqual(NodePosition.percent(left: 3, top: -7), NodePosition(left: "3%", top: "-7%"))
     XCTAssertEqual(NodePosition.percent(left: -0.0, top: 44.5), NodePosition(left: "0%", top: "44.5%"))

@@ -17,7 +17,7 @@ Use the checked-in npm workspace scripts for application validation and lightwei
 - `npm run typecheck` runs `cargo check` on the Rust server.
 - `make validate-json` validates `package_manifest.json` and `apps/web/design_tokens.json` as JSON and checks that the manifest lists exactly the packaged files.
 - `make verify` runs the full local gate (`validate-json`, `npm test`, `npm run build`, `npm run typecheck`, `check-ios-parity`, `test-ios` when Swift is installed, `git diff --check`). CI (`.github/workflows/verify.yml`) runs the same gate with Swift.
-- Rules shared by the server, web and iOS have one written contract and one case file that all three test suites read (for node positions: `docs/specs/node_position_contract.md` and `node_position_cases.json`). Change the contract and the cases first.
+- Rules shared by the server, web and iOS have one written contract and one case file that all three test suites read (node positions: `docs/specs/node_position_contract.md` and `node_position_cases.json`; draft limits and enums: `docs/specs/draft_limits.json`). Change the contract and the cases first.
 - `python3 -m http.server 8000` serves the repository so `prototype/static_mockup.html` can be reviewed at `http://localhost:8000/prototype/static_mockup.html`.
 - `git status --short` checks the working tree before and after edits.
 

@@ -297,6 +297,7 @@
     "docs/specs/settings_screen.md",
     "docs/specs/theme_adaptive_node_content_display.md",
     "docs/specs/node_comment_edit_delete.md",
+    "docs/specs/draft_limits.json",
     "docs/specs/node_position_cases.json",
     "docs/specs/node_position_contract.md",
     "docs/research/alpha_retest_facilitator_packet.md",
