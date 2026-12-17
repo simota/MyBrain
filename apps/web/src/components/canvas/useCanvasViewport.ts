@@ -74,6 +74,23 @@ interface UseCanvasViewportResult {
   handleCanvasPointerEnd: (event: PointerEvent<HTMLElement>) => void;
 }
 
+// Side sheets (outline, memo, settings, export) float over the canvas instead of narrowing it, so the
+// part of the map under them cannot be seen. Framing and revealing aim at the uncovered part, unless
+// what is left is too narrow to be worth it (a phone), where the sheet is closed to get back to the map.
+const MIN_UNCOVERED_WIDTH = 360;
+
+export function uncoveredInsets(canvas: HTMLElement | null, rect: { left: number; right: number; top: number; bottom: number; width: number }) {
+  let left = 0;
+  let right = 0;
+  canvas?.parentElement?.querySelectorAll<HTMLElement>(':scope > [data-covers-canvas]').forEach((sheet) => {
+    const box = sheet.getBoundingClientRect();
+    if (box.width === 0 || box.bottom <= rect.top || box.top >= rect.bottom || box.right <= rect.left || box.left >= rect.right) return;
+    if (box.left <= rect.left + 1) left = Math.max(left, box.right - rect.left);
+    else if (box.right >= rect.right - 1) right = Math.max(right, rect.right - box.left);
+  });
+  return rect.width - left - right < MIN_UNCOVERED_WIDTH ? { left: 0, right: 0 } : { left, right };
+}
+
 export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetails, treeBounds }: UseCanvasViewportOptions): UseCanvasViewportResult {
   const [viewport, setViewport] = useState<Viewport>(IDENTITY_VIEWPORT);
   const displayed = useRef(viewport);
@@ -177,7 +194,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
 
   // The closest centre to `point` that leaves no blank side: where the tree reaches past the screen,
   // its edge is drawn no further in than the fit inset; where it does not, it sits in the middle.
-  function heldInside(point: { x: number; y: number }, zoom: number, rect: CanvasSize) {
+  function heldInside(point: { x: number; y: number }, zoom: number, rect: CanvasSize, covered = { left: 0, right: 0 }) {
     if (!treeBounds) return point;
     const { inline, top, bottom } = tokens.tree.fitInset;
     const hold = (value: number, start: number, end: number, visible: number) => {
@@ -185,7 +202,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
       return end - start <= half * 2 ? (start + end) / 2 : clamp(value, start + half, end - half);
     };
     return {
-      x: hold(point.x, treeBounds.left, treeBounds.right, rect.width - 2 * inline),
+      x: hold(point.x, treeBounds.left, treeBounds.right, rect.width - covered.left - covered.right - 2 * inline),
       y: hold(point.y, treeBounds.top, treeBounds.bottom, rect.height - top - bottom),
     };
   }
@@ -207,16 +224,18 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     if (treeBounds) {
       const spanWidth = Math.max(treeBounds.right - treeBounds.left, 1);
       const spanHeight = Math.max(treeBounds.bottom - treeBounds.top, 1);
-      // Keep clear of the controls floating over the canvas's top and bottom edges.
+      // Keep clear of the controls floating over the canvas's top and bottom edges, and of open sheets.
       const { inline, top, bottom } = tokens.tree.fitInset;
-      const fitting = Math.min((rect.width - inline * 2) / spanWidth, (rect.height - top - bottom) / spanHeight);
+      const covered = uncoveredInsets(canvas, rect);
+      const visibleWidth = rect.width - covered.left - covered.right;
+      const fitting = Math.min((visibleWidth - inline * 2) / spanWidth, (rect.height - top - bottom) / spanHeight);
       // Opening a large map at a size nobody can read helps no one: show the part being worked on instead.
       const center = options.keepReadable && fitting < tokens.tree.readableZoom
-        ? { zoom: tokens.tree.readableZoom, ...heldInside(options.keepReadable, tokens.tree.readableZoom, rect) }
+        ? { zoom: tokens.tree.readableZoom, ...heldInside(options.keepReadable, tokens.tree.readableZoom, rect, covered) }
         : { zoom: clamp(fitting, MIN_ZOOM, FIT_MAX_ZOOM), x: (treeBounds.left + treeBounds.right) / 2, y: (treeBounds.top + treeBounds.bottom) / 2 };
       glide({
         zoom: center.zoom,
-        panX: rect.width / 2 - center.x * center.zoom,
+        panX: covered.left + visibleWidth / 2 - center.x * center.zoom,
         panY: (rect.height + top - bottom) / 2 - center.y * center.zoom,
       }, duration);
       return;
@@ -280,6 +299,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     stopMotion();
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
+    const covered = uncoveredInsets(canvasRef.current, rect);
 
     const shift = (start: number, length: number, limit: number) => {
       const margin = Math.min(tokens.tree.revealMargin, Math.max((limit - length) / 2, 0));
@@ -288,7 +308,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
       return 0;
     };
     setViewport((current) => {
-      const dx = shift(box.x * current.zoom + current.panX, box.width * current.zoom, rect.width);
+      const dx = shift(box.x * current.zoom + current.panX - covered.left, box.width * current.zoom, rect.width - covered.left - covered.right);
       const dy = shift(box.y * current.zoom + current.panY, box.height * current.zoom, rect.height);
       return dx === 0 && dy === 0 ? current : { ...current, panX: current.panX + dx, panY: current.panY + dy };
     });
@@ -299,11 +319,12 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
     const { top, bottom } = tokens.tree.fitInset;
+    const covered = uncoveredInsets(canvasRef.current, rect);
     setViewport((current) => {
-      const center = heldInside(point, current.zoom, rect);
+      const center = heldInside(point, current.zoom, rect, covered);
       return {
         ...current,
-        panX: rect.width / 2 - center.x * current.zoom,
+        panX: covered.left + (rect.width - covered.left - covered.right) / 2 - center.x * current.zoom,
         panY: (rect.height + top - bottom) / 2 - center.y * current.zoom,
       };
     });
@@ -315,14 +336,17 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     if (!rect || rect.width === 0 || rect.height === 0 || mode === 'off') return;
 
     const size = { width: rect.width, height: rect.height };
+    const covered = uncoveredInsets(canvas, rect);
+    const offset = (covered.left - covered.right) / 2;
     if (mode === 'focus') {
-      glide(viewportCenteredOn(base, FOCUS_ZOOM, size), 280);
+      const target = viewportCenteredOn(base, FOCUS_ZOOM, size);
+      glide({ ...target, panX: target.panX + offset }, 280);
       return;
     }
     stopMotion();
     setViewport((current) => {
       const { dx, dy } = panDeltaToCenter(base, current, size);
-      return { ...current, panX: current.panX + dx, panY: current.panY + dy };
+      return { ...current, panX: current.panX + dx + offset, panY: current.panY + dy };
     });
   }
 

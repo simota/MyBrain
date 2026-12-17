@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ShortcutHelpProps {
   onClose: () => void;
+  // Where the overlay is drawn. The canvas clips and stacks its own children, so a dialog drawn inside
+  // it ends up beneath the drawers beside it; the workspace shell (which carries the theme) is passed.
+  container?: Element | null;
 }
 
 // Single source of truth for the canvas keyboard/pointer shortcuts. Grouped so the legend reads as
@@ -54,13 +58,22 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
   },
 ];
 
-export function ShortcutHelp({ onClose }: ShortcutHelpProps) {
+export function ShortcutHelp({ onClose, container }: ShortcutHelpProps) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   // Open with focus on the close button so Esc/Enter are reachable immediately, and trap Esc to
-  // close the overlay rather than bubbling to fullscreen/connection handlers.
+  // close the overlay rather than bubbling to fullscreen/connection handlers. Closing gives the
+  // keyboard back to whatever opened the help (the ? button or the selected card).
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  useEffect(() => {
 
     function handleEscape(event: globalThis.KeyboardEvent) {
       if (event.key !== 'Escape') return;
@@ -72,7 +85,7 @@ export function ShortcutHelp({ onClose }: ShortcutHelpProps) {
     return () => window.removeEventListener('keydown', handleEscape, true);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="shortcut-help-overlay"
       role="dialog"
@@ -82,8 +95,16 @@ export function ShortcutHelp({ onClose }: ShortcutHelpProps) {
         // A pointer-down on the dim backdrop (but not the panel) closes the overlay.
         if (event.target === event.currentTarget) onClose();
       }}
+      onKeyDown={(event) => {
+        // A modal keeps Tab inside: the close button and the scrollable list are the only stops.
+        if (event.key !== 'Tab') return;
+        const stops = [closeRef.current, panelRef.current].filter((stop): stop is HTMLButtonElement | HTMLDivElement => !!stop);
+        const index = stops.findIndex((stop) => stop === document.activeElement);
+        event.preventDefault();
+        stops[(index + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+      }}
     >
-      <div className="shortcut-help-panel">
+      <div className="shortcut-help-panel" ref={panelRef} tabIndex={-1}>
         <header className="shortcut-help-head">
           <h2>ショートカット</h2>
           <button ref={closeRef} type="button" className="shortcut-help-close" aria-label="ヘルプを閉じる" onClick={onClose}>
@@ -108,6 +129,7 @@ export function ShortcutHelp({ onClose }: ShortcutHelpProps) {
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    container ?? document.body,
   );
 }

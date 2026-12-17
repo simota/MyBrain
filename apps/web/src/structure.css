@@ -1043,8 +1043,10 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* Sections (branches, questions, body) read a step above the field labels inside them. */
 .panel-section h2 {
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
+  line-height: var(--leading-tight);
 }
 
 .panel-section.mcp-insight {
@@ -1813,4 +1815,52 @@
 :is(.mandala-head, .mandala-add):focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
+}
+
+/* An outline, memo or settings drawer floats over the start of the canvas. The map's own controls move
+   over to the part still showing, so zoom, undo and the dock stay in reach while it is open. On phones
+   the drawer takes most of the width; there it is closed to get back to the map instead. */
+@media (min-width: 761px) {
+  .workspace[data-sheet-open="start"] > .canvas {
+    --covered-start: 280px;
+  }
+
+  .workspace[data-sheet-open="start"] > .canvas :is(.canvas-zoom-controls, .canvas-history-controls) {
+    margin-left: var(--covered-start);
+  }
+
+  .workspace[data-sheet-open="start"] > .canvas .structure-dock {
+    margin-left: calc(var(--covered-start) / 2);
+    max-width: calc(100% - var(--covered-start) - 2 * var(--space-4));
+  }
+}
+
+/* Where that leaves under about 600px of map (the panel open below 1318px, or closed below 944px), the
+   controls get the arrangement of a narrow canvas: view options on a second row, the dock compact. */
+@media (min-width: 761px) and (max-width: 1317px) {
+  .workspace[data-sheet-open="start"]:not([data-panel-collapsed]) > .canvas .canvas-view-options {
+    top: 70px;
+  }
+
+  .workspace[data-sheet-open="start"]:not([data-panel-collapsed]) > .canvas .structure-dock button {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 50px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .workspace[data-sheet-open="start"]:not([data-panel-collapsed]) > .canvas .structure-dock kbd {
+    display: none;
+  }
+
+  .workspace[data-sheet-open="start"]:not([data-panel-collapsed]) > .canvas .structure-dock .dock-touch-label {
+    display: inline;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 943px) {
+  .workspace[data-sheet-open="start"][data-panel-collapsed] > .canvas .canvas-view-options {
+    top: 70px;
+  }
 }

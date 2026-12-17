@@ -121,6 +121,7 @@
     "apps/web/src/components/canvas/MindMapCanvas.tsx",
     "apps/web/src/components/canvas/MindMapCanvas.viewport.test.ts",
     "apps/web/src/components/canvas/MindMapNode.tsx",
+    "apps/web/src/components/canvas/uncoveredInsets.test.ts",
     "apps/web/src/components/canvas/MandalaGrid.tsx",
     "apps/web/src/components/canvas/MindMapNode.test.tsx",
     "apps/web/src/components/canvas/ShortcutHelp.test.tsx",

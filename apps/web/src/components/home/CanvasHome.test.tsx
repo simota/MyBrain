@@ -127,4 +127,32 @@ describe('CanvasHome', () => {
     expect(onImport).toHaveBeenCalledWith({ a: 1 });
     expect(await screen.findByRole('alert')).toHaveTextContent('対応していない形式です。');
   });
+
+  test('shows the main branches of each map so similar titles can be told apart', () => {
+    const canvases = [
+      { id: 'a', title: '同じ名前', nodeCount: 6, createdAt: 0, updatedAt: 0 },
+      { id: 'b', title: '同じ名前', nodeCount: 1, createdAt: 0, updatedAt: 0 },
+    ];
+    const previews: Record<string, { labels: string[]; total: number }> = {
+      a: { labels: ['顧客', '課題', '打ち手'], total: 5 },
+      b: { labels: [], total: 0 },
+    };
+    render(<CanvasHome {...baseProps} canvases={canvases} branchPreview={(id) => previews[id]} onCreate={vi.fn()} syncStatusById={{}} canCreate />);
+
+    const [first, second] = screen.getAllByRole('button', { name: /同じ名前 を開く/ });
+    expect(first).toHaveTextContent('顧客課題打ち手ほか2本');
+    expect(second).toHaveTextContent('まだ枝はありません');
+  });
+
+  test('says when the saved maps could not be listed instead of claiming there are none', () => {
+    const { rerender } = render(<CanvasHome {...baseProps} remoteUnavailable onCreate={vi.fn()} syncStatusById={{}} canCreate />);
+    expect(screen.getByRole('status')).toHaveTextContent('保存済みのマップを読み込めていません');
+    expect(screen.queryByText(/まだマップはありません/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /新しいマップを作る/ })).toBeEnabled();
+
+    const canvases = [{ id: 'c1', title: '手元のマップ', nodeCount: 1, createdAt: 0, updatedAt: 0 }];
+    rerender(<CanvasHome {...baseProps} canvases={canvases} remoteUnavailable onCreate={vi.fn()} syncStatusById={{}} canCreate />);
+    expect(screen.getByRole('status')).toHaveTextContent('この端末にあるマップだけを表示しています');
+  });
 });
+

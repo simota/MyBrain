@@ -28,4 +28,22 @@ describe('ShortcutHelp', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  test('keeps Tab inside the dialog and gives focus back to what opened it', async () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const { unmount } = render(<ShortcutHelp onClose={vi.fn()} />);
+
+    const close = screen.getByRole('button', { name: 'ヘルプを閉じる' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: 'Tab' });
+    expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(close).toHaveFocus();
+
+    unmount();
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
 });

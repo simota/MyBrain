@@ -2,6 +2,7 @@ import { removeCanvasViewState } from '../lib/canvasViewState';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseIdeaMapExport } from '../domain/exportContent';
 import { isTreeImport, parseTreeImport } from '../domain/treeImport';
+import { mainBranches } from '../domain/treeStructure';
 import { makeRootNode } from '../data/seed';
 import { isLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
 import { sameDraft } from '../domain/draftJson';
@@ -69,6 +70,8 @@ function entryFromDraft(mapId: string, draft: LocalIdeaMapDraft, revision?: numb
   };
 }
 
+const BRANCH_PREVIEW_COUNT = 3;
+
 export function useCanvasLibrary() {
   const client = useMemo(() => createPersistenceClient(), []);
   const storage = useMemo(() => new CanvasStorage(), []);
@@ -82,6 +85,8 @@ export function useCanvasLibrary() {
   const [canvases, setCanvases] = useState(stored.entries);
   const entriesRef = useRef(stored.entries);
   const drafts = useRef(stored.drafts);
+  // Whether the last look at the saved maps got an answer; until then the list is this device's copy.
+  const [remoteListReachable, setRemoteListReachable] = useState<boolean | null>(null);
   const queues = useRef(new Map<string, MapSaveQueue>());
   // Live peer drafts stay owned by that tab until this user edits or explicitly syncs them.
   // On restart all persisted pending work is eligible for recovery again.
@@ -213,6 +218,7 @@ export function useCanvasLibrary() {
     const requestedEntries = new Map(entriesRef.current.map((entry) => [entry.id, entry]));
     try {
       const listed = await client.listMaps();
+      setRemoteListReachable(listed.status === 'ok');
       if (listed.status !== 'ok') return;
       const changed = listed.maps.filter((summary) => {
         const entry = entriesRef.current.find((item) => item.remoteMapId === summary.id || item.id === summary.importId);
@@ -451,6 +457,12 @@ export function useCanvasLibrary() {
       } catch { return { status: 'invalid', reason: 'JSONの形式を確認してください。' }; }
     },
     canvases: [...canvases].filter((entry) => !entry.deleted).sort((a, b) => b.updatedAt - a.updatedAt),
+    remoteListUnavailable: Boolean(client) && remoteListReachable === false,
+    // Read from the drafts already in memory when the list draws, so the stored index stays as it is.
+    branchPreview: (id: string) => {
+      const draft = drafts.current.get(id);
+      return draft?.hasStarted ? mainBranches(draft.nodes, BRANCH_PREVIEW_COUNT) : null;
+    },
     activeCanvasId,
     activeCanvasIsPending: Boolean(activeCanvasId && pendingCanvasId === activeCanvasId),
     activeCanvas: activeEntry,
