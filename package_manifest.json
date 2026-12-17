@@ -276,6 +276,7 @@
     "docs/25_persistence_hardening.md",
     "docs/26_sqi_quality_assessment.md",
     "docs/27_web_performance.md",
+    "docs/28_clarity_redundancy_ledger.md",
     "docs/desktop_application_implementation.md",
     "docs/specs/postgresql_prisma_persistence.md",
     "docs/specs/sqlite_prisma_personal_persistence.md",

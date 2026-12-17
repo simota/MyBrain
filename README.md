@@ -6,13 +6,14 @@
 ## リポジトリ内容
 
 ```text
-IdeaMap/
+MyBrain/
 ├─ README.md
 ├─ AGENTS.md
 ├─ CLAUDE.md
 ├─ package.json
 ├─ package-lock.json
 ├─ package_manifest.json
+├─ Makefile
 ├─ apps/
 │  ├─ web/
 │  │  ├─ index.html
@@ -37,31 +38,14 @@ IdeaMap/
 │  │     ├─ events.rs
 │  │     ├─ mcp.rs
 │  │     └─ models.rs
-│  └─ desktop/
-│     ├─ package.json
-│     └─ src-tauri/
+│  ├─ desktop/
+│  │  ├─ package.json
+│  │  └─ src-tauri/
+│  └─ ios/
+│     ├─ MyBrainKit/
+│     └─ scripts/
 ├─ docs/
-│  ├─ 00_executive_summary.md
-│  ├─ 01_product_prd.md
-│  ├─ 02_mvp_scope.md
-│  ├─ 03_ux_flows.md
-│  ├─ 04_ui_design_spec.md
-│  ├─ 05_mindmap_interaction_spec.md
-│  ├─ 06_ai_experience_spec.md
-│  ├─ 07_information_architecture_data_model.md
-│  ├─ 08_technical_architecture.md
-│  ├─ 09_roadmap_backlog.md
-│  ├─ 10_validation_kpi.md
-│  ├─ 11_gtm_pricing_business.md
-│  ├─ 12_risks_decisions_open_questions.md
-│  ├─ 13_implementation_handoff.md
-│  ├─ 14_alpha_test_plan.md
-│  ├─ 15_alpha_observation_template.md
-│  ├─ 16_alpha_evidence_decision.md
-│  ├─ 17_v0_1_ux_repair_charter.md
-│  ├─ 18_product_roadmap.md
-│  ├─ 19_v0_1_alpha_retest_readiness_kit.md
-│  ├─ 20_v0_1_alpha_retest_evidence_log.md
+│  ├─ 00_executive_summary.md … 28_*.md  (番号順。全ファイルは package_manifest.json)
 │  ├─ CHARTER.md
 │  ├─ CHARTER.roster.yaml
 │  ├─ CHARTER.run.log.md

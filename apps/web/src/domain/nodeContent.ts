@@ -1,5 +1,5 @@
 import { normalizeMarkdownContent } from './markdownContent';
-import type { IdeaNode, NodeMarkdownContent, NodeTone, NodeType } from './types';
+import type { IdeaNode, NodeTone, NodeType } from './types';
 
 export type NodeDisplayMarker = {
   label: string;
@@ -59,10 +59,6 @@ export function isDeletableNode(nodes: readonly IdeaNode[], node: IdeaNode): boo
   return node.id !== themeNodeId(nodes) && !isRootNode(node);
 }
 
-export function normalizeNodeMarkdownContent(node: IdeaNode): NodeMarkdownContent {
-  return normalizeMarkdownContent(node.markdownContent);
-}
-
 export function deriveNodeDisplayMarker(node: IdeaNode): NodeDisplayMarker {
   const customLabel = node.displayLabel?.trim();
   if (customLabel) {
@@ -76,7 +72,7 @@ export function deriveNodeDisplayMarker(node: IdeaNode): NodeDisplayMarker {
     return { ...typeMarkers[node.type], source: 'legacy' };
   }
 
-  const body = normalizeNodeMarkdownContent(node).body;
+  const body = normalizeMarkdownContent(node.markdownContent).body;
   if (/^- \[[ xX]\]\s+/m.test(body)) return { label: '', icon: '☑', source: 'markdown' };
   if (/^\|.+\|\s*$/m.test(body)) return { label: '', icon: '▦', source: 'markdown' };
   if (/!\[[^\]]*\]\([^)]+\)/.test(body)) return { label: '', icon: '▧', source: 'markdown' };

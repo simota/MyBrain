@@ -275,6 +275,20 @@ async fn guard_request(
     next.run(request).await
 }
 
+/// 401 for a persistence route reached without a resolvable subject. The request guard already
+/// rejects missing tokens when a local token or personal mode is configured; this covers the
+/// remaining modes (trusted header, or no auth configured) where the handler resolves the subject.
+fn subject_required(headers: &HeaderMap, path: &str) -> Response {
+    problem(
+        headers,
+        StatusCode::UNAUTHORIZED,
+        path,
+        "AUTH_REQUIRED",
+        "Authentication Required",
+        "A stable subject is required for persistence APIs.",
+    )
+}
+
 async fn healthz() -> Json<Value> {
     Json(json!({ "status": "ok", "schema_version": "ai.v1" }))
 }
@@ -306,14 +320,7 @@ async fn openapi() -> Json<Value> {
 
 async fn list_maps(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some(subject) = state.auth.resolve(&headers) else {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            "/v1/maps",
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, "/v1/maps");
     };
     match state.db.list_maps(&subject) {
         Ok(maps) => Json(json!({ "maps": maps })).into_response(),
@@ -323,14 +330,7 @@ async fn list_maps(State(state): State<AppState>, headers: HeaderMap) -> Respons
 
 async fn create_map(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
     let Some(subject) = state.auth.resolve(&headers) else {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            "/v1/maps",
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, "/v1/maps");
     };
     let Ok(input) = parse_json::<CreateMapRequest>(&body) else {
         return invalid_input(&headers, "/v1/maps");
@@ -355,14 +355,7 @@ async fn import_local_draft(
     body: Bytes,
 ) -> Response {
     let Some(subject) = state.auth.resolve(&headers) else {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            "/v1/maps:import-local-draft",
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, "/v1/maps:import-local-draft");
     };
     let Ok(input) = parse_json::<ImportLocalDraftRequest>(&body) else {
         return invalid_input(&headers, "/v1/maps:import-local-draft");
@@ -410,14 +403,7 @@ async fn update_desktop_current_map_context(
 ) -> Response {
     let path = "/v1/desktop/current-map-context";
     if state.auth.resolve(&headers).is_none() {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            path,
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, &path);
     }
     let Ok(input) = parse_json::<DesktopCurrentMapContextRequest>(&body) else {
         return invalid_input(&headers, path);
@@ -480,14 +466,7 @@ async fn clear_desktop_current_map_context(
 ) -> Response {
     let path = "/v1/desktop/current-map-context";
     if state.auth.resolve(&headers).is_none() {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            path,
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, &path);
     }
     let Ok(input) = parse_json::<ClearDesktopContextRequest>(&body) else {
         return invalid_input(&headers, path);
@@ -516,14 +495,7 @@ async fn get_map(
     Path(map_id): Path<String>,
 ) -> Response {
     let Some(subject) = state.auth.resolve(&headers) else {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            &format!("/v1/maps/{map_id}"),
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, &format!("/v1/maps/{map_id}"));
     };
     if !is_uuid(&map_id) {
         return invalid_input(&headers, &format!("/v1/maps/{map_id}"));
@@ -542,14 +514,7 @@ async fn save_map(
     body: Bytes,
 ) -> Response {
     let Some(subject) = state.auth.resolve(&headers) else {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            &format!("/v1/maps/{map_id}"),
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, &format!("/v1/maps/{map_id}"));
     };
     if !is_uuid(&map_id) {
         return invalid_input(&headers, &format!("/v1/maps/{map_id}"));
@@ -597,14 +562,7 @@ async fn delete_map(
     Path(map_id): Path<String>,
 ) -> Response {
     let Some(subject) = state.auth.resolve(&headers) else {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            &format!("/v1/maps/{map_id}"),
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, &format!("/v1/maps/{map_id}"));
     };
     if !is_uuid(&map_id) {
         return invalid_input(&headers, &format!("/v1/maps/{map_id}"));
@@ -659,14 +617,7 @@ async fn delete_account_data(
     body: Bytes,
 ) -> Response {
     let Some(subject) = state.auth.resolve(&headers) else {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            "/v1/account:delete-data",
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, "/v1/account:delete-data");
     };
     let Ok(input) = parse_json::<DeleteAccountDataRequest>(&body) else {
         return invalid_input(&headers, "/v1/account:delete-data");
@@ -682,14 +633,7 @@ async fn delete_account_data(
 
 async fn map_events(State(state): State<AppState>, headers: HeaderMap) -> Response {
     if state.auth.resolve(&headers).is_none() {
-        return problem(
-            &headers,
-            StatusCode::UNAUTHORIZED,
-            "/v1/maps/events",
-            "AUTH_REQUIRED",
-            "Authentication Required",
-            "A stable subject is required for persistence APIs.",
-        );
+        return subject_required(&headers, "/v1/maps/events");
     }
     let initial =
         stream::once(async { Ok::<Event, Infallible>(Event::default().comment("connected")) });

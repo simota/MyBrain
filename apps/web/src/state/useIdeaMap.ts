@@ -6,7 +6,7 @@ import { draftJson } from '../domain/draftJson';
 import { localMinuteLabel } from '../domain/commentTime';
 import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
-import { isDeletableNode, normalizeNodeMarkdownContent, themeNodeId } from '../domain/nodeContent';
+import { isDeletableNode, themeNodeId } from '../domain/nodeContent';
 import { makeNode } from '../domain/nodeFactory';
 import { pointToPosition, positionToCanvasPoint } from '../domain/nodePosition';
 import { beforeNext, buildTree, canMoveUnder, descendantIds, nodeSide, type TreeMove } from '../domain/treeStructure';
@@ -115,7 +115,7 @@ export function useIdeaMap(options: UseIdeaMapOptions = {}) {
   const restoredDraft = options.initialDraft ?? (!options.remoteMapId ? readLegacyLocalDraft() : undefined);
   const [hasStarted, setHasStarted] = useState(restoredDraft?.hasStarted ?? false);
   const [theme, setTheme] = useState(restoredDraft?.theme ?? 'BtoB SaaS');
-  const [nodes, setNodes] = useState<IdeaNode[]>((restoredDraft?.nodes.length === 0 ? [makeRootNode(restoredDraft.theme)] : restoredDraft?.nodes ?? initialNodes).map((node) => ({ ...node, markdownContent: normalizeNodeMarkdownContent(node) })));
+  const [nodes, setNodes] = useState<IdeaNode[]>((restoredDraft?.nodes.length === 0 ? [makeRootNode(restoredDraft.theme)] : restoredDraft?.nodes ?? initialNodes).map((node) => ({ ...node, markdownContent: normalizeMarkdownContent(node.markdownContent) })));
   const nodeCountRef = useRef(nodes.length);
   nodeCountRef.current = nodes.length;
   const [editingError, setEditingError] = useState<string | null>(null);
