@@ -12,7 +12,7 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
     items: [
       { keys: 'Tab', label: '選択ノードに子を追加（名前の入力中も可）' },
       { keys: 'Enter', label: '同じ階層にノードを追加（入力中は確定）' },
-      { keys: 'Shift + Enter', label: '枝を一括入力（マインドマップ・ロジックツリー）' },
+      { keys: 'Shift + Enter', label: '枝を一括入力（自由配置を除く）' },
       { keys: '⌘/Ctrl + V', label: 'ノードに複数行を貼り付けて枝をプレビュー' },
       { keys: 'F2 / ダブルクリック', label: '名前を編集' },
       { keys: 'Delete / Backspace', label: '選択ノードを枝ごと削除（⌘/Ctrl+Zで復元）' },
@@ -22,9 +22,9 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
   {
     title: '枝を組み替える',
     items: [
-      { keys: 'ドラッグ', label: '別のノードに重ねると子に、上下の端に寄せると前後へ移動' },
-      { keys: 'Alt + ↑ / ↓', label: '同じ階層の中で順番を入れ替え' },
-      { keys: 'Alt + ← / →', label: '階層を1つ上げる / 下げる（枝の伸びる向きが下げる方向）' },
+      { keys: 'ドラッグ', label: '別のノードに重ねると子に、並ぶ向きの端に寄せると前後へ移動' },
+      { keys: 'Alt + ↑ / ↓', label: '同じ階層の中で順番を入れ替え（横に並ぶ枝は ← / →）' },
+      { keys: 'Alt + ← / →', label: '階層を1つ上げる / 下げる（枝の伸びる向きが下げる方向。横に並ぶ枝は ↑ / ↓）' },
       { keys: '右クリック / 長押し', label: 'メニュー（接続・追加・削除）' },
       { keys: '自由配置のとき', label: 'ドラッグとAlt + 矢印は位置の移動（Shiftで大きく）' },
     ],
@@ -34,7 +34,7 @@ const shortcutGroups: { title: string; items: { keys: string; label: string }[] 
     items: [
       { keys: '矢印キー', label: 'その方向にあるノードを選択' },
       { keys: '⌘/Ctrl + K', label: 'ノードを検索して移動（↑ ↓ で選択、Enter で確定）' },
-      { keys: 'Space', label: '枝をたたむ / 開く（自由配置を除く）' },
+      { keys: 'Space', label: '枝をたたむ / 開く。マンダラでは中心にする / 上の階層へ戻る' },
       { keys: 'F', label: '全体をウィンドウに合わせて表示' },
       { keys: 'Shift + F', label: 'フォーカスモードを切り替え（中央固定 / 中央 + ズーム）' },
       { keys: 'L', label: '自由配置のノードを自動整列' },

@@ -500,6 +500,8 @@
     "levelGap": 52,
     "siblingGap": 14,
     "branchGap": 30,
+    "stackIndent": 32,
+    "mandala": { "cellWidth": 148, "cellHeight": 76, "cellGap": 8, "blockGap": 28 },
     "nodeMaxWidth": 260,
     "rootMaxWidth": 340,
     "revealMargin": 56,

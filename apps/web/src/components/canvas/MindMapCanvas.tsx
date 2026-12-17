@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import tokens from '../../../design_tokens.json';
 import { displayFilterMaxDepth, type DisplayFilterId } from '../../data/constants';
 import { findDropTarget, layoutTree, treeLinkPath, type DropTarget, type NodeSize } from '../../domain/treeLayout';
+import { emptyCellParent, layoutMandala, mandalaNodeIds } from '../../domain/mandalaLayout';
+import { layoutPyramid, pyramidLinkPath } from '../../domain/pyramidLayout';
 import {
   ancestorIds,
   buildTree,
@@ -36,6 +38,7 @@ import {
   type Viewport,
 } from './MindMapCanvas.geometry';
 import { clipLink } from './linkClipping';
+import { MandalaGrid } from './MandalaGrid';
 import { MindMapNode } from './MindMapNode';
 import { CanvasControlIcon } from './CanvasControlIcon';
 import { CanvasViewOptions, MapOverview } from './CanvasViewOptions';
@@ -110,6 +113,8 @@ interface MindMapCanvasProps {
   // How the tree is drawn. `free` places cards at their stored positions; the other views arrange
   // them from the tree alone and turn dragging into re-parenting and reordering.
   structure?: StructureView;
+  /** The node in the middle of the mandala; the theme unless given. */
+  mandalaCenterId?: string;
   collapsedIds?: ReadonlySet<string>;
   onAddSiblingNode?: (nodeId: string, label: string) => boolean;
   onMoveInTree?: (nodeId: string, move: TreeMove) => boolean;
@@ -175,6 +180,7 @@ export function MindMapCanvas({
   onConsumePendingEdit,
   highlightMcpAiNodes = false,
   structure = 'free',
+  mandalaCenterId,
   collapsedIds = NO_COLLAPSED_BRANCHES,
   onAddSiblingNode,
   onMoveInTree,
@@ -213,9 +219,12 @@ export function MindMapCanvas({
   const initialFitRef = useRef(false);
   const tree = useMemo(() => buildTree(nodes), [nodes]);
   const treeView = structure === 'free' ? null : structure;
+  const isMandala = structure === 'mandala';
+  // Where a branch added to the map as a whole goes, and what the view is built around.
+  const hubId = isMandala ? mandalaCenterId ?? tree.rootId : tree.rootId;
   const visibleNodeIdsRef = useRef<ReadonlySet<string>>(new Set());
   const visibleNodeIds = useMemo(() => {
-    const next = computeVisibleNodeIds(tree, {
+    const next = isMandala ? mandalaNodeIds(tree, hubId) : computeVisibleNodeIds(tree, {
       // The free view has no fold controls, so it never hides a branch without a way to open it.
       collapsedIds: treeView ? collapsedIds : NO_COLLAPSED_BRANCHES,
       maxDepth: displayFilterMaxDepth[displayFilter],
@@ -226,18 +235,19 @@ export function MindMapCanvas({
     const current = visibleNodeIdsRef.current;
     if (next.size !== current.size || [...next].some((id) => !current.has(id))) visibleNodeIdsRef.current = next;
     return visibleNodeIdsRef.current;
-  }, [tree, treeView, collapsedIds, displayFilter, selectedNode.id]);
+  }, [tree, treeView, isMandala, hubId, collapsedIds, displayFilter, selectedNode.id]);
   const visibleNodes = useMemo(() => nodes.filter((node) => visibleNodeIds.has(node.id)), [nodes, visibleNodeIds]);
 
   const [treeDrag, setTreeDrag] = useState<TreeDragState | null>(null);
   const treeDragRef = useRef<TreeDragState | null>(null);
-  const nodeSizes = useNodeSizes(canvasRef, { enabled: treeView !== null, nodes: visibleNodes, showDetails: showNodeDetails });
+  const nodeSizes = useNodeSizes(canvasRef, { enabled: treeView !== null && !isMandala, nodes: visibleNodes, showDetails: showNodeDetails });
+  const mandala = useMemo(() => (isMandala ? layoutMandala(tree, hubId) : null), [isMandala, tree, hubId]);
   const layout = useMemo(() => {
-    if (!treeView) return null;
+    if (!treeView || treeView === 'mandala') return mandala;
     const sizeOf = (id: string): NodeSize =>
       nodeSizes.get(id) ?? nodeDimensionsPx(tree.nodeById.get(id)!, false, { showDetails: showNodeDetails });
-    return layoutTree(tree, treeView, visibleNodeIds, sizeOf);
-  }, [treeView, tree, visibleNodeIds, nodeSizes, showNodeDetails]);
+    return treeView === 'pyramid' ? layoutPyramid(tree, visibleNodeIds, sizeOf) : layoutTree(tree, treeView, visibleNodeIds, sizeOf);
+  }, [treeView, mandala, tree, visibleNodeIds, nodeSizes, showNodeDetails]);
   const draggedIds = useMemo(
     () => new Set(treeDrag?.active ? [treeDrag.nodeId, ...descendantIds(tree, treeDrag.nodeId)] : []),
     [tree, treeDrag?.active, treeDrag?.nodeId],
@@ -353,7 +363,7 @@ export function MindMapCanvas({
     [layout, visibleNodes, centers, nodeLookup, selectedNode.id],
   );
   const treeLinks = useMemo(() => {
-    if (!layout || !treeView) return [];
+    if (!layout || !treeView || treeView === 'mandala') return [];
     const selectedPath = new Set([...ancestorIds(tree, selectedNode.id), selectedNode.id]);
     return [...layout.boxes].flatMap(([id, box]) => {
       const parentId = tree.parentOf.get(id);
@@ -362,9 +372,9 @@ export function MindMapCanvas({
       const tone = effectiveTone(tree.nodeById.get(id)!);
       return [{
         id,
-        d: treeLinkPath(treeView, parentBox, box, circuitLinks),
-        tipX: box.side === -1 ? box.x + box.width + 9 : box.x - 9,
-        tipY: box.y + box.height / 2,
+        d: treeView === 'pyramid' ? pyramidLinkPath(parentBox, box) : treeLinkPath(treeView, parentBox, box, circuitLinks),
+        tipX: box.inRow ? box.x + box.width / 2 : box.side === -1 ? box.x + box.width + 9 : box.x - 9,
+        tipY: box.inRow ? box.y - 9 : box.y + box.height / 2,
         depth: box.depth,
         onPath: selectedPath.has(id),
         floating: tree.floatingIds.has(id),
@@ -378,7 +388,7 @@ export function MindMapCanvas({
   const row = canvasSize ? Math.floor(-viewport.panY / canvasSize.height) : 0;
   const customLinks = useMemo(
     () =>
-      connections.flatMap((connection) => {
+      (isMandala ? [] : connections).flatMap((connection) => {
         const source = nodeLookup.get(connection.sourceNodeId);
         const target = nodeLookup.get(connection.targetNodeId);
         if (!source || !target) return [];
@@ -395,7 +405,7 @@ export function MindMapCanvas({
         });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linkBetween reads (centers, nodeLookup); listed here.
-    [connections, centers, canvasSize, column, row, nodeLookup, selectedNode.id],
+    [isMandala, connections, centers, canvasSize, column, row, nodeLookup, selectedNode.id],
   );
   const contextNode = contextMenu?.nodeId ? nodeLookup.get(contextMenu.nodeId) : null;
   const connectedToContextNode = contextNode
@@ -436,16 +446,16 @@ export function MindMapCanvas({
   }, [visibleNodes.length]);
 
   // Changing what is drawn, or how, changes the extent of the map: frame the new one.
-  const drawnAsRef = useRef({ structure, displayFilter, showNodeDetails });
+  const drawnAsRef = useRef({ structure, hubId, displayFilter, showNodeDetails });
   useEffect(() => {
     const previous = drawnAsRef.current;
-    drawnAsRef.current = { structure, displayFilter, showNodeDetails };
-    const changed = previous.structure !== structure ||
+    drawnAsRef.current = { structure, hubId, displayFilter, showNodeDetails };
+    const changed = previous.structure !== structure || (isMandala && previous.hubId !== hubId) ||
       (structure !== 'free' && (previous.displayFilter !== displayFilter || previous.showNodeDetails !== showNodeDetails));
     if (!changed) return undefined;
     const frame = requestAnimationFrame(() => frameMapRef.current());
     return () => cancelAnimationFrame(frame);
-  }, [structure, displayFilter, showNodeDetails]);
+  }, [structure, isMandala, hubId, displayFilter, showNodeDetails]);
 
   // Opening a map puts the keyboard on the selected card, so typing a structure can start at once.
   useEffect(() => {
@@ -629,14 +639,14 @@ export function MindMapCanvas({
       const active = document.activeElement;
       if (active && active !== document.body && !active.classList.contains('map-node')) return;
       event.preventDefault();
-      const next = navigate(tree, baseCenters, selectedNode.id, direction);
+      const next = navigate(tree, baseCenters, selectedNode.id, direction, structure);
       if (next) onSelectNode(next);
       focusSelectedCard();
     }
 
     window.addEventListener('keydown', handleArrowKey);
     return () => window.removeEventListener('keydown', handleArrowKey);
-  }, [tree, baseCenters, selectedNode.id, onSelectNode]);
+  }, [tree, baseCenters, selectedNode.id, structure, onSelectNode]);
 
   // Read the pointer position in logical (%) canvas space, inverting the viewport transform.
   // Reads canvasRef and viewportRef directly so it is stable across renders that change viewport.
@@ -736,15 +746,16 @@ export function MindMapCanvas({
       const active = branchDrag.active ||
         Math.hypot(event.clientX - branchDrag.startX, event.clientY - branchDrag.startY) > TREE_DRAG_THRESHOLD;
       if (!active || !rect || node.id === tree.rootId) return;
+      const point = { x: (event.clientX - rect.left - panX) / zoom, y: (event.clientY - rect.top - panY) / zoom };
+      const cellParent = mandala && emptyCellParent(tree, mandala.blocks, node.id, point);
       const next: TreeDragState = {
         ...branchDrag,
         active,
         dx: (event.clientX - branchDrag.startX) / zoom,
         dy: (event.clientY - branchDrag.startY) / zoom,
-        target: findDropTarget(tree, treeView, layout.boxes, node.id, {
-          x: (event.clientX - rect.left - panX) / zoom,
-          y: (event.clientY - rect.top - panY) / zoom,
-        }),
+        target: cellParent
+          ? { overId: cellParent, placement: 'child', move: { parentId: cellParent } }
+          : findDropTarget(tree, treeView, layout.boxes, node.id, point),
       };
       treeDragRef.current = next;
       setTreeDrag(next);
@@ -830,7 +841,7 @@ export function MindMapCanvas({
       return;
     }
     if (layout) {
-      onAddChildNode(tree.rootId, '新規ノード');
+      onAddChildNode(hubId, '新規ノード');
       return;
     }
 
@@ -855,7 +866,7 @@ export function MindMapCanvas({
   function addNodeAtContextMenu() {
     if (!contextMenu) return;
     if (layout) {
-      onAddChildNode(tree.rootId, '新規ノード');
+      onAddChildNode(hubId, '新規ノード');
       setContextMenu(null);
       return;
     }
@@ -900,16 +911,43 @@ export function MindMapCanvas({
 
   const selectedBox = layout?.boxes.get(selectedNode.id);
   // On the open end of a card without branches; below the card where the outward edge holds a fold control.
-  const treeHandlePosition: CSSProperties = !selectedBox ? {} : tree.childrenOf.has(selectedNode.id)
+  const treeHandlePosition: CSSProperties = !selectedBox ? {} : structure === 'pyramid'
+    ? selectedBox.inRow && !tree.childrenOf.has(selectedNode.id)
+      ? { left: selectedBox.x + selectedBox.width / 2 - 12, top: selectedBox.y + selectedBox.height + 4 }
+      : { left: selectedBox.x + selectedBox.width + 4, top: selectedBox.y + selectedBox.height / 2 - 12 }
+    : tree.childrenOf.has(selectedNode.id)
     ? { left: selectedBox.x + selectedBox.width / 2 - 12, top: selectedBox.y + selectedBox.height - 6 }
     : {
         left: selectedBox.side === -1 ? selectedBox.x - 28 : selectedBox.x + selectedBox.width + 4,
         top: selectedBox.y + selectedBox.height / 2 - 12,
       };
 
+  const selectedIsFolded = selectedNode.id !== tree.rootId && hiddenCount(selectedNode.id) > 0;
+
   const toggleBranch = useStableCallback((nodeId: string) => { onToggleCollapse?.(nodeId); });
   const togglesShown = treeDrag === null;
+  const labelOf = useCallback((id: string) => tree.nodeById.get(id)?.label ?? '', [tree]);
   const branchToggles = useMemo(() => layout && togglesShown ? [...layout.boxes].flatMap(([id, box]) => {
+    if (isMandala) {
+      const children = tree.childrenOf.get(id)?.length ?? 0;
+      const label = id === hubId ? '上の階層へ戻る' : `この枝を中心にする（${children}件）`;
+      if (id === hubId ? id === tree.rootId : children === 0 || visibleNodeIds.has(tree.childrenOf.get(id)![0])) return [];
+      return [
+        <button
+          key={`toggle-${id}`}
+          type="button"
+          tabIndex={-1}
+          className="branch-toggle"
+          aria-expanded={id === hubId ? undefined : false}
+          aria-label={label}
+          title={label}
+          style={{ left: box.x + box.width - 15, top: box.y - 8 }}
+          onClick={() => toggleBranch(id)}
+        >
+          {id === hubId ? '↑' : children}
+        </button>,
+      ];
+    }
     if (id === tree.rootId || !tree.childrenOf.has(id)) return [];
     const hidden = hiddenCount(id);
     return [
@@ -922,14 +960,16 @@ export function MindMapCanvas({
         aria-expanded={hidden === 0}
         aria-label={hidden > 0 ? `枝を開く（${hidden}件）` : '枝をたたむ'}
         title={hidden > 0 ? `枝を開く（${hidden}件）` : '枝をたたむ'}
-        style={{ left: box.side === -1 ? box.x - 28 : box.x + box.width + 6, top: box.y + box.height / 2 - 11 }}
+        style={box.outletX !== undefined
+          ? { left: box.outletX - 11, top: box.y + box.height + 6 }
+          : { left: box.side === -1 ? box.x - 28 : box.x + box.width + 6, top: box.y + box.height / 2 - 11 }}
         onClick={() => toggleBranch(id)}
       >
         {hidden > 0 ? hidden : '−'}
       </button>,
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hiddenCount only reads `tree` and `visibleNodeIds`.
-  }) : null, [layout, togglesShown, tree, visibleNodeIds, selectedNode.id, toggleBranch]);
+  }) : null, [layout, isMandala, hubId, togglesShown, tree, visibleNodeIds, selectedNode.id, toggleBranch]);
 
   const dropTarget = treeDrag?.target;
   const dropBox = dropTarget ? layout?.boxes.get(dropTarget.overId) : undefined;
@@ -938,6 +978,7 @@ export function MindMapCanvas({
       className={`drop-indicator ${dropTarget.placement}`}
       style={dropTarget.placement === 'child'
         ? { left: dropBox.x - 5, top: dropBox.y - 5, width: dropBox.width + 10, height: dropBox.height + 10 }
+        : dropBox.inRow ? { left: dropTarget.placement === 'before' ? dropBox.x - 6 : dropBox.x + dropBox.width + 2, top: dropBox.y, width: 4, height: dropBox.height }
         : { left: dropBox.x, top: dropTarget.placement === 'before' ? dropBox.y - 9 : dropBox.y + dropBox.height + 5, width: dropBox.width, height: 4 }}
     />
   ) : null;
@@ -991,7 +1032,7 @@ export function MindMapCanvas({
       key={node.id}
       node={node}
       depth={depthOf(node.id)}
-      showDetails={showNodeDetails}
+      showDetails={showNodeDetails && !isMandala}
       keepSizeWhenSelected={layout !== null}
       branchColor={treeView === 'mindmap' && node.id !== tree.rootId ? branchColorOf(layout!.boxes.get(node.id)!.branch) : undefined}
       isTabStop={node.id === selectedNode.id}
@@ -1013,7 +1054,7 @@ export function MindMapCanvas({
       highlightAsMcp={highlightMcpAiNodes && node.createdBy === 'ai'}
     />
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers never change identity; depthOf and branchColorOf only read `tree`.
-  )), [drawnNodes, tree, treeView, layout, showNodeDetails, selectedNode.id, selectedNode.parentId, draggedIds, connectionSourceId, pendingEditNodeId, highlightMcpAiNodes]);
+  )), [drawnNodes, tree, treeView, isMandala, layout, showNodeDetails, selectedNode.id, selectedNode.parentId, draggedIds, connectionSourceId, pendingEditNodeId, highlightMcpAiNodes]);
 
   const compose = layout && onAddBranches && !connectionSourceId && !treeDrag
     ? (text: string) => {
@@ -1101,10 +1142,11 @@ export function MindMapCanvas({
             {column.depth === 0 ? 'テーマ' : `第${column.depth}階層`}
           </div>
         ))}
+        {mandala && <MandalaGrid blocks={mandala.blocks} labelOf={labelOf} onCenter={toggleBranch} onAdd={addChildTo} />}
         {cardElements}
         {branchToggles}
         {dropIndicator}
-        {!connectionSourceId && !dragState && !treeDrag ? (
+        {!connectionSourceId && !dragState && !treeDrag && !isMandala ? (
           <button
             className="add-child-handle"
             type="button"
@@ -1189,7 +1231,7 @@ export function MindMapCanvas({
           selectedId={selectedNode.id}
           onCenter={(x, y) => focusNode({ x: x * 100 / canvasSize.width, y: y * 100 / canvasSize.height }, 'center')} />
       )}
-      {onSelectDisplayFilter && onToggleNodeDetails ? (
+      {onSelectDisplayFilter && onToggleNodeDetails && !isMandala ? (
         <CanvasViewOptions
           displayFilter={displayFilter}
           showNodeDetails={showNodeDetails}
@@ -1201,7 +1243,11 @@ export function MindMapCanvas({
         <StructureDock
           onCompose={compose && (() => compose(''))}
           isRootSelected={selectedNode.id === tree.rootId}
-          isCollapsed={selectedNode.id !== tree.rootId && tree.childrenOf.has(selectedNode.id) ? hiddenCount(selectedNode.id) > 0 : null}
+          branchAction={isMandala
+            ? { label: selectedNode.id === hubId ? '上の階層へ' : '中心にする', icon: selectedNode.id === hubId ? 'fold' : 'unfold', disabled: selectedNode.id === tree.rootId && hubId === tree.rootId }
+            : selectedIsFolded
+              ? { label: '枝を開く', icon: 'unfold', disabled: false }
+              : { label: '枝をたたむ', icon: 'fold', disabled: selectedNode.id === tree.rootId || !tree.childrenOf.has(selectedNode.id) }}
           onAddChild={() => addChildTo(selectedNode.id)}
           onAddSibling={() => onAddSiblingNode?.(selectedNode.id, '新規ノード')}
           onToggleCollapse={() => onToggleCollapse?.(selectedNode.id)}

@@ -1,9 +1,9 @@
-import { CanvasControlIcon } from './CanvasControlIcon';
+import { CanvasControlIcon, type CanvasControlIconId } from './CanvasControlIcon';
 
 interface StructureDockProps {
   isRootSelected: boolean;
-  /** null when the selected node has no branch to fold. */
-  isCollapsed: boolean | null;
+  /** What Space does with the selected node in this view. */
+  branchAction: { label: string; icon: CanvasControlIconId; disabled: boolean };
   onAddChild: () => void;
   onCompose?: () => void;
   onAddSibling: () => void;
@@ -12,7 +12,7 @@ interface StructureDockProps {
 }
 
 /** The moves that build a tree, in one fixed place: usable by touch, and it teaches their keys. */
-export function StructureDock({ isRootSelected, isCollapsed, onAddChild, onCompose, onAddSibling, onToggleCollapse, onDelete }: StructureDockProps) {
+export function StructureDock({ isRootSelected, branchAction, onAddChild, onCompose, onAddSibling, onToggleCollapse, onDelete }: StructureDockProps) {
   return (
     <div className="structure-dock" role="toolbar" aria-label="選択ノードの操作">
       <button type="button" aria-keyshortcuts="Tab" title="子を追加 (Tab)" onClick={onAddChild}>
@@ -35,9 +35,9 @@ export function StructureDock({ isRootSelected, isCollapsed, onAddChild, onCompo
           <kbd aria-hidden="true">⇧ ↵</kbd>
         </button>
       )}
-      <button type="button" aria-keyshortcuts="Space" title={isCollapsed ? '枝を開く (Space)' : '枝をたたむ (Space)'} disabled={isCollapsed === null} onClick={onToggleCollapse}>
-        <CanvasControlIcon id={isCollapsed ? 'unfold' : 'fold'} />
-        <span>{isCollapsed ? '枝を開く' : '枝をたたむ'}</span>
+      <button type="button" aria-keyshortcuts="Space" title={`${branchAction.label} (Space)`} disabled={branchAction.disabled} onClick={onToggleCollapse}>
+        <CanvasControlIcon id={branchAction.icon} />
+        <span>{branchAction.label}</span>
         <kbd aria-hidden="true">Space</kbd>
       </button>
       <button type="button" className="danger" aria-label="選択ノードを削除" title="選択ノードを削除 (Delete)" aria-keyshortcuts="Delete" disabled={isRootSelected} onClick={onDelete}>

@@ -13,11 +13,15 @@ export interface TreeBox extends NodeSize {
   x: number;
   y: number;
   depth: number;
-  /** 0 for the theme; otherwise the direction its branch grows in. */
+  /** 0 for the card in the middle; otherwise the direction its branch grows in. */
   side: TreeSide | 0;
   /** Index of the main branch the card belongs to; -1 for the theme. */
   branch: number;
   fan?: number;
+  /** The card's siblings lie to its left and right, not above and below it. */
+  inRow?: boolean;
+  /** Where the links to the children leave a card that has them underneath. */
+  outletX?: number;
 }
 
 export interface TreeColumn {
@@ -28,7 +32,7 @@ export interface TreeColumn {
 
 export interface TreeLayout {
   boxes: Map<string, TreeBox>;
-  /** One entry per level in the logic tree, whose levels share a left edge. Empty for a mind map. */
+  /** One entry per level in the logic tree, whose levels share a left edge. Empty in the other views. */
   columns: TreeColumn[];
   bounds: { left: number; top: number; right: number; bottom: number };
 }
@@ -39,7 +43,7 @@ export interface TreeLayout {
  */
 export function layoutTree(
   tree: IdeaTree,
-  view: Exclude<StructureView, 'free'>,
+  view: 'mindmap' | 'logic',
   visibleIds: ReadonlySet<string>,
   sizeOf: (id: string) => NodeSize,
 ): TreeLayout {
@@ -141,7 +145,7 @@ function logicColumns(tree: IdeaTree, visibleIds: ReadonlySet<string>, sizeOf: (
 }
 
 /** Connector from a parent card's edge to its child's: a curve in a mind map, a bracket in a logic tree. */
-export function treeLinkPath(view: Exclude<StructureView, 'free'>, parent: TreeBox, child: TreeBox, circuit = false): string {
+export function treeLinkPath(view: 'mindmap' | 'logic', parent: TreeBox, child: TreeBox, circuit = false): string {
   const rightward = child.side !== -1;
   const startX = rightward ? parent.x + parent.width : parent.x;
   const endX = rightward ? child.x : child.x + child.width;
@@ -192,14 +196,15 @@ export function findDropTarget(
   for (const [id, box] of boxes) {
     if (!canMoveUnder(tree, draggedId, id)) continue;
     // The catch area reaches half-way to the neighbours and, on the open end, into the next level.
-    const reachLeft = box.side === 1 ? 16 : LEVEL_GAP;
-    const reachRight = box.side === -1 ? 16 : LEVEL_GAP;
+    const sideways = view === 'mindmap' || view === 'logic';
+    const reachLeft = !sideways ? SIBLING_GAP / 2 : box.side === 1 ? 16 : LEVEL_GAP;
+    const reachRight = !sideways ? SIBLING_GAP / 2 : box.side === -1 ? 16 : LEVEL_GAP;
     if (point.x < box.x - reachLeft || point.x > box.x + box.width + reachRight) continue;
     if (point.y < box.y - SIBLING_GAP / 2 || point.y > box.y + box.height + SIBLING_GAP / 2) continue;
 
     const overCard = point.x >= box.x - 16 && point.x <= box.x + box.width + 16;
-    const ratio = (point.y - box.y) / box.height;
-    if (id === tree.rootId || !overCard || (ratio >= 0.3 && ratio <= 0.7)) {
+    const ratio = box.inRow ? (point.x - box.x) / box.width : (point.y - box.y) / box.height;
+    if (box.side === 0 || !overCard || (ratio >= 0.3 && ratio <= 0.7)) {
       const side = view === 'mindmap' && id === tree.rootId ? { side: (point.x >= 0 ? 1 : -1) as TreeSide } : {};
       return { overId: id, placement: 'child', move: { parentId: id, ...side } };
     }

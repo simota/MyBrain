@@ -11,6 +11,7 @@ import { useDeletionNotice } from './useDeletionNotice';
 import { WorkspaceNotice } from './WorkspaceNotice';
 import { displayFilterMaxDepth, type DisplayFilterId } from '../../data/constants';
 import { structureInsights } from '../../domain/structureInsights';
+import { mandalaCenter } from '../../domain/mandalaLayout';
 import { ancestorIds, buildTree, type StructureView } from '../../domain/treeStructure';
 import { readCanvasViewState, writeCanvasViewState, type CanvasViewState } from '../../lib/canvasViewState';
 import { StructureIcon, structureViews } from './structureViews';
@@ -82,7 +83,18 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
 
   const selectedNodeId = ideaMap.selectedNode.id;
   const selectNode = ideaMap.setSelectedNodeId;
+  const [requestedCenterId, setRequestedCenterId] = useState<string | null>(null);
+  const mandalaCenterId = useMemo(() => mandalaCenter(tree, requestedCenterId, selectedNodeId), [tree, requestedCenterId, selectedNodeId]);
+  // Where the selection led stays the middle, rather than jumping back when the earlier one is selected again.
+  useEffect(() => setRequestedCenterId(mandalaCenterId), [mandalaCenterId]);
   const toggleCollapse = useCallback((nodeId: string) => {
+    if (structure === 'mandala') {
+      const next = nodeId === mandalaCenterId ? tree.parentOf.get(nodeId) : nodeId;
+      if (next === undefined) return;
+      setRequestedCenterId(next);
+      selectNode(nodeId);
+      return;
+    }
     if (structure === 'free' || nodeId === tree.rootId || !tree.childrenOf.has(nodeId)) return;
     const hiddenByLevel = (tree.depthOf.get(nodeId) ?? 0) >= displayFilterMaxDepth[displayFilter];
     if (hiddenByLevel) setDisplayFilter('all');
@@ -92,7 +104,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
     }
     if (ancestorIds(tree, selectedNodeId).includes(nodeId)) selectNode(nodeId);
     setViewState((current) => ({ ...current, collapsedIds: [...current.collapsedIds, nodeId] }));
-  }, [structure, tree, displayFilter, collapsedIds, selectedNodeId, selectNode]);
+  }, [structure, mandalaCenterId, tree, displayFilter, collapsedIds, selectedNodeId, selectNode]);
   const selectStructure = (next: StructureView) => setViewState((current) => ({ ...current, structure: next }));
 
   useEffect(() => {
@@ -318,6 +330,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
           onConsumePendingEdit={ideaMap.consumePendingEdit}
           highlightMcpAiNodes={mcpChangeActive}
           structure={structure}
+          mandalaCenterId={mandalaCenterId}
           collapsedIds={collapsedIds}
           onAddSiblingNode={ideaMap.addSiblingNodeFor}
           onMoveInTree={ideaMap.moveInTree}

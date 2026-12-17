@@ -3,7 +3,7 @@ import { isRootNode } from './nodeContent';
 import type { IdeaNode } from './types';
 
 /** How the same parent/child data is drawn. `free` is the only view that uses stored positions. */
-export type StructureView = 'mindmap' | 'logic' | 'free';
+export type StructureView = 'mindmap' | 'logic' | 'pyramid' | 'mandala' | 'free';
 export type TreeSide = -1 | 1;
 
 export interface IdeaTree {
@@ -111,12 +111,24 @@ export function canMoveUnder(tree: IdeaTree, id: string, parentId: string): bool
   return id !== tree.rootId && id !== parentId && tree.nodeById.has(parentId) && !ancestorIds(tree, parentId).includes(id);
 }
 
+/** Whether the pyramid lists a node's children one under the other: all of them are leaves, and it is not the theme. */
+export function stacksLeaves(tree: IdeaTree, id: string): boolean {
+  const children = tree.childrenOf.get(id) ?? [];
+  return id !== tree.rootId && children.length > 0 && children.every((child) => !tree.childrenOf.has(child));
+}
+
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
+/** Reads a direction among cards that lie in a row as the one it stands for among cards in a column. */
+const acrossRow: Record<Direction, Direction> = { left: 'up', right: 'down', up: 'left', down: 'right' };
+const lieInRow = (tree: IdeaTree, view: StructureView, parentId: string) =>
+  view === 'mandala' || (view === 'pyramid' && !stacksLeaves(tree, parentId));
+
 /** Alt+arrow restructuring: reorder among siblings, promote toward the theme, or demote away from it. */
-export function keyboardMove(tree: IdeaTree, view: StructureView, id: string, direction: Direction): TreeMove | null {
+export function keyboardMove(tree: IdeaTree, view: StructureView, id: string, pressed: Direction): TreeMove | null {
   const parentId = tree.parentOf.get(id);
   if (parentId === undefined) return null;
+  const direction = lieInRow(tree, view, parentId) ? acrossRow[pressed] : pressed;
   const twoSided = view === 'mindmap';
   const side = twoSided ? nodeSide(tree, id)! : 1;
   const onFirstLevel = parentId === tree.rootId;
@@ -157,9 +169,12 @@ export function navigate(
   points: ReadonlyMap<string, { x: number; y: number }>,
   id: string,
   direction: Direction,
+  view: StructureView = 'mindmap',
 ): string | null {
   const from = points.get(id);
   if (!from) return null;
+  if (view === 'mandala') return nearestToward(points, [...points.keys()], id, direction);
+  if (view === 'pyramid') return navigatePyramid(tree, points, id, direction);
 
   if (direction === 'left' || direction === 'right') {
     const sign = direction === 'right' ? 1 : -1;
@@ -180,6 +195,32 @@ export function navigate(
   );
   // Horizontal distance weighs more, so the step stays on the same side of a two-sided map.
   return nearest(candidates, (other) => Math.abs(points.get(other)!.y - from.y) + 2 * Math.abs(points.get(other)!.x - from.x));
+}
+
+function navigatePyramid(tree: IdeaTree, points: ReadonlyMap<string, { x: number; y: number }>, id: string, direction: Direction): string | null {
+  const parentId = tree.parentOf.get(id);
+  const listed = parentId !== undefined && stacksLeaves(tree, parentId);
+  const siblings = (parentId === undefined ? [] : tree.childrenOf.get(parentId) ?? []).filter((sibling) => points.has(sibling));
+  const index = siblings.indexOf(id);
+  if (direction === 'up') return (listed ? siblings[index - 1] : undefined) ?? parentId ?? null;
+  if (direction === 'down') {
+    if (listed) return siblings[index + 1] ?? null;
+    const children = (tree.childrenOf.get(id) ?? []).filter((child) => points.has(child));
+    return stacksLeaves(tree, id) ? children[0] ?? null : nearest(children, (child) => Math.abs(points.get(child)!.x - points.get(id)!.x));
+  }
+  const depth = tree.depthOf.get(id);
+  const level = [...points.keys()].filter((other) => tree.depthOf.get(other) === depth && !(listed && siblings.includes(other)));
+  return nearestToward(points, level, id, direction);
+}
+
+/** The closest of `ids` that lies in a direction, preferring the ones straight ahead. */
+function nearestToward(points: ReadonlyMap<string, { x: number; y: number }>, ids: string[], id: string, direction: Direction): string | null {
+  const from = points.get(id)!;
+  const sideways = direction === 'left' || direction === 'right';
+  const sign = direction === 'right' || direction === 'down' ? 1 : -1;
+  const ahead = (other: string) => sign * (sideways ? points.get(other)!.x - from.x : points.get(other)!.y - from.y);
+  const aside = (other: string) => Math.abs(sideways ? points.get(other)!.y - from.y : points.get(other)!.x - from.x);
+  return nearest(ids.filter((other) => other !== id && ahead(other) > 0.001), (other) => ahead(other) + 2 * aside(other));
 }
 
 function nearest(ids: string[], distance: (id: string) => number): string | null {

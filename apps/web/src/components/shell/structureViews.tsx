@@ -3,6 +3,8 @@ import type { StructureView } from '../../domain/treeStructure';
 export const structureViews: { id: StructureView; label: string; description: string }[] = [
   { id: 'mindmap', label: 'マインドマップ', description: 'テーマから左右に枝を伸ばし、思いつくことを広げる' },
   { id: 'logic', label: 'ロジックツリー', description: '左から右へ階層をそろえ、問いや要素を順に分ける' },
+  { id: 'pyramid', label: 'ピラミッド', description: '結論を頂点に置き、それを支える根拠を下に並べる' },
+  { id: 'mandala', label: 'マンダラ', description: '3×3のマスの中心から、周りの8マスを埋めて発想する' },
   { id: 'free', label: '自由配置', description: 'ノードを好きな位置に置いて眺める' },
 ];
 
@@ -36,6 +38,24 @@ export function StructureIcon({ id, size = 18 }: { id: StructureView; size?: num
           <rect x="15" y="3" width="7" height="4" rx="1" />
           <rect x="15" y="10" width="7" height="4" rx="1" />
           <rect x="15" y="17" width="7" height="4" rx="1" />
+        </svg>
+      );
+    case 'pyramid':
+      return (
+        <svg {...common}>
+          <rect x="8.5" y="3" width="7" height="5" rx="1" />
+          <path d="M12 8v8M5 16v-4h14v4" />
+          <rect x="2" y="16" width="6" height="5" rx="1" />
+          <rect x="9" y="16" width="6" height="5" rx="1" />
+          <rect x="16" y="16" width="6" height="5" rx="1" />
+        </svg>
+      );
+    case 'mandala':
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="18" height="18" rx="1.5" />
+          <path d="M9 3v18M15 3v18M3 9h18M3 15h18" />
+          <rect x="9" y="9" width="6" height="6" fill="currentColor" />
         </svg>
       );
     case 'free':

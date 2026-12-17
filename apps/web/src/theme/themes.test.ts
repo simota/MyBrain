@@ -259,7 +259,7 @@ describe('top bar responsive layout', () => {
   });
 
   it('keeps the current view named when the switch shrinks to icons', () => {
-    expect(structureCss).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.structure-switch button:not\(\[aria-pressed="true"\]\) span/);
+    expect(structureCss).toMatch(/@media \(max-width: 1360px\)\s*\{\s*\.structure-switch button:not\(\[aria-pressed="true"\]\) span/);
   });
 });
 

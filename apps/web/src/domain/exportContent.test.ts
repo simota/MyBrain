@@ -141,6 +141,7 @@ describe('exportContent', () => {
       <div class="canvas-history-controls"><button>?</button></div>
       <div class="canvas-zoom-controls"><button>+</button></div>
       <div class="map-overview"><button>−</button></div>
+      <div class="mandala-cell"><button class="mandala-add">＋</button></div>
     `;
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
       x: 0,
@@ -164,6 +165,8 @@ describe('exportContent', () => {
     expect(svg).not.toContain('canvas-history-controls');
     expect(svg).not.toContain('canvas-zoom-controls');
     expect(svg).not.toContain('map-overview');
+    expect(svg).not.toContain('mandala-add');
+    expect(svg).toContain('mandala-cell');
     expect(svg).not.toContain('blur(');
     expect(svg).not.toContain('0 0 12px');
   });

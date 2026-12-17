@@ -180,7 +180,7 @@ export function captureCanvasSvg(canvasElement: HTMLElement): string {
 
   clone
     .querySelectorAll(
-      '.canvas-history-controls, .canvas-zoom-controls, .shortcut-help-overlay, .node-context-menu, .add-child-handle, .connect-handle, .structure-dock, .canvas-view-options, .drop-indicator, .map-overview, .branch-toggle[aria-expanded="true"]',
+      '.canvas-history-controls, .canvas-zoom-controls, .shortcut-help-overlay, .node-context-menu, .add-child-handle, .connect-handle, .structure-dock, .canvas-view-options, .drop-indicator, .map-overview, .mandala-add, .branch-toggle:not([aria-expanded="false"])',
     )
     .forEach((node) => node.remove());
   removeBlurEffects(clone);
@@ -402,7 +402,7 @@ function copyComputedStyle(source: Element, target: Element) {
 // with getBBox(): the link layer's viewBox maps 1:1 to canvas px, so only the layer's own offset (the pan) is added.
 function canvasContentBounds(canvasElement: HTMLElement, origin: DOMRect) {
   const boxes: Array<{ left: number; top: number; width: number; height: number }> = [];
-  canvasElement.querySelectorAll('.canvas-viewport [data-node-id]').forEach((element) => {
+  canvasElement.querySelectorAll('.canvas-viewport :is([data-node-id], .mandala-block)').forEach((element) => {
     const box = element.getBoundingClientRect();
     boxes.push({ left: box.left - origin.left, top: box.top - origin.top, width: box.width, height: box.height });
   });

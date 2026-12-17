@@ -638,6 +638,36 @@ describe('App behavior', () => {
     expect(screen.getByLabelText('思考キャンバス領域')).toHaveAttribute('data-structure', 'logic');
   });
 
+  test.each(['ピラミッド', 'マンダラ'])('%s draws the same map without changing what is stored', async (label) => {
+    const user = await renderStartedApp();
+    const positions = () => JSON.parse(localStorage.getItem(CANVAS_DOC_KEY)!).nodes.map((node: { id: string; position: unknown }) => [node.id, node.position]);
+    const stored = positions();
+    await user.click(screen.getByRole('button', { name: label }));
+    expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelectorAll('.map-node')).toHaveLength(stored.length);
+    expect(positions()).toEqual(stored);
+  });
+
+  test('the mandala moves a branch to the middle and back, and fills its next empty cell', async () => {
+    const user = await renderStartedApp('BtoB SaaS', 'mandala');
+    const selected = () => document.querySelector('.map-node[aria-pressed="true"]')?.getAttribute('data-node-id');
+    const heads = () => screen.queryAllByRole('button', { name: /を中心にする$/ }).length;
+    const customer = document.querySelector<HTMLElement>('[data-node-id="customer"]')!;
+    await user.click(customer);
+    customer.focus();
+
+    await user.keyboard(' ');
+    expect(document.querySelector('[data-node-id="root"]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '「顧客」のマスに追加' }));
+    expect(document.querySelector('[data-node-id="customer"]')).toBeInTheDocument();
+    expect(heads()).toBeGreaterThan(0);
+
+    await user.click(document.querySelector<HTMLElement>('[data-node-id="customer"]')!);
+    await user.click(screen.getByRole('button', { name: '上の階層へ戻る' }));
+    expect(selected()).toBe('customer');
+    expect(screen.getByRole('button', { name: '「顧客」を中心にする' })).toBeInTheDocument();
+  });
+
   test('the canvas is not a keyboard trap: Shift+Tab steps out and Esc moves on', async () => {
     const user = await renderStartedApp();
     const root = document.querySelector<HTMLElement>('[data-node-id="root"]')!;
