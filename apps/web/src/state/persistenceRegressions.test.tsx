@@ -203,7 +203,7 @@ describe('editing invariants', () => {
     const imported = draft(); imported.nodes[0].id = imported.selectedNodeId = 'topic';
     imported.nodes.push({ ...makeRootNode('child'), id: 'child', type: 'idea', parentId: 'topic' });
     expect(isLocalIdeaMapDraft(imported)).toBe(true);
-    const { result, unmount } = renderHook(() => useIdeaMap(undefined, { initialDraft: imported }));
+    const { result, unmount } = renderHook(() => useIdeaMap({ initialDraft: imported }));
     act(() => { expect(result.current.deleteNode('topic')).toBe(false); expect(result.current.deleteNode('child')).toBe(true); });
     expect(result.current.nodes).toHaveLength(1);
     expect(result.current.selectedNode.id).toBe('topic');
@@ -211,7 +211,7 @@ describe('editing invariants', () => {
   });
 
   test('rejects oversized labels, descriptions, markdown and comments before they enter a draft', () => {
-    const { result, unmount } = renderHook(() => useIdeaMap(undefined, { initialDraft: draft() }));
+    const { result, unmount } = renderHook(() => useIdeaMap({ initialDraft: draft() }));
     act(() => {
       expect(result.current.editNode('root', 'a'.repeat(121))).toBe(false);
       expect(result.current.editNodeDescription('root', 'a'.repeat(1001))).toBe(false);
@@ -225,7 +225,7 @@ describe('editing invariants', () => {
 
   test('restores the long-press preview without adding undo history', () => {
     const persisted = vi.fn();
-    const { result, unmount } = renderHook(() => useIdeaMap(undefined, { initialDraft: draft(), onDraftPersist: persisted }));
+    const { result, unmount } = renderHook(() => useIdeaMap({ initialDraft: draft(), onDraftPersist: persisted }));
     const original = result.current.nodes[0].position;
     persisted.mockClear();
     act(() => { result.current.startMove('root'); });
@@ -345,7 +345,7 @@ describe('remote map round trip', () => {
     const loaded = await new HttpPersistenceClient('http://example.test').getMap({ mapId: 'remote' });
     if (loaded.status !== 'ok') throw new Error(`load failed: ${loaded.status}`);
     const persisted = vi.fn();
-    const { unmount } = renderHook(() => useIdeaMap(undefined, { initialDraft: loaded.draft, remoteMapId: 'remote', persistenceClient: null, onDraftPersist: persisted }));
+    const { unmount } = renderHook(() => useIdeaMap({ initialDraft: loaded.draft, remoteMapId: 'remote', persistenceClient: null, onDraftPersist: persisted }));
     expect(persisted).toHaveBeenCalled();
     expect(JSON.stringify(persisted.mock.calls[0][0])).toBe(JSON.stringify(loaded.draft));
     expect(loaded.draft.nodes.find((node) => node.id === 'with-body')?.markdownContent).toEqual({ body: '本文', updatedAt: '2020-01-01T00:00:00.000Z' });

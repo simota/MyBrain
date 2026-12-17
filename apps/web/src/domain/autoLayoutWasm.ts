@@ -1,12 +1,11 @@
 import type { IdeaNode, NodePosition } from './types';
-import { markdownPlainText } from './markdownContent';
+import { markdownVisualLineCount, showsDetails, type AutoLayoutOptions } from './autoLayoutInput';
 import { isRootNode } from './nodeContent';
 import wasmUrl from '../wasm/canvas_layout.wasm?url';
 
 const RECORD_FIELDS = 4;
 const OUTPUT_FIELDS = 2;
 const BYTES_PER_I32 = 4;
-const MARKDOWN_WRAP_CHARS = 28;
 
 interface AutoLayoutWasmExports {
   memory: WebAssembly.Memory;
@@ -25,10 +24,6 @@ interface LayoutBuffer {
   inputBytes: number;
   outputPtr: number;
   outputBytes: number;
-}
-
-export function isAutoLayoutWasmReady() {
-  return wasmExports !== null;
 }
 
 export function preloadAutoLayoutWasm() {
@@ -61,7 +56,7 @@ export async function instantiateAutoLayoutWasm(bytes: BufferSource): Promise<Au
   return normalizeExports(instance.exports);
 }
 
-export function computeAutoLayoutWasm(nodes: IdeaNode[], options: { showDetails?: boolean } = {}): Map<string, NodePosition> | null {
+export function computeAutoLayoutWasm(nodes: IdeaNode[], options: AutoLayoutOptions = {}): Map<string, NodePosition> | null {
   if (!wasmExports) return null;
   return computeAutoLayoutWithWasmExports(nodes, wasmExports, options);
 }
@@ -69,7 +64,7 @@ export function computeAutoLayoutWasm(nodes: IdeaNode[], options: { showDetails?
 export function computeAutoLayoutWithWasmExports(
   nodes: IdeaNode[],
   exports: AutoLayoutWasmExports,
-  options: { showDetails?: boolean } = {},
+  options: AutoLayoutOptions = {},
 ): Map<string, NodePosition> | null {
   if (nodes.length === 0) return new Map();
 
@@ -126,9 +121,9 @@ function reserveLayoutBuffer(exports: AutoLayoutWasmExports, inputBytes: number,
   return existing;
 }
 
-function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[], options: { showDetails?: boolean }) {
+function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[], options: AutoLayoutOptions) {
   const indexById = new Map<string, number>();
-  const showDetails = options.showDetails !== false;
+  const showDetails = showsDetails(options);
   for (let index = 0; index < nodes.length; index += 1) {
     indexById.set(nodes[index].id, index);
   }
@@ -142,12 +137,6 @@ function writeInput(memory: DataView, inputPtr: number, nodes: IdeaNode[], optio
     memory.setInt32(base + BYTES_PER_I32 * 2, showDetails ? node.subitems?.length ?? 0 : 0, true);
     memory.setInt32(base + BYTES_PER_I32 * 3, showDetails ? markdownVisualLineCount(node) : 0, true);
   }
-}
-
-function markdownVisualLineCount(node: IdeaNode): number {
-  const body = node.markdownContent?.body.trim();
-  if (!body) return 0;
-  return markdownPlainText(body).reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / MARKDOWN_WRAP_CHARS)), 0);
 }
 
 function normalizeExports(exports: WebAssembly.Exports): AutoLayoutWasmExports {

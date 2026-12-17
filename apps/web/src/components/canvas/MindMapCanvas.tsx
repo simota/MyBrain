@@ -15,7 +15,7 @@ import {
   type StructureView,
   type TreeMove,
 } from '../../domain/treeStructure';
-import { effectiveTone, isRootNode } from '../../domain/nodeContent';
+import { effectiveTone, isDeletableNode, isRootNode } from '../../domain/nodeContent';
 import type { IdeaNode, MindMapConnection } from '../../domain/types';
 import { toneLinkStroke } from '../../theme/depthStyle';
 import { isEditableTarget } from '../../lib/editableTarget';
@@ -26,6 +26,7 @@ import {
   baseCenterToViewBox,
   canvasPointToPercent,
   centerOffset,
+  rendersAsFocused,
   IDENTITY_VIEWPORT,
   linkPath,
   viewBoxToCanvasPx,
@@ -50,6 +51,7 @@ import type { BranchDraft } from '../../state/useIdeaMap';
 import { useNodeSizes } from './useNodeSizes';
 import { useCanvasCenters } from './useCanvasCenters';
 import { useCanvasViewport } from './useCanvasViewport';
+import { SELECTED_CARD_SELECTOR, focusSelectedCardNextFrame } from './selectedCard';
 
 // The 🔗 connect-handle is hidden per product decision. The connection machinery is kept intact
 // (just unreachable from the UI) so it can be revived by flipping this flag back to true.
@@ -73,9 +75,7 @@ const modulo = (value: number, size: number) => ((value % size) + size) % size;
 
 const arrowDirections: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
-function focusSelectedCard() {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>('.map-node[aria-pressed="true"]')?.focus({ preventScroll: true }));
-}
+const focusSelectedCard = () => focusSelectedCardNextFrame({ preventScroll: true });
 
 // Re-export viewport types/functions so existing test imports keep working.
 export type { Viewport };
@@ -315,7 +315,6 @@ export function MindMapCanvas({
 
   const nodeLookup = useMemo(() => new Map(visibleNodes.map((node) => [node.id, node])), [visibleNodes]);
   const depthOf = (nodeId: string) => tree.depthOf.get(nodeId) ?? 0;
-  const rendersAsFocusedNode = (node: IdeaNode) => node.id === selectedNode.id && !isRootNode(node);
 
   // Link endpoints at the current zoom, before panning: the link layer as a whole is moved by the pan, so
   // a pan frame draws no link anew. A zoom frame re-derives them from the already-measured centers — pure
@@ -330,10 +329,6 @@ export function MindMapCanvas({
     });
     return projected;
   }, [baseCenters, zoom, canvasSize]);
-
-  // Drag/nudge math operates in the `position` (top-left %) model, not on rendered rects, so it
-  // still needs the node-size offset to recover the corner from a right/bottom anchor.
-  const offsetFor = (node: IdeaNode) => centerOffset(node, rendersAsFocusedNode(node), canvasSize ?? { width: 1, height: 1 }, { showDetails: showNodeDetails });
 
   // Build a link between two measured centers; skip if either endpoint isn't measured yet.
   const linkBetween = (
@@ -463,7 +458,7 @@ export function MindMapCanvas({
   // Opening a map puts the keyboard on the selected card, so typing a structure can start at once.
   useEffect(() => {
     if (document.activeElement !== document.body) return;
-    canvasRef.current?.querySelector<HTMLElement>('.map-node[aria-pressed="true"]')?.focus({ preventScroll: true });
+    canvasRef.current?.querySelector<HTMLElement>(SELECTED_CARD_SELECTOR)?.focus({ preventScroll: true });
   }, []);
 
   // Older flows may still pass a transient edit intent. Clear it after render so it never
@@ -735,7 +730,7 @@ export function MindMapCanvas({
       nodeId: node.id,
       originNode: positionToCanvasPoint(
         node.position,
-        centerOffset(node, node.id === selectedNodeRef.current?.id && !isRootNode(node), canvasSizeRef.current ?? { width: 1, height: 1 }, { showDetails: showNodeDetails }),
+        centerOffset(node, rendersAsFocused(node, selectedNodeRef.current?.id), canvasSizeRef.current ?? { width: 1, height: 1 }, { showDetails: showNodeDetails }),
       ),
       originPointer: pointer,
     };
@@ -829,7 +824,7 @@ export function MindMapCanvas({
       if (move && onMoveInTree?.(node.id, move)) focusSelectedCard();
       return;
     }
-    const offset = centerOffset(node, node.id === selectedNodeRef.current?.id && !isRootNode(node), canvasSizeRef.current ?? { width: 1, height: 1 }, { showDetails: showNodeDetails });
+    const offset = centerOffset(node, rendersAsFocused(node, selectedNodeRef.current?.id), canvasSizeRef.current ?? { width: 1, height: 1 }, { showDetails: showNodeDetails });
     const current = positionToCanvasPoint(node.position, offset);
     onMoveNode(node.id, pointToPosition({ x: current.x + delta.x, y: current.y + delta.y }));
   });
@@ -1185,7 +1180,7 @@ export function MindMapCanvas({
             ＋
           </button>
         ) : null}
-        {SHOW_CONNECT_HANDLE && !connectionSourceId && selectedNode.id !== 'root' ? (
+        {SHOW_CONNECT_HANDLE && !connectionSourceId && !isRootNode(selectedNode) ? (
           <button
             className="connect-handle"
             type="button"
@@ -1333,7 +1328,7 @@ export function MindMapCanvas({
             </button>
           ))}
           <hr className="node-context-menu-separator" />
-          <button type="button" role="menuitem" className="danger" disabled={contextNode.id === 'root'} onClick={() => deleteContextNode(contextNode.id)}>
+          <button type="button" role="menuitem" className="danger" disabled={!isDeletableNode(nodes, contextNode)} onClick={() => deleteContextNode(contextNode.id)}>
             ノードを削除
           </button>
         </div>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { HttpPersistenceClient, configurePersistenceAuthTokenProvider, createPersistenceClient, getBrowserAuthToken, getLocalPersistenceSubject, resolvePersistenceBaseUrl } from './persistence';
+import { HttpPersistenceClient, configurePersistenceAuthTokenProvider, createPersistenceClient, resolveApiAuthToken, getLocalPersistenceSubject, resolvePersistenceBaseUrl } from './persistence';
 import { waitFor } from '@testing-library/react';
 
 describe('HttpPersistenceClient', () => {
@@ -289,14 +289,14 @@ describe('HttpPersistenceClient', () => {
   test('reads the browser auth token from the dev env fallback', async () => {
     vi.stubEnv('VITE_IDEAMAP_DEV_AUTH_TOKEN', 'env-token');
 
-    await expect(getBrowserAuthToken()).resolves.toBe('env-token');
+    await expect(resolveApiAuthToken()).resolves.toBe('env-token');
   });
 
   test('reads a configured session token provider before browser storage', async () => {
     localStorage.setItem('ideamap.auth-token.v1', 'stored-token');
     configurePersistenceAuthTokenProvider(() => 'session-token');
 
-    await expect(getBrowserAuthToken()).resolves.toBe('session-token');
+    await expect(resolveApiAuthToken()).resolves.toBe('session-token');
 
     configurePersistenceAuthTokenProvider(null);
   });

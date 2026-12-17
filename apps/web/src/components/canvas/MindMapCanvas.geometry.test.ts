@@ -86,22 +86,22 @@ describe('snap', () => {
 
 describe('nodeDimensionsPx', () => {
   it('returns focused dimensions when selected', () => {
-    const dim = nodeDimensionsPx(baseNode, true);
+    const dim = nodeDimensionsPx(baseNode, true, { showDetails: false });
     expect(dim.width).toBe(172);
     expect(dim.height).toBe(56);
   });
   it('returns normal dimensions for an unselected node without subitems', () => {
-    const dim = nodeDimensionsPx(baseNode, false);
+    const dim = nodeDimensionsPx(baseNode, false, { showDetails: false });
     expect(dim.width).toBe(124);
     expect(dim.height).toBe(44);
   });
   it('returns child width with normal height for a node with subitems', () => {
-    const dim = nodeDimensionsPx(nodeWithSubitems, false);
+    const dim = nodeDimensionsPx(nodeWithSubitems, false, { showDetails: false });
     expect(dim.width).toBe(138);
     expect(dim.height).toBe(44);
   });
   it('selected takes priority over subitems', () => {
-    const dim = nodeDimensionsPx(nodeWithSubitems, true);
+    const dim = nodeDimensionsPx(nodeWithSubitems, true, { showDetails: false });
     expect(dim.width).toBe(172);
     expect(dim.height).toBe(56);
   });
@@ -136,13 +136,13 @@ describe('nodeDimensionsPx', () => {
 
 describe('centerOffset', () => {
   it('returns half the node size as a % of canvas for a normal node', () => {
-    const off = centerOffset(baseNode, false, CANVAS);
+    const off = centerOffset(baseNode, false, CANVAS, { showDetails: false });
     // normal: 124×44; canvas: 1000×800
     expect(off.x).toBeCloseTo((124 / 2 / 1000) * 100);
     expect(off.y).toBeCloseTo((44 / 2 / 800) * 100);
   });
   it('uses focused dimensions when selected', () => {
-    const off = centerOffset(baseNode, true, CANVAS);
+    const off = centerOffset(baseNode, true, CANVAS, { showDetails: false });
     expect(off.x).toBeCloseTo((172 / 2 / 1000) * 100);
     expect(off.y).toBeCloseTo((56 / 2 / 800) * 100);
   });

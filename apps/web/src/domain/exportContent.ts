@@ -1,4 +1,6 @@
+import { UNTITLED_CANVAS_TITLE } from '../data/constants';
 import { buildHypothesis } from './hypothesis';
+import { isJsonObject } from './draftJson';
 import { isLocalIdeaMapDraft } from './draftValidation';
 import { normalizeMarkdownContent } from './markdownContent';
 import { deriveNodeDisplayMarker } from './nodeContent';
@@ -59,18 +61,18 @@ export function buildIdeaMapExport(draft: LocalIdeaMapDraft, exportedAt = new Da
     exportedAt,
     app: { name: 'MyBrain' },
     canvas: {
-      title: draft.theme.trim() || '無題のキャンバス',
+      title: draft.theme.trim() || UNTITLED_CANVAS_TITLE,
       document: draft,
     },
   };
 }
 
 export function parseIdeaMapExport(value: unknown): ParseExportResult {
-  if (!isRecord(value)) return { status: 'invalid', reason: 'マップのJSONではありません。' };
+  if (!isJsonObject(value)) return { status: 'invalid', reason: 'マップのJSONではありません。' };
   if (value.schemaVersion !== IDEA_MAP_EXPORT_SCHEMA_VERSION) {
     return { status: 'invalid', reason: 'MyBrainのマップではないか、対応していない形式です。schemaVersion が ideamap.export.v1 か ideamap.tree.v1 のJSONを選んでください。' };
   }
-  if (!isRecord(value.canvas) || typeof value.canvas.title !== 'string' || !isLocalIdeaMapDraft(value.canvas.document)) {
+  if (!isJsonObject(value.canvas) || typeof value.canvas.title !== 'string' || !isLocalIdeaMapDraft(value.canvas.document)) {
     return { status: 'invalid', reason: 'マップの内容が壊れているか、上限を超えているため読み込めません。' };
   }
 
@@ -372,9 +374,6 @@ function markdownNodeLine(node: IdeaNode, depth: number): string {
 }
 
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
 
 function inlineComputedStyles(source: Element, target: Element) {
   copyComputedStyle(source, target);

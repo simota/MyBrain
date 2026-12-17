@@ -5,11 +5,16 @@ import type { LocalIdeaMapDraft } from './types';
 // comment is serialised once and reused for as long as that object lives. Items are never mutated in place.
 interface Fragment { json: string; bytes: number }
 const fragments = new WeakMap<object, Fragment>();
-const LISTS = ['nodes', 'connections', 'nodeComments'] as const;
-type ListKey = (typeof LISTS)[number];
-const isList = (key: string): key is ListKey => (LISTS as readonly string[]).includes(key);
+/** The draft's item lists; every other draft field is a scalar. */
+export const DRAFT_LISTS = ['nodes', 'connections', 'nodeComments'] as const;
+export type DraftListKey = (typeof DRAFT_LISTS)[number];
+const isList = (key: string): key is DraftListKey => (DRAFT_LISTS as readonly string[]).includes(key);
 
 export const utf8Bytes = (value: string) => new TextEncoder().encode(value).length;
+
+/** A JSON object: not null and not an array. Used to read untrusted parsed JSON. */
+export const isJsonObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function fragmentOf(item: object): Fragment {
   const known = fragments.get(item);
@@ -37,7 +42,7 @@ export function draftJson(draft: LocalIdeaMapDraft): string {
 
 /** UTF-8 size of `draftJson(draft)`, without building it. */
 export function draftBytes(draft: LocalIdeaMapDraft): number {
-  return LISTS.reduce(
+  return DRAFT_LISTS.reduce(
     (sum, key) => sum + Math.max(draft[key].length - 1, 0) + draft[key].reduce((list, item) => list + fragmentOf(item).bytes, 0),
     utf8Bytes(frame(draft)),
   );
@@ -49,6 +54,6 @@ export const sameItem = (a: object, b: object) => a === b || fragmentOf(a).json 
 /** Whether two drafts serialise identically. */
 export function sameDraft(a: LocalIdeaMapDraft | undefined, b: LocalIdeaMapDraft): boolean {
   if (a === b) return true;
-  if (!a || LISTS.some((key) => a[key].length !== b[key].length) || frame(a) !== frame(b)) return false;
-  return LISTS.every((key) => a[key].every((item, index) => sameItem(item, b[key][index])));
+  if (!a || DRAFT_LISTS.some((key) => a[key].length !== b[key].length) || frame(a) !== frame(b)) return false;
+  return DRAFT_LISTS.every((key) => a[key].every((item, index) => sameItem(item, b[key][index])));
 }

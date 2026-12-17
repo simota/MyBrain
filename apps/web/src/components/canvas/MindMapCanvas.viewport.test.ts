@@ -124,7 +124,7 @@ describe('fitView', () => {
 
     expect(viewport.zoom).toBeLessThan(1);
     for (const node of nodes) {
-      const offset = centerOffset(node, false, SIZE);
+      const offset = centerOffset(node, false, SIZE, { showDetails: false });
       const left = viewport.panX + (Number.parseFloat(String(node.position.left)) / 100) * SIZE.width * viewport.zoom;
       const top = viewport.panY + (Number.parseFloat(String(node.position.top)) / 100) * SIZE.height * viewport.zoom;
       const right = left + ((offset.x * 2) / 100) * SIZE.width * viewport.zoom;

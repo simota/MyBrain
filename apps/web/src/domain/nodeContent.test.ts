@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { deriveNodeDisplayMarker, effectiveTone } from './nodeContent';
+import { deriveNodeDisplayMarker, effectiveTone, isDeletableNode, themeNodeId } from './nodeContent';
 import type { IdeaNode, NodeType } from './types';
 
 const TYPES: NodeType[] = ['customer', 'problem', 'solution', 'revenue', 'competitor', 'risk', 'mvp', 'learning'];
@@ -33,5 +33,25 @@ describe('effectiveTone', () => {
   test('falls back to the type tone, and plain ideas stay neutral', () => {
     expect(effectiveTone({ type: 'risk' })).toBe('danger');
     expect(effectiveTone({ type: 'idea' })).toBe('default');
+  });
+});
+
+describe('themeNodeId / isDeletableNode', () => {
+  const at = { left: '0%', top: '0%' };
+  const theme: IdeaNode = { id: 'theme', label: 'テーマ', type: 'root', createdBy: 'user', position: at };
+  const branch: IdeaNode = { id: 'b', label: '枝', type: 'idea', parentId: 'theme', createdBy: 'user', position: at };
+  const nestedRoot: IdeaNode = { id: 'r2', label: '別のルート', type: 'root', parentId: 'b', createdBy: 'user', position: at };
+
+  test('the theme is the first parentless root node, else the first parentless node', () => {
+    expect(themeNodeId([branch, theme])).toBe('theme');
+    expect(themeNodeId([{ ...theme, type: 'idea' }, branch])).toBe('theme');
+    expect(themeNodeId([])).toBeUndefined();
+  });
+
+  test('neither the theme node nor any root-typed node can be deleted', () => {
+    const nodes = [theme, branch, nestedRoot];
+    expect(isDeletableNode(nodes, theme)).toBe(false);
+    expect(isDeletableNode(nodes, nestedRoot)).toBe(false);
+    expect(isDeletableNode(nodes, branch)).toBe(true);
   });
 });

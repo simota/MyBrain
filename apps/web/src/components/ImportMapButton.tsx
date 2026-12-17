@@ -2,12 +2,9 @@ import type { ChangeEvent } from 'react';
 import { MAX_IMPORT_FILE_BYTES } from '../domain/draftValidation';
 import { openDesktopJsonFile } from '../lib/desktopFile';
 import { getDesktopRuntimeConfig } from '../lib/desktopRuntime';
+import type { CanvasImportResult } from '../state/useCanvasLibrary';
 import { CanvasControlIcon } from './canvas/CanvasControlIcon';
 
-export type ImportExportResult =
-  | { status: 'ok'; title: string }
-  | { status: 'invalid'; reason: string }
-  | { status: 'failed'; reason: string };
 
 export interface ImportNotice {
   tone: 'info' | 'error';
@@ -15,7 +12,7 @@ export interface ImportNotice {
 }
 
 interface ImportMapButtonProps {
-  onImport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
+  onImport: (value: unknown) => CanvasImportResult | Promise<CanvasImportResult>;
   onNotice: (notice: ImportNotice) => void;
   disabled?: boolean;
 }

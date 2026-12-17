@@ -1,13 +1,11 @@
 import { pointToPosition, positionToCanvasPoint } from './nodePosition';
 import { computeAutoLayoutWasm, preloadAutoLayoutWasm } from './autoLayoutWasm';
 import { computeNodeDepths } from './depth';
-import { markdownPlainText } from './markdownContent';
+import { markdownVisualLineCount, showsDetails, type AutoLayoutOptions } from './autoLayoutInput';
 import { isRootNode } from './nodeContent';
 import type { IdeaNode, NodePosition } from './types';
 
-export interface AutoLayoutOptions {
-  showDetails?: boolean;
-}
+export type { AutoLayoutOptions } from './autoLayoutInput';
 
 /**
  * Pure, deterministic radial (bilateral) mind-map auto-layout for the idea map.
@@ -58,22 +56,15 @@ const NODE_BASE_PX = 56;
 const NODE_SUBITEM_PX = 20;
 const MARKDOWN_LINE_PX = 14;
 const MAX_MARKDOWN_EXTRA_PX = 168;
-const MARKDOWN_WRAP_CHARS = 28;
 const REF_CANVAS_PX = 700;
 
 // Rendered card height in canvas %, driven by subitem count. Exported so layout tests can assert
 // that stacked cards' vertical bands [top, top + height] are genuinely disjoint.
 export function heightPctOf(node: IdeaNode, options: AutoLayoutOptions = {}): number {
-  const showDetails = options.showDetails !== false;
+  const showDetails = showsDetails(options);
   const subitems = showDetails ? node.subitems?.length ?? 0 : 0;
   const markdownExtraPx = showDetails ? Math.min(markdownVisualLineCount(node) * MARKDOWN_LINE_PX, MAX_MARKDOWN_EXTRA_PX) : 0;
   return ((NODE_BASE_PX + subitems * NODE_SUBITEM_PX + markdownExtraPx) / REF_CANVAS_PX) * 100;
-}
-
-function markdownVisualLineCount(node: IdeaNode): number {
-  const body = node.markdownContent?.body.trim();
-  if (!body) return 0;
-  return markdownPlainText(body).reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / MARKDOWN_WRAP_CHARS)), 0);
 }
 
 /**

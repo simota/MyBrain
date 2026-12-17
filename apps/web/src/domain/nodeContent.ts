@@ -41,8 +41,22 @@ export function effectiveTone(node: Pick<IdeaNode, 'tone' | 'type'>): NodeTone {
   return node.type ? typeTones[node.type] : 'default';
 }
 
-export function isRootNode(node: Pick<IdeaNode, 'parentId' | 'id' | 'type'>): boolean {
-  return node.parentId === null || node.type === 'root' || node.id === 'root';
+/** A node styled and protected as a theme card: typed `root` or with the id `root`, wherever it sits. */
+export function isRootNode(node: Pick<IdeaNode, 'id' | 'type'>): boolean {
+  return node.type === 'root' || node.id === 'root';
+}
+
+/**
+ * The map's theme node, whose label is the map title: the first parentless root node, else the first
+ * parentless node. Renaming it renames the map, and it cannot be deleted.
+ */
+export function themeNodeId(nodes: readonly IdeaNode[]): string | undefined {
+  return nodes.find((node) => !node.parentId && isRootNode(node))?.id ?? nodes.find((node) => !node.parentId)?.id;
+}
+
+/** Whether a node may be deleted: never the theme node or another root node. */
+export function isDeletableNode(nodes: readonly IdeaNode[], node: IdeaNode): boolean {
+  return node.id !== themeNodeId(nodes) && !isRootNode(node);
 }
 
 export function normalizeNodeMarkdownContent(node: IdeaNode): NodeMarkdownContent {
@@ -69,9 +83,4 @@ export function deriveNodeDisplayMarker(node: IdeaNode): NodeDisplayMarker {
   if (/^#{1,4}\s+(.+)$/m.test(body)) return { label: '', icon: '◇', source: 'markdown' };
 
   return { label: '', icon: '•', source: 'default' };
-}
-
-export function legacyNodeTypeForStorage(node: Pick<IdeaNode, 'type' | 'parentId' | 'id'>): NodeType {
-  if (node.type) return node.type;
-  return isRootNode(node) ? 'root' : 'idea';
 }

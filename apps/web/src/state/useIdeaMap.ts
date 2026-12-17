@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { UNTITLED_CANVAS_TITLE } from './useCanvasLibrary';
-import { promptActions, type PromptActionId } from '../data/constants';
+import { DEFAULT_PROMPT_ACTION_ID, UNTITLED_CANVAS_TITLE, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
 import { childSlotPosition, computeAutoLayout, type AutoLayoutOptions } from '../domain/autoLayout';
 import { draftJson } from '../domain/draftJson';
 import { localMinuteLabel } from '../domain/commentTime';
 import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
-import { deriveNodeDisplayMarker, isRootNode, normalizeNodeMarkdownContent } from '../domain/nodeContent';
+import { isDeletableNode, normalizeNodeMarkdownContent, themeNodeId } from '../domain/nodeContent';
 import { makeNode } from '../domain/nodeFactory';
 import { pointToPosition, positionToCanvasPoint } from '../domain/nodePosition';
 import { beforeNext, buildTree, canMoveUnder, descendantIds, nodeSide, type TreeMove } from '../domain/treeStructure';
@@ -23,10 +22,9 @@ import {
   type PersistenceClient,
   type RemoteMapRef,
 } from '../lib/persistence';
-import { copyText } from '../lib/clipboard';
 import { getDesktopRuntimeConfig } from '../lib/desktopRuntime';
 import { MapSaveQueue, type MapSaveStatus } from '../lib/mapSaveQueue';
-import { isLocalIdeaMapDraft, MAX_NODES, DRAFT_LIMITS, withinTextLimit, utf8Bytes, ownDraftFitsRequest, isNodePosition } from '../domain/draftValidation';
+import { isLocalIdeaMapDraft, MAX_NODES, DRAFT_LIMITS, LIMIT_MESSAGES, withinTextLimit, utf8Bytes, ownDraftFitsRequest, isNodePosition } from '../domain/draftValidation';
 
 export type RemoteSaveStatus = MapSaveStatus;
 
@@ -103,28 +101,7 @@ function maxSequence(items: string[], prefix: string) {
   }, 0);
 }
 
-function isPromptActionId(value: unknown): value is PromptActionId {
-  return typeof value === 'string' && promptActions.some((action) => action.id === value);
-}
-
-function collectNodeAndDescendantIds(nodes: IdeaNode[], nodeId: string) {
-  const ids = new Set([nodeId]);
-  let changed = true;
-
-  while (changed) {
-    changed = false;
-    for (const node of nodes) {
-      if (node.parentId && ids.has(node.parentId) && !ids.has(node.id)) {
-        ids.add(node.id);
-        changed = true;
-      }
-    }
-  }
-
-  return ids;
-}
-
-export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions = {}) {
+export function useIdeaMap(options: UseIdeaMapOptions = {}) {
   const persistenceClient = useMemo(
     () => options.persistenceClient ?? createPersistenceClient(),
     [options.persistenceClient],
@@ -150,7 +127,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   // The id of a just-created node that should open straight into title editing.
   const [pendingEditNodeId, setPendingEditNodeId] = useState<string | null>(null);
   const [selectedPromptActionId, setSelectedPromptActionId] = useState<PromptActionId>(
-    restoredDraft?.selectedPromptActionId ?? 'customer_profile',
+    restoredDraft?.selectedPromptActionId ?? DEFAULT_PROMPT_ACTION_ID,
   );
   const creationOrigin = useRef<{ nodeId: string; selectedNodeId: string } | null>(null);
   const manualNodeSequence = useRef(maxSequence((restoredDraft?.nodes ?? initialNodes).map((node) => node.id), 'user-node-'));
@@ -216,8 +193,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   connectionsRef.current = connections;
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? nodes[0] ?? makeRootNode(theme);
-  const selectedPromptAction = promptActions.find((action) => action.id === selectedPromptActionId) ?? promptActions[0];
-  const acceptedNodes = nodes.filter((node) => node.parentId === selectedNode.id && node.createdBy === 'ai');
   const selectedNodeComments = nodeComments.filter((comment) => comment.nodeId === selectedNode.id);
   const selectedNodeMarkdownContent = useMemo(() => normalizeMarkdownContent(selectedNode.markdownContent), [selectedNode.markdownContent]);
   const currentDraft = useMemo(
@@ -235,7 +210,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   }
 
   function acceptNodes(next: IdeaNode[], nextTheme = theme): boolean {
-    return acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodes: next, theme: nextTheme }), 'キャンバス全体の保存上限（8 MiB）を超えています。本文を短くしてください。');
+    return acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodes: next, theme: nextTheme }), `${LIMIT_MESSAGES.draftSize}本文を短くしてください。`);
   }
 
   const currentSnapshot: DocumentSnapshot = {
@@ -382,22 +357,16 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     setHistoryVersion((version) => version + 1);
   }
 
-  function invalidatePendingAiRequest() {
-    return;
-  }
-
   function selectNode(nodeId: string) {
     if (nodeId === selectedNodeId) return;
     if (!nodes.some((node) => node.id === nodeId)) return;
 
-    invalidatePendingAiRequest();
     setSelectedNodeId(nodeId);
   }
 
   function selectPromptAction(actionId: PromptActionId) {
     if (actionId === selectedPromptActionId) return;
 
-    invalidatePendingAiRequest();
     setSelectedPromptActionId(actionId);
   }
 
@@ -406,7 +375,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     const nextNode = nodes[(selectedIndex + 1) % nodes.length] ?? nodes[0];
     if (!nextNode || nextNode.id === selectedNode.id) return;
 
-    invalidatePendingAiRequest();
     setSelectedNodeId(nextNode.id);
   }
 
@@ -417,7 +385,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     const previousNode = nodes[(selectedIndex - 1 + nodes.length) % nodes.length] ?? nodes[0];
     if (!previousNode || previousNode.id === selectedNode.id) return;
 
-    invalidatePendingAiRequest();
     setSelectedNodeId(previousNode.id);
   }
 
@@ -425,7 +392,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     const nextTheme = rawTheme.trim();
     if (!nextTheme || !acceptText(nextTheme, DRAFT_LIMITS.label, 'テーマ')) return false;
 
-    invalidatePendingAiRequest();
     // A fresh theme starts a new, blank document — just the central theme node.
     resetHistory();
     setTheme(nextTheme);
@@ -469,7 +435,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     );
 
     if (!acceptNodes([...nodes, node])) { nodeCountRef.current -= 1; return false; }
-    invalidatePendingAiRequest();
     setNodes((current) => {
       const index = current.findIndex((item) => item.id === previousSiblingId);
       return index < 0 ? [...current, node] : [...current.slice(0, index + 1), node, ...current.slice(index + 1)];
@@ -505,7 +470,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     if (!append(parent, branches) || !acceptNodes(next)) return false;
     manualNodeSequence.current = sequence;
     nodeCountRef.current = next.length;
-    invalidatePendingAiRequest();
     creationOrigin.current = null;
     setPendingEditNodeId(null);
     setNodes(next);
@@ -595,7 +559,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     });
 
     if (!acceptNodes([...nodes, node])) { nodeCountRef.current -= 1; return false; }
-    invalidatePendingAiRequest();
     setNodes((current) => [...current, node]);
     setSelectedNodeId(node.id);
     setPendingEditNodeId(node.id);
@@ -606,15 +569,14 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     const label = rawLabel.trim();
     if (!label || !acceptText(label, DRAFT_LIMITS.label, 'タイトル')) return false;
     if (!nodes.some((node) => node.id === nodeId)) return false;
-    if (!acceptNodes(nodes.map((node) => node.id === nodeId ? { ...node, label } : node), nodeId === primaryRootId() ? label : theme)) return false;
+    if (!acceptNodes(nodes.map((node) => node.id === nodeId ? { ...node, label } : node), nodeId === themeNodeId(nodes) ? label : theme)) return false;
 
-    invalidatePendingAiRequest();
     setNodes((current) =>
       current.map((node) =>
         node.id === nodeId ? { ...node, label } : node,
       ),
     );
-    if (nodeId === primaryRootId()) setTheme(label);
+    if (nodeId === themeNodeId(nodes)) setTheme(label);
     return true;
   }
 
@@ -627,7 +589,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
 
     const displayLabel = rawDisplayLabel.trim();
     if (!acceptText(displayLabel, DRAFT_LIMITS.label, 'ラベル') || !acceptNodes(nodes.map((node) => node.id === nodeId ? { ...node, displayLabel } : node))) return false;
-    invalidatePendingAiRequest();
     setNodes((current) =>
       current.map((node) => {
         if (node.id !== nodeId) return node;
@@ -649,7 +610,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     const description = rawDescription.trim();
     if (!acceptText(description, DRAFT_LIMITS.description, '概要') || !acceptNodes(nodes.map((node) => node.id === nodeId ? { ...node, description } : node))) return false;
 
-    invalidatePendingAiRequest();
     setNodes((current) =>
       current.map((node) => {
         if (node.id !== nodeId) return node;
@@ -675,7 +635,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     if (subitems.join('\n') === (target.subitems ?? []).join('\n')) return true;
     if (!acceptNodes(nodes.map((node) => node.id === nodeId ? { ...node, subitems } : node))) return false;
 
-    invalidatePendingAiRequest();
     setNodes((current) =>
       current.map((node) => {
         if (node.id !== nodeId) return node;
@@ -691,10 +650,9 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
 
   function updateNodeMarkdown(nodeId: string, body: string) {
     if (!nodes.some((node) => node.id === nodeId)) return false;
-    if (!acceptEdit(utf8Bytes(body) <= DRAFT_LIMITS.markdownBytes, '本文はUTF-8で20,000バイト以内にしてください。')) return false;
+    if (!acceptEdit(utf8Bytes(body) <= DRAFT_LIMITS.markdownBytes, LIMIT_MESSAGES.markdown)) return false;
     if (!acceptNodes(nodes.map((node) => node.id === nodeId ? { ...node, markdownContent: { body, updatedAt: new Date().toISOString() } } : node))) return false;
 
-    invalidatePendingAiRequest();
     setNodes((current) =>
       current.map((node) => {
         if (node.id !== nodeId) return node;
@@ -705,20 +663,16 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return true;
   }
 
-  function primaryRootId() {
-    return nodes.find((node) => !node.parentId && isRootNode(node))?.id ?? nodes.find((node) => !node.parentId)?.id;
-  }
-
   function deleteNode(nodeId: string) {
     const targetNode = nodes.find((node) => node.id === nodeId);
-    if (!targetNode || targetNode.id === primaryRootId() || isRootNode(targetNode)) return false;
+    if (!targetNode || !isDeletableNode(nodes, targetNode)) return false;
 
-    const removedIds = collectNodeAndDescendantIds(nodes, targetNode.id);
+    // The same branch the deletion notice counts (useDeletionNotice).
+    const removedIds = new Set([targetNode.id, ...descendantIds(buildTree(nodes), targetNode.id)]);
     const remaining = nodes.filter((node) => !removedIds.has(node.id));
-    if (!remaining.length || removedIds.has(primaryRootId() ?? '')) return false;
+    if (!remaining.length || removedIds.has(themeNodeId(nodes) ?? '')) return false;
     const nextSelectedNodeId = remaining.find((node) => node.id === targetNode.parentId)?.id ?? remaining[0].id;
 
-    invalidatePendingAiRequest();
     setNodes((current) => current.filter((node) => !removedIds.has(node.id)));
     setConnections((current) => {
       const next = current.filter((connection) => !removedIds.has(connection.sourceNodeId) && !removedIds.has(connection.targetNodeId));
@@ -783,7 +737,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
 
     const layout = computeAutoLayout(nodes, options);
 
-    invalidatePendingAiRequest();
     setNodes((current) =>
       current.map((node) => {
         const position = layout.get(node.id);
@@ -795,7 +748,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
 
   function addConnection(sourceNodeId: string, targetNodeId: string) {
     if (sourceNodeId === targetNodeId) return false;
-    if (!acceptEdit(connectionsRef.current.length < 400, '接続線は最大400本です。')) return false;
+    if (!acceptEdit(connectionsRef.current.length < DRAFT_LIMITS.connections, LIMIT_MESSAGES.connections)) return false;
 
     const source = nodes.find((node) => node.id === sourceNodeId);
     const target = nodes.find((node) => node.id === targetNodeId);
@@ -814,7 +767,7 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
         kind: 'custom',
       },
     ];
-    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, connections: nextConnections }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
+    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, connections: nextConnections }), LIMIT_MESSAGES.draftSize)) return false;
     connectionsRef.current = nextConnections;
     setConnections(nextConnections);
     return true;
@@ -832,13 +785,13 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   function addNodeComment(rawBody: string) {
     const body = rawBody.trim();
     if (!body) return false;
-    if (!acceptEdit(nodeComments.length < 400 && utf8Bytes(body) <= DRAFT_LIMITS.commentBytes, 'コメントは最大400件、本文は4,000 UTF-8バイト以内です。')) return false;
+    if (!acceptEdit(nodeComments.length < DRAFT_LIMITS.comments && utf8Bytes(body) <= DRAFT_LIMITS.commentBytes, LIMIT_MESSAGES.newComment)) return false;
     commentSequence.current += 1;
     const comment: NodeComment = {
       id: `local-comment-${commentSequence.current}`, nodeId: selectedNode.id, body,
       commenterLabel: '自分', createdAtLabel: localMinuteLabel(new Date()), createdAt: new Date().toISOString(), scope: 'local_note',
     };
-    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodeComments: [comment, ...nodeComments] }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
+    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodeComments: [comment, ...nodeComments] }), LIMIT_MESSAGES.draftSize)) return false;
     setNodeComments((current) => [comment, ...current]);
     return true;
   }
@@ -846,8 +799,8 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
   function editNodeComment(id: string, rawBody: string): boolean {
     const body = rawBody.trim();
     if (!body) return false;
-    if (!acceptEdit(utf8Bytes(body) <= DRAFT_LIMITS.commentBytes, 'コメントは4,000 UTF-8バイト以内です。')) return false;
-    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodeComments: nodeComments.map((comment) => comment.id === id ? { ...comment, body } : comment) }), 'キャンバス全体の保存上限（8 MiB）を超えています。')) return false;
+    if (!acceptEdit(utf8Bytes(body) <= DRAFT_LIMITS.commentBytes, LIMIT_MESSAGES.comment)) return false;
+    if (!acceptEdit(ownDraftFitsRequest({ ...currentDraft, nodeComments: nodeComments.map((comment) => comment.id === id ? { ...comment, body } : comment) }), LIMIT_MESSAGES.draftSize)) return false;
 
     const hasComment = nodeComments.some(
       (c) => c.id === id && c.scope === 'local_note' && c.nodeId === selectedNode.id
@@ -878,10 +831,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     return true;
   }
 
-  async function copyMarkdownToClipboard() {
-    return copyText(buildExportMarkdown(currentDraft));
-  }
-
   // The library also handles first-time imports; standalone hooks require a remote map.
   function syncNow() {
     if (options.onSync) { options.onSync(); return true; }
@@ -901,13 +850,11 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     selectedNodeId,
     selectedNodeComments,
     selectedNodeMarkdownContent,
-    acceptedCount: acceptedNodes.length,
     remoteSaveStatus: options.saveStatus ?? remoteSaveStatus,
     syncNow,
     currentDraft,
     // Built on request: it reads every note of the map, which is too much work to repeat on each edit.
     buildMarkdownDraft: () => buildExportMarkdown(currentDraft),
-    selectedPromptAction,
     selectedPromptActionId,
     pendingEditNodeId,
     consumePendingEdit,
@@ -940,7 +887,6 @@ export function useIdeaMap(_unusedAiClient?: unknown, options: UseIdeaMapOptions
     addNodeComment,
     editNodeComment,
     deleteNodeComment,
-    copyMarkdownToClipboard,
     canUndo,
     canRedo,
     undo,

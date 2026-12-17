@@ -16,11 +16,6 @@ export function markdownContentFromBody(body: string, updatedAt = new Date().toI
   return { body, updatedAt };
 }
 
-export function initialMarkdownFromText(input: { label: string; reason?: string; description?: string; subitems?: string[] }) {
-  const lines = [input.reason, input.description, ...(input.subitems ?? [])].map((value) => value?.trim()).filter(Boolean);
-  return lines.length > 0 ? lines.join('\n') : input.label.trim();
-}
-
 export function markdownPlainText(body: string): string[] {
   return body
     .split(/\r?\n/)
