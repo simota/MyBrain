@@ -1,3 +1,4 @@
+import { LIMIT_MESSAGES } from '../../domain/draftValidation';
 import { useState } from 'react';
 import { saveDesktopTextFile } from '../../lib/desktopFile';
 import { downloadBlob } from '../../lib/download';
@@ -69,7 +70,7 @@ export function DataRecoveryPanel({ storageError, recoveries, backups, onRecover
         {selected && (
           <div className="data-recovery-editor">
             <p>{selected.reason}</p>
-            <p className="data-recovery-hint">タイトル120文字、概要1,000文字、本文20,000 UTF-8バイト以内。未知の項目や循環する親参照は取り除いてください。</p>
+            <p className="data-recovery-hint">{LIMIT_MESSAGES.recoveryHint}未知の項目や循環する親参照は取り除いてください。</p>
             <label>復元するJSON<textarea rows={10} value={raw} onChange={(event) => setRaw(event.target.value)} /></label>
             <div className="data-recovery-actions">
               <button type="button" className="primary-action" onClick={() => {

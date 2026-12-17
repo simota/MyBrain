@@ -7,7 +7,15 @@
 import tokens from '../../../design_tokens.json';
 import { markdownPlainText } from '../../domain/markdownContent';
 import type { IdeaNode } from '../../domain/types';
-import { CANVAS_BOUNDS, clamp, snap, type CanvasPoint, type CenterOffset } from '../../domain/nodePosition';
+import { clamp, type CanvasPoint, type CenterOffset } from '../../domain/nodePosition';
+import { isRootNode } from '../../domain/nodeContent';
+
+/** Whether cards show their details (description, subitems, Markdown), which widens them. */
+export interface CardDetailOptions { showDetails: boolean }
+
+/** A selected card is drawn at the larger focused size, except the theme (root) card. */
+export const rendersAsFocused = (node: IdeaNode, selectedNodeId: string | undefined) =>
+  node.id === selectedNodeId && !isRootNode(node);
 
 // Node-position primitives live in the domain (auto-layout uses them too); re-exported so canvas
 // code keeps a single geometry import.
@@ -130,12 +138,12 @@ export function baseCenterToViewBox(base: LinkPoint, viewport: Viewport, size: C
 // `focus` when selected, `child` when it has subitems, otherwise `standard`. Heights follow the
 // CSS: only `.focus` overrides the height, everything else keeps the standard height. Used by the
 // drag/nudge coordinate math only — link rendering uses measured DOM rects instead.
-export function nodeDimensionsPx(node: IdeaNode, isSelected: boolean, options: { showDetails?: boolean } = {}) {
+export function nodeDimensionsPx(node: IdeaNode, isSelected: boolean, options: CardDetailOptions) {
   const base = baseNodeDimensionsPx(node, isSelected);
   return { width: nodeWidthPx(node, isSelected, options), height: base.height };
 }
 
-export function nodeSizingVars(node: IdeaNode, isSelected: boolean, options: { showDetails?: boolean } = {}): Partial<NodeSizingVars> {
+export function nodeSizingVars(node: IdeaNode, isSelected: boolean, options: CardDetailOptions): Partial<NodeSizingVars> {
   const base = baseNodeDimensionsPx(node, isSelected);
   const width = nodeWidthPx(node, isSelected, options);
   if (width <= base.width) return {};
@@ -151,9 +159,9 @@ function baseNodeDimensionsPx(node: IdeaNode, isSelected: boolean) {
   return { width: tokens.node.normal.width, height: tokens.node.normal.height };
 }
 
-function nodeWidthPx(node: IdeaNode, isSelected: boolean, options: { showDetails?: boolean }) {
+function nodeWidthPx(node: IdeaNode, isSelected: boolean, options: CardDetailOptions) {
   const base = baseNodeDimensionsPx(node, isSelected).width;
-  if (options.showDetails !== true) return base;
+  if (!options.showDetails) return base;
 
   const { longest: longestLine, total: totalLength, empty } = detailExtent(node);
   if (empty) return base;
@@ -208,7 +216,7 @@ function visualCharLength(value: string) {
 
 // Half the node size as a fraction of the MEASURED canvas — the offset from a right/bottom anchor
 // back to the node's top-left corner that the drag math operates in.
-export function centerOffset(node: IdeaNode, isSelected: boolean, canvas: CanvasSize, options: { showDetails?: boolean } = {}): CenterOffset {
+export function centerOffset(node: IdeaNode, isSelected: boolean, canvas: CanvasSize, options: CardDetailOptions): CenterOffset {
   const { width, height } = nodeDimensionsPx(node, isSelected, options);
   return {
     x: (width / 2 / canvas.width) * 100,

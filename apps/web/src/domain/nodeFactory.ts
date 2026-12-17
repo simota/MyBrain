@@ -1,5 +1,6 @@
 import type { IdeaNode, NodePosition, NodeType } from './types';
 
+/** A node made in the app. Nodes written by an AI agent arrive from the server (MCP), not from here. */
 export function makeNode(
   id: string,
   label: string,
@@ -12,7 +13,7 @@ export function makeNode(
     label,
     type,
     position,
-    createdBy: 'ai',
+    createdBy: 'user',
     ...overrides,
   };
 }

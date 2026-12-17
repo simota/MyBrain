@@ -2,9 +2,11 @@ use crate::{
     db::{Db, SaveResult},
     events::EventBus,
     models::{
-        validate_len, validate_local_id, validate_markdown, ImportLocalDraftRequest,
+        enum_value, validate_len, validate_local_id, validate_markdown, ImportLocalDraftRequest,
         LocalConnection, LocalIdeaMapDraft, LocalNode, LocalNodeComment, LocalNodePosition,
-        NodeMarkdownContent, PersistedMapDocument, DEFAULT_PROMPT_ACTION,
+        NodeMarkdownContent, PersistedMapDocument, DEFAULT_PROMPT_ACTION, MAX_COMMENT_BYTES,
+        MAX_DESCRIPTION_CHARS, MAX_ICON_CHARS, MAX_ID_CHARS, MAX_LABEL_CHARS, MAX_MARKDOWN_BYTES,
+        MAX_SUBITEMS, MAX_TITLE_CHARS, NODE_TONES, NODE_TYPES, PROMPT_ACTIONS,
     },
 };
 use axum::{
@@ -15,7 +17,7 @@ use axum::{
     Json,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
@@ -31,6 +33,12 @@ const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
     "2024-11-05",
 ];
 const REQUEST_LIMIT: usize = 100_000;
+// Per-call write caps, advertised in the tool schemas and the schema catalog.
+const MAX_NODES_PER_CALL: usize = 30;
+const MAX_EDGES_PER_CALL: usize = 60;
+const MAX_COMMENTS_PER_CALL: usize = 30;
+const MCP_COMMENTER_LABEL: &str = "MCP AI";
+const MCP_COMMENT_SCOPE: &str = "mcp";
 const DEFAULT_SCOPES: &[&str] = &[
     "maps:read",
     "maps:write",
@@ -199,13 +207,11 @@ struct AddCommentArgs {
     scope: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 struct ToolDef {
     name: &'static str,
     description: &'static str,
-    #[serde(skip_serializing)]
     scope: &'static str,
-    #[serde(rename = "inputSchema")]
     input_schema: Value,
 }
 
@@ -240,16 +246,18 @@ pub fn resolve_mcp_runtime() -> Option<McpRuntime> {
     })
 }
 
-pub async fn get_mcp(State(state): State<McpState>) -> Response {
+// `/mcp` is routed only while MCP is enabled (see `app` in main.rs); the `None` branches below
+// answer like the router's unknown-path fallback in case a caller routes these handlers anyway.
+pub async fn get_mcp(State(state): State<McpState>, headers: HeaderMap) -> Response {
     if state.runtime.is_none() {
-        return StatusCode::NOT_FOUND.into_response();
+        return crate::not_found_problem(&headers, "/mcp");
     }
     (StatusCode::METHOD_NOT_ALLOWED, [("allow", "POST")]).into_response()
 }
 
 pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: Bytes) -> Response {
     let Some(runtime) = state.runtime else {
-        return StatusCode::NOT_FOUND.into_response();
+        return crate::not_found_problem(&headers, "/mcp");
     };
     if !authorized(&headers, &runtime.token) {
         return json_error_response(StatusCode::UNAUTHORIZED, None, -32001, "MCP_AUTH_REQUIRED");
@@ -413,11 +421,11 @@ fn call_tool(
                 })).collect::<Vec<_>>(),
                 "limits": {
                     "mapsPerWriteCall": 1,
-                    "nodesPerWriteCall": 30,
-                    "edgesPerWriteCall": 60,
-                    "commentsPerWriteCall": 30,
-                    "markdownBytesPerNode": 20000,
-                    "commentBytes": 4000,
+                    "nodesPerWriteCall": MAX_NODES_PER_CALL,
+                    "edgesPerWriteCall": MAX_EDGES_PER_CALL,
+                    "commentsPerWriteCall": MAX_COMMENTS_PER_CALL,
+                    "markdownBytesPerNode": MAX_MARKDOWN_BYTES,
+                    "commentBytes": MAX_COMMENT_BYTES,
                     "parsedRequestBodyBytes": REQUEST_LIMIT
                 }
             }))
@@ -484,8 +492,7 @@ fn call_tool(
                     .ok_or_else(resource_not_found)?;
                 node.markdown_content = Some(NodeMarkdownContent {
                     body: parsed.markdown_body,
-                    updated_at: chrono::Utc::now()
-                        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                    updated_at: now_rfc3339(),
                 });
                 node.id.clone()
             };
@@ -573,20 +580,14 @@ fn call_tool(
             };
             let mut draft = document_to_draft(&document);
             let local_id = find_local_node_id(&document, &parsed.node_id)?;
-            let comment_id = format!("mcp-comment-{}", Uuid::new_v4());
-            draft.node_comments.push(LocalNodeComment {
-                id: comment_id.clone(),
-                node_id: local_id,
-                body: parsed.body,
-                commenter_label: parsed
-                    .commenter_label
-                    .unwrap_or_else(|| "MCP AI".to_string()),
-                created_at_label: chrono::Utc::now()
-                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-                created_at: None,
-                scope: parsed.scope.unwrap_or_else(|| "mcp".to_string()),
-                created_by: Some("ai".to_string()),
-            });
+            let comment_id = unique_comment_id(&draft, "");
+            draft.node_comments.push(mcp_comment(
+                comment_id.clone(),
+                local_id,
+                parsed.body,
+                parsed.commenter_label,
+                parsed.scope,
+            ));
             let saved = db
                 .save_map(
                     &runtime.subject,
@@ -703,22 +704,24 @@ fn object_schema(required: Vec<&str>) -> Value {
 }
 
 fn write_tool_schema(name: &str) -> Value {
-    let id = json!({"type": "string", "minLength": 1, "maxLength": 120});
-    let label = json!({"type": "string", "minLength": 1, "maxLength": 120});
-    let markdown = json!({"type": "string", "maxLength": 20000, "description": "Markdown body; at most 20,000 UTF-8 bytes."});
-    let body = json!({"type": "string", "minLength": 1, "maxLength": 4000, "description": "Comment body; at most 4,000 UTF-8 bytes."});
-    let nodes = json!({"type": "array", "maxItems": 30, "items": {
+    let id = id_schema();
+    let label = json!({"type": "string", "minLength": 1, "maxLength": MAX_LABEL_CHARS});
+    // JSON Schema maxLength counts characters; the server also enforces the byte limit stated in
+    // the description.
+    let markdown = json!({"type": "string", "maxLength": MAX_MARKDOWN_BYTES, "description": format!("Markdown body; at most {MAX_MARKDOWN_BYTES} UTF-8 bytes.")});
+    let body = json!({"type": "string", "minLength": 1, "maxLength": MAX_COMMENT_BYTES, "description": format!("Comment body; at most {MAX_COMMENT_BYTES} UTF-8 bytes.")});
+    let nodes = json!({"type": "array", "maxItems": MAX_NODES_PER_CALL, "items": {
         "type": "object", "additionalProperties": false, "required": ["label"], "properties": {
             "id": id, "parentId": id, "label": label,
-            "type": {"type": "string", "enum": ["root", "idea", "customer", "problem", "solution", "revenue", "competitor", "risk", "mvp", "learning"]},
-            "description": {"type": "string", "maxLength": 1000}, "markdownBody": markdown
+            "type": {"type": "string", "enum": NODE_TYPES},
+            "description": {"type": "string", "maxLength": MAX_DESCRIPTION_CHARS}, "markdownBody": markdown
         }
     }});
-    let edges = json!({"type": "array", "maxItems": 60, "items": {
+    let edges = json!({"type": "array", "maxItems": MAX_EDGES_PER_CALL, "items": {
         "type": "object", "additionalProperties": false, "required": ["sourceNodeId", "targetNodeId"],
         "properties": {"id": id, "sourceNodeId": id, "targetNodeId": id}
     }});
-    let comments = json!({"type": "array", "maxItems": 30, "items": {
+    let comments = json!({"type": "array", "maxItems": MAX_COMMENTS_PER_CALL, "items": {
         "type": "object", "additionalProperties": false, "required": ["nodeId", "body"],
         "properties": {"id": id, "nodeId": id, "body": body, "commenterLabel": label, "scope": id}
     }});
@@ -726,10 +729,10 @@ fn write_tool_schema(name: &str) -> Value {
         "create_map_from_ai_session" => (
             vec!["title"],
             json!({
-                "title": {"type": "string", "minLength": 1, "maxLength": 200},
+                "title": {"type": "string", "minLength": 1, "maxLength": MAX_TITLE_CHARS},
                 "root": {"type": "object", "additionalProperties": false, "required": ["label"], "properties": {"label": label, "markdownBody": markdown}},
                 "nodes": nodes, "edges": edges, "comments": comments, "selectedNodeId": id,
-                "selectedPromptActionId": {"type": "string", "enum": ["customer_profile", "problem_frame", "solution_generation", "revenue_model", "competitor_scan", "mvp_slice", "pricing_angle"]}
+                "selectedPromptActionId": {"type": "string", "enum": PROMPT_ACTIONS}
             }),
         ),
         "add_nodes_from_ai_session" => (
@@ -755,6 +758,10 @@ fn write_tool_schema(name: &str) -> Value {
     json!({"type": "object", "additionalProperties": false, "required": required, "properties": properties})
 }
 
+fn id_schema() -> Value {
+    json!({"type": "string", "minLength": 1, "maxLength": MAX_ID_CHARS})
+}
+
 fn map_id_schema() -> Value {
     json!({ "type": "object", "additionalProperties": false, "required": ["mapId"], "properties": { "mapId": { "type": "string", "format": "uuid" } } })
 }
@@ -766,15 +773,15 @@ fn update_node_fields_schema() -> Value {
         "required": ["mapId", "nodeId", "expectedRevision"],
         "properties": {
             "mapId": { "type": "string", "format": "uuid" },
-            "nodeId": { "type": "string" },
-            "expectedRevision": { "type": "integer" },
-            "label": { "type": "string", "minLength": 1, "maxLength": 120 },
-            "type": { "type": "string" },
-            "displayLabel": { "type": "string", "maxLength": 120 },
-            "description": { "type": "string", "maxLength": 1000 },
-            "tone": { "type": "string", "maxLength": 40 },
-            "icon": { "type": "string", "maxLength": 40 },
-            "subitems": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 120 } },
+            "nodeId": id_schema(),
+            "expectedRevision": { "type": "integer", "minimum": 1 },
+            "label": { "type": "string", "minLength": 1, "maxLength": MAX_LABEL_CHARS },
+            "type": { "type": "string", "enum": NODE_TYPES },
+            "displayLabel": { "type": "string", "maxLength": MAX_LABEL_CHARS },
+            "description": { "type": "string", "maxLength": MAX_DESCRIPTION_CHARS },
+            "tone": { "type": "string", "enum": NODE_TONES },
+            "icon": { "type": "string", "maxLength": MAX_ICON_CHARS },
+            "subitems": { "type": "array", "maxItems": MAX_SUBITEMS, "items": { "type": "string", "minLength": 1, "maxLength": MAX_LABEL_CHARS } },
             "clearDisplayLabel": { "type": "boolean" },
             "clearDescription": { "type": "boolean" },
             "clearTone": { "type": "boolean" },
@@ -791,8 +798,8 @@ fn update_node_position_schema() -> Value {
         "required": ["mapId", "nodeId", "expectedRevision", "position"],
         "properties": {
             "mapId": { "type": "string", "format": "uuid" },
-            "nodeId": { "type": "string" },
-            "expectedRevision": { "type": "integer" },
+            "nodeId": id_schema(),
+            "expectedRevision": { "type": "integer", "minimum": 1 },
             "position": {
                 "type": "object",
                 "additionalProperties": false,
@@ -814,28 +821,8 @@ fn authorized(headers: &HeaderMap, token: &str) -> bool {
     else {
         return false;
     };
-    let mut parts = header.trim().split_whitespace();
-    let scheme = parts.next();
-    let value = parts.next();
-    if parts.next().is_some()
-        || !matches!(scheme, Some(scheme) if scheme.eq_ignore_ascii_case("bearer"))
-    {
-        return false;
-    }
-    let Some(value) = value else {
-        return false;
-    };
-    constant_time_eq(value.as_bytes(), token.as_bytes())
-}
-
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    left.iter()
-        .zip(right)
-        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-        == 0
+    crate::auth::bearer_token(header)
+        .is_some_and(|value| crate::auth::constant_time_eq(value.as_bytes(), token.as_bytes()))
 }
 
 fn initialize_result(params: Option<&Value>) -> Value {
@@ -913,7 +900,7 @@ fn resource_not_found() -> McpError {
 }
 
 fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
-    validate_len(&input.title, 1, 200).map_err(|_| McpError::schema())?;
+    validate_len(&input.title, 1, MAX_TITLE_CHARS).map_err(|_| McpError::schema())?;
     let root_id = "root".to_string();
     let root_label = input
         .root
@@ -944,8 +931,7 @@ fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
             markdown_content: input.root.and_then(|root| root.markdown_body).map(|body| {
                 NodeMarkdownContent {
                     body,
-                    updated_at: chrono::Utc::now()
-                        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                    updated_at: now_rfc3339(),
                 }
             }),
         }],
@@ -978,13 +964,13 @@ fn append_nodes_and_edges(
     nodes: Vec<NodeInput>,
     edges: Vec<EdgeInput>,
 ) -> Result<HashMap<String, String>, McpError> {
-    if nodes.len() > 30 || edges.len() > 60 {
+    if nodes.len() > MAX_NODES_PER_CALL || edges.len() > MAX_EDGES_PER_CALL {
         return Err(McpError::schema());
     }
     let mut id_map = HashMap::new();
     for (index, input) in nodes.into_iter().enumerate() {
         validate_local_id(input.id.as_deref().unwrap_or("x")).map_err(|_| McpError::schema())?;
-        validate_len(&input.label, 1, 120).map_err(|_| McpError::schema())?;
+        validate_len(&input.label, 1, MAX_LABEL_CHARS).map_err(|_| McpError::schema())?;
         if let Some(markdown) = input.markdown_body.as_deref() {
             validate_markdown(markdown).map_err(|_| McpError::schema())?;
         }
@@ -1029,7 +1015,7 @@ fn append_nodes_and_edges(
             subitems: None,
             markdown_content: input.markdown_body.map(|body| NodeMarkdownContent {
                 body,
-                updated_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                updated_at: now_rfc3339(),
             }),
         });
     }
@@ -1050,26 +1036,46 @@ fn append_comments(
     draft: &mut LocalIdeaMapDraft,
     comments: Vec<CommentInput>,
 ) -> Result<(), McpError> {
-    if comments.len() > 30 {
+    if comments.len() > MAX_COMMENTS_PER_CALL {
         return Err(McpError::schema());
     }
     for input in comments {
         let node_id = resolve_node_id(draft, &HashMap::new(), &input.node_id)?;
-        draft.node_comments.push(LocalNodeComment {
-            id: unique_comment_id(draft, input.id.as_deref().unwrap_or("")),
+        let id = unique_comment_id(draft, input.id.as_deref().unwrap_or(""));
+        draft.node_comments.push(mcp_comment(
+            id,
             node_id,
-            body: input.body,
-            commenter_label: input
-                .commenter_label
-                .unwrap_or_else(|| "MCP AI".to_string()),
-            created_at_label: chrono::Utc::now()
-                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-            created_at: None,
-            scope: input.scope.unwrap_or_else(|| "mcp".to_string()),
-            created_by: Some("ai".to_string()),
-        });
+            input.body,
+            input.commenter_label,
+            input.scope,
+        ));
     }
     Ok(())
+}
+
+/// A comment written through MCP: always `created_by: "ai"`, labelled `MCP AI` and scoped `mcp`
+/// unless the caller names another label or scope.
+fn mcp_comment(
+    id: String,
+    node_id: String,
+    body: String,
+    commenter_label: Option<String>,
+    scope: Option<String>,
+) -> LocalNodeComment {
+    LocalNodeComment {
+        id,
+        node_id,
+        body,
+        commenter_label: commenter_label.unwrap_or_else(|| MCP_COMMENTER_LABEL.to_string()),
+        created_at_label: now_rfc3339(),
+        created_at: None,
+        scope: scope.unwrap_or_else(|| MCP_COMMENT_SCOPE.to_string()),
+        created_by: Some("ai".to_string()),
+    }
+}
+
+fn now_rfc3339() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 fn document_to_draft(document: &PersistedMapDocument) -> LocalIdeaMapDraft {
@@ -1234,52 +1240,35 @@ fn find_local_node_id(document: &PersistedMapDocument, id: &str) -> Result<Strin
         .ok_or_else(resource_not_found)
 }
 
+/// Rejects invalid arguments before the map is loaded, so a bad argument is reported as
+/// `MCP_SCHEMA_INVALID` even when `expectedRevision` is also stale. The merged draft is validated
+/// again by `validate_draft` after the update is applied.
 fn validate_node_field_args(input: &UpdateNodeFieldsArgs) -> Result<(), McpError> {
+    let schema = |result: Result<(), String>| result.map_err(|_| McpError::schema());
     if let Some(value) = input.label.as_deref() {
-        validate_len(value, 1, 120).map_err(|_| McpError::schema())?;
+        schema(validate_len(value, 1, MAX_LABEL_CHARS))?;
     }
     if let Some(value) = input.node_type.as_deref() {
-        crate::models::enum_value(
-            value,
-            &[
-                "root",
-                "idea",
-                "customer",
-                "problem",
-                "solution",
-                "revenue",
-                "competitor",
-                "risk",
-                "mvp",
-                "learning",
-            ],
-        )
-        .map_err(|_| McpError::schema())?;
+        schema(enum_value(value, NODE_TYPES))?;
     }
     if let Some(value) = input.display_label.as_deref() {
-        validate_len(value, 0, 120).map_err(|_| McpError::schema())?;
+        schema(validate_len(value, 0, MAX_LABEL_CHARS))?;
     }
     if let Some(value) = input.description.as_deref() {
-        validate_len(value, 0, 1000).map_err(|_| McpError::schema())?;
+        schema(validate_len(value, 0, MAX_DESCRIPTION_CHARS))?;
     }
-    if input
-        .tone
-        .as_deref()
-        .is_some_and(|value| validate_len(value, 0, 40).is_err())
-        || input
-            .icon
-            .as_deref()
-            .is_some_and(|value| validate_len(value, 0, 40).is_err())
-    {
-        return Err(McpError::schema());
+    if let Some(value) = input.tone.as_deref() {
+        schema(enum_value(value, NODE_TONES))?;
+    }
+    if let Some(value) = input.icon.as_deref() {
+        schema(validate_len(value, 0, MAX_ICON_CHARS))?;
     }
     if let Some(items) = &input.subitems {
-        if items.len() > 10
-            || items
-                .iter()
-                .any(|value| validate_len(value, 1, 120).is_err())
-        {
+        if items.len() > MAX_SUBITEMS {
             return Err(McpError::schema());
+        }
+        for value in items {
+            schema(validate_len(value, 1, MAX_LABEL_CHARS))?;
         }
     }
     Ok(())
@@ -1424,7 +1413,7 @@ fn usage_guide() -> Value {
         },
         "recommendedFirstCalls": [
             { "method": "tools/list", "purpose": "Discover available tools." },
-            { "tool": "get_usage_guide", "purpose": "Read operating rules and workflows." },
+            { "tool": "get_usage_guide", "purpose": "Read the connection summary, recommended first calls, and safety flags." },
             { "tool": "get_schema_catalog", "purpose": "Read tool names, scopes, input schemas, field conventions, and limits." },
             { "tool": "list_maps", "purpose": "Find persisted maps before reading or writing." }
         ],
@@ -1458,7 +1447,7 @@ impl McpError {
     }
 
     fn internal(error: impl std::fmt::Display) -> Self {
-        tracing_like_error(&error);
+        log_mcp_error(&error);
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             -32603,
@@ -1476,7 +1465,7 @@ impl McpError {
     }
 }
 
-fn tracing_like_error(error: impl std::fmt::Display) {
+fn log_mcp_error(error: impl std::fmt::Display) {
     eprintln!(
         "{}",
         json!({ "action": "mcp_error", "error": error.to_string() })

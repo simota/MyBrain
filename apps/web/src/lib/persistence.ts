@@ -1,14 +1,8 @@
-import type {
-  CreatedBy,
-  IdeaNode,
-  LocalIdeaMapDraft,
-  MindMapConnection,
-  NodeComment,
-  NodeType,
-} from '../domain/types';
-import type { PromptActionId } from '../data/constants';
+import { DEFAULT_PROMPT_ACTION_ID } from '../data/constants';
+import type { IdeaNode, LocalIdeaMapDraft } from '../domain/types';
 import { getDesktopRuntimeConfig } from './desktopRuntime';
-import { draftFitsRequest, isNodePosition } from '../domain/draftValidation';
+import { createdByValues, draftFitsRequest, isNodePosition, nodeTypes, tones } from '../domain/draftValidation';
+import { isJsonObject } from '../domain/draftJson';
 import { emptyMarkdownContent } from '../domain/markdownContent';
 
 const DEFAULT_BROWSER_API_BASE_URL = 'http://localhost:8787';
@@ -76,24 +70,26 @@ let configuredAuthTokenProvider: AuthTokenProvider | null = null;
 let desktopContextWrites: Promise<unknown> = Promise.resolve();
 let desktopContextGeneration = 0;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
 export function getLocalPersistenceSubject(): string {
   return DEFAULT_LOCAL_SUBJECT;
 }
 
-export async function getBrowserAuthToken(): Promise<string | null> {
+/**
+ * The Bearer token for REST calls, first match wins: the desktop shell's per-launch token (desktop
+ * mode only, and then nothing else), the provider set with `configurePersistenceAuthTokenProvider`,
+ * then `VITE_IDEAMAP_DEV_AUTH_TOKEN`. `null` sends no Authorization header.
+ */
+export async function resolveApiAuthToken(): Promise<string | null> {
   const desktop = getDesktopRuntimeConfig();
   if (desktop?.desktopMode) return desktop.apiToken ?? null;
   const configuredToken = (await configuredAuthTokenProvider?.())?.trim();
   if (configuredToken) return configuredToken;
 
-  return getStoredBrowserAuthToken();
+  return devAuthTokenFromBuild();
 }
 
-export function getStoredBrowserAuthToken(): string | null {
+// Baked into the bundle at build time, so it is for local development only (README).
+function devAuthTokenFromBuild(): string | null {
   const devToken = import.meta.env.VITE_IDEAMAP_DEV_AUTH_TOKEN?.trim();
   return devToken || null;
 }
@@ -109,17 +105,17 @@ export function resolvePersistenceBaseUrl(): string {
 }
 
 function importedMapRef(value: unknown): RemoteMapRef | null {
-  if (!isRecord(value) || typeof value.map_id !== 'string') return null;
+  if (!isJsonObject(value) || typeof value.map_id !== 'string') return null;
   return { mapId: value.map_id, ...(typeof value.revision === 'number' ? { revision: value.revision } : {}) };
 }
 
 function savedMapRef(value: unknown): RemoteMapRef | null {
-  if (!isRecord(value) || !isRecord(value.map) || typeof value.map.id !== 'string') return null;
+  if (!isJsonObject(value) || !isJsonObject(value.map) || typeof value.map.id !== 'string') return null;
   return { mapId: value.map.id, ...(typeof value.map.revision === 'number' ? { revision: value.map.revision } : {}) };
 }
 
 function remoteMapSummary(value: unknown): RemoteMapSummary | null {
-  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.title !== 'string') return null;
+  if (!isJsonObject(value) || typeof value.id !== 'string' || typeof value.title !== 'string') return null;
   return {
     id: value.id,
     ...(typeof value.import_client_id === 'string' ? { importId: value.import_client_id } : {}),
@@ -130,17 +126,15 @@ function remoteMapSummary(value: unknown): RemoteMapSummary | null {
 }
 
 function remoteMapSummaryEnvelope(value: unknown): RemoteMapSummary | null {
-  if (isRecord(value) && isRecord(value.map)) return remoteMapSummary(value.map);
+  if (isJsonObject(value) && isJsonObject(value.map)) return remoteMapSummary(value.map);
   return remoteMapSummary(value);
 }
 
 function remoteMapSummaries(value: unknown): RemoteMapSummary[] | null {
-  if (!isRecord(value) || !Array.isArray(value.maps)) return null;
+  if (!isJsonObject(value) || !Array.isArray(value.maps)) return null;
   return value.maps.flatMap((item) => remoteMapSummary(item) ?? []);
 }
 
-const nodeTypes: NodeType[] = ['root', 'idea', 'customer', 'problem', 'solution', 'revenue', 'competitor', 'risk', 'mvp', 'learning'];
-const createdByValues: CreatedBy[] = ['user', 'ai'];
 
 function stringValue(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
@@ -157,7 +151,7 @@ function enumValue<T extends string>(value: unknown, allowed: readonly T[], fall
 }
 
 function nodeMarkdownContent(value: unknown): IdeaNode['markdownContent'] | undefined {
-  if (!isRecord(value) || typeof value.body !== 'string') return undefined;
+  if (!isJsonObject(value) || typeof value.body !== 'string') return undefined;
   return {
     body: value.body,
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : new Date().toISOString(),
@@ -165,10 +159,10 @@ function nodeMarkdownContent(value: unknown): IdeaNode['markdownContent'] | unde
 }
 
 function nodeUiMetadata(value: unknown): Pick<IdeaNode, 'displayLabel' | 'tone' | 'icon' | 'subitems'> {
-  if (!isRecord(value)) return {};
+  if (!isJsonObject(value)) return {};
   return {
     ...(typeof value.displayLabel === 'string' ? { displayLabel: value.displayLabel } : {}),
-    ...(typeof value.tone === 'string' && ['green', 'purple', 'amber', 'blue', 'danger', 'default'].includes(value.tone) ? { tone: value.tone as IdeaNode['tone'] } : {}),
+    ...(typeof value.tone === 'string' && (tones as string[]).includes(value.tone) ? { tone: value.tone as IdeaNode['tone'] } : {}),
     ...(typeof value.icon === 'string' ? { icon: value.icon } : {}),
     ...(Array.isArray(value.subitems) ? { subitems: value.subitems.filter((item): item is string => typeof item === 'string') } : {}),
   };
@@ -179,12 +173,12 @@ function percentPosition(value: unknown, fallback: number): string {
 }
 
 function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
-  if (!isRecord(value) || !isRecord(value.map) || typeof value.map.id !== 'string') return null;
+  if (!isJsonObject(value) || !isJsonObject(value.map) || typeof value.map.id !== 'string') return null;
   const map = value.map;
   const mapId = String(map.id);
-  const rawNodes = Array.isArray(value.nodes) ? value.nodes.filter(isRecord) : [];
-  const rawEdges = Array.isArray(value.edges) ? value.edges.filter(isRecord) : [];
-  const rawComments = Array.isArray(value.node_comments) ? value.node_comments.filter(isRecord) : [];
+  const rawNodes = Array.isArray(value.nodes) ? value.nodes.filter(isJsonObject) : [];
+  const rawEdges = Array.isArray(value.edges) ? value.edges.filter(isJsonObject) : [];
+  const rawComments = Array.isArray(value.node_comments) ? value.node_comments.filter(isJsonObject) : [];
   const idsByDbId = new Map(rawNodes.map((node) => [stringValue(node.id), stringValue(node.local_id, stringValue(node.id))]));
 
   const nodes: IdeaNode[] = rawNodes.map((node, index) => {
@@ -200,7 +194,7 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
       ...uiMetadata,
       type: enumValue(node.type, nodeTypes, 'idea'),
       description: stringValue(node.description),
-      position: isRecord(node.rich_content_json) && isNodePosition(node.rich_content_json.position) ? node.rich_content_json.position : {
+      position: isJsonObject(node.rich_content_json) && isNodePosition(node.rich_content_json.position) ? node.rich_content_json.position : {
         left: percentPosition(node.position_x, 50),
         top: percentPosition(node.position_y, 10),
       },
@@ -252,7 +246,7 @@ function persistedMapDraft(value: unknown): PersistenceLoadResult | null {
         : [];
     }),
     selectedNodeId: nodeIds.has(selectedNodeId) ? selectedNodeId : nodes[0]?.id ?? 'root',
-    selectedPromptActionId: stringValue(map.selected_prompt_action_id, 'customer_profile') as LocalIdeaMapDraft['selectedPromptActionId'],
+    selectedPromptActionId: stringValue(map.selected_prompt_action_id, DEFAULT_PROMPT_ACTION_ID) as LocalIdeaMapDraft['selectedPromptActionId'],
   };
 
   return {
@@ -267,7 +261,7 @@ export class HttpPersistenceClient implements PersistenceClient {
   constructor(
     private readonly baseUrl: string,
     private readonly subjectProvider: () => string = getLocalPersistenceSubject,
-    private readonly tokenProvider: AuthTokenProvider = getBrowserAuthToken,
+    private readonly tokenProvider: AuthTokenProvider = resolveApiAuthToken,
   ) {}
 
   async listMaps(): Promise<PersistenceListResult> {
@@ -430,7 +424,7 @@ function mapChangeEventFromMessage(event: Event): MapChangeEvent {
   if (event instanceof MessageEvent && typeof event.data === 'string') {
     try {
       const parsed: unknown = JSON.parse(event.data);
-      if (isRecord(parsed) && parsed.type === 'maps_changed' && typeof parsed.reason === 'string') {
+      if (isJsonObject(parsed) && parsed.type === 'maps_changed' && typeof parsed.reason === 'string') {
         return {
           type: 'maps_changed',
           id: typeof parsed.id === 'number' ? parsed.id : 0,

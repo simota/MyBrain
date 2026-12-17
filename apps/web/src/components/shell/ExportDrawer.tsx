@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ImportMapButton, type ImportExportResult } from '../ImportMapButton';
+import { ImportMapButton } from '../ImportMapButton';
+import type { CanvasImportResult } from '../../state/useCanvasLibrary';
 import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import {
@@ -20,7 +21,7 @@ type ExportFormat = 'json' | 'markdown' | 'png' | 'svg';
 interface ExportDrawerProps {
   draft: LocalIdeaMapDraft;
   onClose: () => void;
-  onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
+  onImportExport: (value: unknown) => CanvasImportResult | Promise<CanvasImportResult>;
   getCanvasElement?: () => HTMLElement | null;
 }
 

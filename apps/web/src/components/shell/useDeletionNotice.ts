@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildTree, descendantIds } from '../../domain/treeStructure';
 import type { useIdeaMap } from '../../state/useIdeaMap';
+import { focusSelectedCardNextFrame } from '../canvas/selectedCard';
 
 type DeletableMap = Pick<ReturnType<typeof useIdeaMap>, 'nodes' | 'connections' | 'currentDraft' | 'deleteNode' | 'undo' | 'setSelectedNodeId'>;
 
@@ -31,7 +32,7 @@ export function useDeletionNotice(map: DeletableMap) {
     if (!restoredId || !nodes.some((node) => node.id === restoredId)) return;
     setRestoredId(null);
     map.setSelectedNodeId(restoredId);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.map-node[aria-pressed="true"]')?.focus());
+    focusSelectedCardNextFrame();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the undone nodes are back; the setter is read fresh from that render.
   }, [restoredId, nodes]);
 

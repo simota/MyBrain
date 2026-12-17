@@ -1,3 +1,4 @@
+import { MAX_DRAFT_JSON_BYTES } from '../../domain/draftValidation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { MindMapCanvas } from '../canvas/MindMapCanvas';
 import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawer';
@@ -5,7 +6,7 @@ import { ThinkingPanel } from '../panel/ThinkingPanel';
 import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
 import { ExportDrawer } from './ExportDrawer';
-import type { ImportExportResult } from '../ImportMapButton';
+import type { CanvasImportResult } from '../../state/useCanvasLibrary';
 import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
 import { useDeletionNotice } from './useDeletionNotice';
 import { WorkspaceNotice } from './WorkspaceNotice';
@@ -22,6 +23,7 @@ import { colorVarsForTheme, type ThemeId } from '../../theme/themes';
 import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 import { isCanvasConnecting, useWorkspaceShortcuts } from './useWorkspaceShortcuts';
 import { isEditableTarget } from '../../lib/editableTarget';
+import { focusSelectedCardNextFrame } from '../canvas/selectedCard';
 
 interface WorkspaceProps {
   canvasId: string;
@@ -37,11 +39,11 @@ interface WorkspaceProps {
   onThemeStarted?: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
-  onImportExport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
+  onImportExport: (value: unknown) => CanvasImportResult | Promise<CanvasImportResult>;
 }
 
 export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision, mcpMapChange, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
-  const ideaMap = useIdeaMap(undefined, { initialDraft, remoteMapId, remoteRevision, onDraftPersist, onRemotePersist, onSync, saveStatus });
+  const ideaMap = useIdeaMap({ initialDraft, remoteMapId, remoteRevision, onDraftPersist, onRemotePersist, onSync, saveStatus });
   const { deletion, deleteNode, undoDeletion, dismissDeletion } = useDeletionNotice(ideaMap);
   const [offlineNoticeClosed, setOfflineNoticeClosed] = useState(false);
   // Retries pass through "saving" every few seconds; the notice stays put until a save gets through.
@@ -254,7 +256,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
       <div className="workspace-alerts">
         {ideaMap.editingError && <p className="workspace-alert" role="alert">{ideaMap.editingError}</p>}
         {ideaMap.remoteSaveStatus === 'invalid' && <p className="workspace-alert" role="alert">保存データの形式を確認してください。編集内容は保持しています。修正するまで再送を停止しています。</p>}
-        {ideaMap.remoteSaveStatus === 'too_large' && <p className="workspace-alert" role="alert">キャンバス全体の保存上限（8 MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
+        {ideaMap.remoteSaveStatus === 'too_large' && <p className="workspace-alert" role="alert">キャンバス全体の保存上限（{MAX_DRAFT_JSON_BYTES / 1024 / 1024} MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
         {ideaMap.remoteSaveStatus === 'conflict' && <p className="workspace-alert" role="alert">別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>}
       </div>
       {ideaMap.hasStarted ? (
@@ -290,7 +292,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
             onClose={() => {
               setNavDrawer(null);
               if (navDrawer === 'search') {
-                requestAnimationFrame(() => document.querySelector<HTMLElement>('.map-node[aria-pressed="true"]')?.focus({ preventScroll: true }));
+                focusSelectedCardNextFrame({ preventScroll: true });
               } else {
                 document.querySelector<HTMLElement>('.nav-item.active')?.focus();
               }

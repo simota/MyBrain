@@ -1,4 +1,4 @@
-import { draftJson } from '../domain/draftJson';
+import { draftJson, isJsonObject } from '../domain/draftJson';
 import { isLocalIdeaMapDraft } from '../domain/draftValidation';
 import { fromDelta, toDelta } from './draftDelta';
 import type { SaveAttempt } from './mapSaveQueue';
@@ -25,7 +25,6 @@ export interface CanvasIndexEntry {
 const INDEX = 'ideamap.canvas-index.v1';
 const PREFIX = 'ideamap.canvas-record.v2.';
 const legacyKey = (id: string) => `ideamap.canvas.${id}.v1`;
-const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export interface RecoveryDraft { id: string; title: string; raw: string; reason: string }
 interface Snapshot { entry: CanvasIndexEntry; raw: string | null; previous?: string; writtenAt: number }
 
@@ -54,7 +53,7 @@ export class CanvasStorage {
       if (indexRaw) {
         try {
           const index: unknown = JSON.parse(indexRaw);
-          if (!record(index) || !Array.isArray(index.canvases)) throw new Error('index shape');
+          if (!isJsonObject(index) || !Array.isArray(index.canvases)) throw new Error('index shape');
           for (const value of index.canvases) {
             const entry = readEntry(value);
             if (entry) legacy.set(entry.id, { entry, raw: localStorage.getItem(legacyKey(entry.id)) });
@@ -77,8 +76,8 @@ export class CanvasStorage {
         if (raw === null) continue;
         try {
           const value: unknown = JSON.parse(raw);
-          const entry = record(value) ? readEntry(value.delta === true ? withFullDrafts(value.entry, value.raw) : value.entry) : null;
-          if (!record(value) || !entry || (value.raw !== null && typeof value.raw !== 'string') || typeof value.writtenAt !== 'number') throw new Error('record shape');
+          const entry = isJsonObject(value) ? readEntry(value.delta === true ? withFullDrafts(value.entry, value.raw) : value.entry) : null;
+          if (!isJsonObject(value) || !entry || (value.raw !== null && typeof value.raw !== 'string') || typeof value.writtenAt !== 'number') throw new Error('record shape');
           snapshots.set(key, { entry, raw: value.raw as string | null, writtenAt: value.writtenAt, ...(typeof value.previous === 'string' ? { previous: value.previous } : {}) });
         } catch {
           recoveries.push({ id: key, title: '読み取れない保存データ', raw, reason: '保存データの形式を確認してください。' });
@@ -131,7 +130,7 @@ export class CanvasStorage {
       if (!draft && !entry.deletionComplete) {
         if (previous) {
           const stored: unknown = JSON.parse(localStorage.getItem(previous) ?? 'null');
-          if (record(stored) && typeof stored.raw === 'string') raw = stored.raw;
+          if (isJsonObject(stored) && typeof stored.raw === 'string') raw = stored.raw;
         } else raw = localStorage.getItem(legacyKey(entry.id));
       }
       const key = `${PREFIX}${crypto.randomUUID()}`;
@@ -169,7 +168,7 @@ export class CanvasStorage {
       const mirror = localStorage.getItem(legacyKey(id));
       if (mirror === null) continue;
       const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-      if (!record(stored) || stored.raw !== mirror) continue;
+      if (!isJsonObject(stored) || stored.raw !== mirror) continue;
       localStorage.removeItem(legacyKey(id));
       dropped = true;
     }
@@ -214,7 +213,7 @@ export class CanvasStorage {
 function predecessorOf(raw: string): string | null {
   try {
     const value: unknown = JSON.parse(raw);
-    return record(value) && typeof value.previous === 'string' && value.previous.startsWith(PREFIX) ? value.previous : null;
+    return isJsonObject(value) && typeof value.previous === 'string' && value.previous.startsWith(PREFIX) ? value.previous : null;
   } catch { return null; }
 }
 
@@ -227,19 +226,19 @@ function withDeltas(entry: CanvasIndexEntry, base: LocalIdeaMapDraft) {
 }
 
 function withFullDrafts(entry: unknown, raw: unknown): unknown {
-  if (!record(entry) || typeof raw !== 'string' || (!entry.importDraft && !entry.saveAttempt)) return entry;
+  if (!isJsonObject(entry) || typeof raw !== 'string' || (!entry.importDraft && !entry.saveAttempt)) return entry;
   let base: unknown;
   // An unreadable map is reported as such by the reader; its deltas simply fail validation.
   try { base = JSON.parse(raw); } catch { return entry; }
   return {
     ...entry,
     importDraft: fromDelta(entry.importDraft, base),
-    ...(record(entry.saveAttempt) ? { saveAttempt: { ...entry.saveAttempt, draft: fromDelta(entry.saveAttempt.draft, base) } } : {}),
+    ...(isJsonObject(entry.saveAttempt) ? { saveAttempt: { ...entry.saveAttempt, draft: fromDelta(entry.saveAttempt.draft, base) } } : {}),
   };
 }
 
 function readEntry(value: unknown): CanvasIndexEntry | null {
-  if (!record(value) || typeof value.id !== 'string' || typeof value.title !== 'string') return null;
+  if (!isJsonObject(value) || typeof value.id !== 'string' || typeof value.title !== 'string') return null;
   return {
     id: value.id, title: value.title,
     nodeCount: typeof value.nodeCount === 'number' ? value.nodeCount : 0,
@@ -250,7 +249,7 @@ function readEntry(value: unknown): CanvasIndexEntry | null {
     ...(typeof value.remoteRevision === 'number' ? { remoteRevision: value.remoteRevision } : {}),
     ...(typeof value.syncedAt === 'number' ? { syncedAt: value.syncedAt } : {}),
     ...(isLocalIdeaMapDraft(value.importDraft) ? { importDraft: value.importDraft } : {}),
-    ...(record(value.saveAttempt) && isLocalIdeaMapDraft(value.saveAttempt.draft) && typeof value.saveAttempt.requestId === 'string'
+    ...(isJsonObject(value.saveAttempt) && isLocalIdeaMapDraft(value.saveAttempt.draft) && typeof value.saveAttempt.requestId === 'string'
       ? { saveAttempt: { draft: value.saveAttempt.draft, requestId: value.saveAttempt.requestId, ...(typeof value.saveAttempt.revision === 'number' ? { revision: value.saveAttempt.revision } : {}) } } : {}),
   };
 }

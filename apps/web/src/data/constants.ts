@@ -33,27 +33,23 @@ export const navItems: NavItem[] = [
   { id: 'memo', label: 'メモ', hint: '選択ノードのメモ' },
 ];
 
-export type PromptActionId =
-  | 'customer_profile'
-  | 'problem_frame'
-  | 'solution_generation'
-  | 'revenue_model'
-  | 'competitor_scan'
-  | 'mvp_slice'
-  | 'pricing_angle';
+// `selectedPromptActionId` is a stored draft field kept for compatibility with saved maps, the server
+// (`PROMPT_ACTIONS` in apps/server-rs/src/models.rs) and iOS. No screen reads it since the in-app AI
+// prompts were removed; it is validated and carried through unchanged.
+export const promptActionIds = [
+  'customer_profile',
+  'problem_frame',
+  'solution_generation',
+  'revenue_model',
+  'competitor_scan',
+  'mvp_slice',
+  'pricing_angle',
+] as const;
 
-export interface PromptAction {
-  id: PromptActionId;
-  label: string;
-  command: string;
-}
+export type PromptActionId = (typeof promptActionIds)[number];
 
-export const promptActions: PromptAction[] = [
-  { id: 'customer_profile', label: '顧客を具体化', command: '顧客像を具体化して' },
-  { id: 'problem_frame', label: '課題を深掘り', command: '切実な課題を深掘りして' },
-  { id: 'solution_generation', label: '解決策を出す', command: '解決策の候補を出して' },
-  { id: 'revenue_model', label: '収益モデル', command: '収益モデルを具体化して' },
-  { id: 'competitor_scan', label: '競合を洗い出す', command: '代替手段と競合を洗い出して' },
-  { id: 'mvp_slice', label: 'MVPを小さくする', command: '最小MVPに絞って' },
-  { id: 'pricing_angle', label: '高単価化する', command: '高単価BtoBに寄せて' },
-];
+/** The value for new maps, as on the server (`DEFAULT_PROMPT_ACTION`). */
+export const DEFAULT_PROMPT_ACTION_ID: PromptActionId = 'customer_profile';
+
+/** Title shown for a map whose theme is empty. */
+export const UNTITLED_CANVAS_TITLE = '無題のキャンバス';

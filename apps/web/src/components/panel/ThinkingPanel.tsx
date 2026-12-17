@@ -4,7 +4,7 @@ import { GrowingTextarea } from '../GrowingTextarea';
 import { MarkdownPreview } from '../markdown/MarkdownPreview';
 import { commentTimeLabel } from '../../domain/commentTime';
 import { deriveNodeDisplayMarker, effectiveTone } from '../../domain/nodeContent';
-import { DRAFT_LIMITS, withinTextLimit, utf8Bytes } from '../../domain/draftValidation';
+import { DRAFT_LIMITS, LIMIT_MESSAGES, withinTextLimit, utf8Bytes } from '../../domain/draftValidation';
 import type { StructureInsight } from '../../domain/structureInsights';
 import type { IdeaNode, NodeComment, NodeMarkdownContent } from '../../domain/types';
 
@@ -28,7 +28,7 @@ function MarkdownNodeEditor({ nodeId, markdownContent, onUpdateMarkdown }: Markd
           placeholder={'考えの根拠、確かめたいこと、次の一手など'}
           onChange={(event) => {
             const value = event.target.value;
-            if (utf8Bytes(value) > DRAFT_LIMITS.markdownBytes) { setError('本文はUTF-8で20,000バイト以内にしてください。'); return; }
+            if (utf8Bytes(value) > DRAFT_LIMITS.markdownBytes) { setError(LIMIT_MESSAGES.markdown); return; }
             setError(null);
             onUpdateMarkdown(nodeId, value);
           }}

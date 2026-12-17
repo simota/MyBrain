@@ -15,10 +15,9 @@ import {
   FIT_PADDING_PX,
   FOCUS_ZOOM,
   MIN_ZOOM,
-  ZOOM_BUTTON_STEP,
   clamp,
-  canvasPointToPercent,
   centerOffset,
+  rendersAsFocused,
   isNodeVisible,
   panDeltaToCenter,
   positionToCanvasPoint,
@@ -28,9 +27,6 @@ import {
   type LinkPoint,
   type Viewport,
 } from './MindMapCanvas.geometry';
-
-export type { Viewport };
-export { ZOOM_BUTTON_STEP };
 
 export type FocusViewportMode = 'off' | 'center' | 'focus';
 
@@ -253,7 +249,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const node of nodes) {
-      const offset = centerOffset(node, node.id === selectedNodeId, fallbackCanvas, { showDetails });
+      const offset = centerOffset(node, rendersAsFocused(node, selectedNodeId), fallbackCanvas, { showDetails });
       const { x, y } = positionToCanvasPoint(node.position, offset);
       const card = renderedCards.get(node.id);
       const width = card?.offsetWidth ? (card.offsetWidth / fallbackCanvas.width) * 100 : offset.x * 2;

@@ -1,5 +1,5 @@
 import { normalizeMarkdownContent } from './markdownContent';
-import type { IdeaNode, NodeMarkdownContent, NodeTone, NodeType } from './types';
+import type { IdeaNode, NodeTone, NodeType } from './types';
 
 export type NodeDisplayMarker = {
   label: string;
@@ -41,12 +41,22 @@ export function effectiveTone(node: Pick<IdeaNode, 'tone' | 'type'>): NodeTone {
   return node.type ? typeTones[node.type] : 'default';
 }
 
-export function isRootNode(node: Pick<IdeaNode, 'parentId' | 'id' | 'type'>): boolean {
-  return node.parentId === null || node.type === 'root' || node.id === 'root';
+/** A node styled and protected as a theme card: typed `root` or with the id `root`, wherever it sits. */
+export function isRootNode(node: Pick<IdeaNode, 'id' | 'type'>): boolean {
+  return node.type === 'root' || node.id === 'root';
 }
 
-export function normalizeNodeMarkdownContent(node: IdeaNode): NodeMarkdownContent {
-  return normalizeMarkdownContent(node.markdownContent);
+/**
+ * The map's theme node, whose label is the map title: the first parentless root node, else the first
+ * parentless node. Renaming it renames the map, and it cannot be deleted.
+ */
+export function themeNodeId(nodes: readonly IdeaNode[]): string | undefined {
+  return nodes.find((node) => !node.parentId && isRootNode(node))?.id ?? nodes.find((node) => !node.parentId)?.id;
+}
+
+/** Whether a node may be deleted: never the theme node or another root node. */
+export function isDeletableNode(nodes: readonly IdeaNode[], node: IdeaNode): boolean {
+  return node.id !== themeNodeId(nodes) && !isRootNode(node);
 }
 
 export function deriveNodeDisplayMarker(node: IdeaNode): NodeDisplayMarker {
@@ -62,16 +72,11 @@ export function deriveNodeDisplayMarker(node: IdeaNode): NodeDisplayMarker {
     return { ...typeMarkers[node.type], source: 'legacy' };
   }
 
-  const body = normalizeNodeMarkdownContent(node).body;
+  const body = normalizeMarkdownContent(node.markdownContent).body;
   if (/^- \[[ xX]\]\s+/m.test(body)) return { label: '', icon: '☑', source: 'markdown' };
   if (/^\|.+\|\s*$/m.test(body)) return { label: '', icon: '▦', source: 'markdown' };
   if (/!\[[^\]]*\]\([^)]+\)/.test(body)) return { label: '', icon: '▧', source: 'markdown' };
   if (/^#{1,4}\s+(.+)$/m.test(body)) return { label: '', icon: '◇', source: 'markdown' };
 
   return { label: '', icon: '•', source: 'default' };
-}
-
-export function legacyNodeTypeForStorage(node: Pick<IdeaNode, 'type' | 'parentId' | 'id'>): NodeType {
-  if (node.type) return node.type;
-  return isRootNode(node) ? 'root' : 'idea';
 }

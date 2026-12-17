@@ -11,7 +11,7 @@ describe('useIdeaMap', () => {
     const clearCurrentMapContext = vi.fn().mockResolvedValue({ status: 'ok' });
     const saveMap = vi.fn().mockResolvedValue({ status: 'ok', remote: { mapId: 'remote-1', revision: 2 } });
     const persistenceClient = { saveMap, setCurrentMapContext, clearCurrentMapContext } as unknown as PersistenceClient;
-    const { result, unmount } = renderHook(() => useIdeaMap(undefined, { remoteMapId: 'remote-1', remoteRevision: 1, persistenceClient }));
+    const { result, unmount } = renderHook(() => useIdeaMap({ remoteMapId: 'remote-1', remoteRevision: 1, persistenceClient }));
     try {
       act(() => { result.current.startTheme('現在のテーマ'); });
       const sessionId = setCurrentMapContext.mock.calls[0]![0].sessionId;
@@ -22,7 +22,7 @@ describe('useIdeaMap', () => {
     } finally { unmount(); delete window.__IDEAMAP_DESKTOP__; }
   });
   test('rejects both node creation paths at the 200 node limit', () => {
-    const { result } = renderHook(() => useIdeaMap(undefined, { initialDraft: {
+    const { result } = renderHook(() => useIdeaMap({ initialDraft: {
       version: 1, hasStarted: true, theme: '上限',
       nodes: Array.from({ length: 200 }, (_, i) => ({ ...makeRootNode('上限'), id: i ? `n-${i}` : 'root' })),
       connections: [], nodeComments: [], selectedNodeId: 'root', selectedPromptActionId: 'customer_profile',
@@ -35,7 +35,7 @@ describe('useIdeaMap', () => {
   });
 
   test('can display an empty legacy draft without crashing', () => {
-    const { result } = renderHook(() => useIdeaMap(undefined, { initialDraft: {
+    const { result } = renderHook(() => useIdeaMap({ initialDraft: {
       version: 1, hasStarted: true, theme: '回復', nodes: [], connections: [], nodeComments: [], selectedNodeId: 'root', selectedPromptActionId: 'customer_profile',
     } }));
     expect(result.current.selectedNode.label).toBe('回復');
@@ -48,7 +48,7 @@ describe('useIdeaMap', () => {
       .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }))
       .mockResolvedValue({ status: 'ok', remote: { mapId: 'remote-1', revision: 3 } });
     const client = { saveMap } as unknown as PersistenceClient;
-    const { result, unmount } = renderHook(() => useIdeaMap(undefined, { remoteMapId: 'remote-1', remoteRevision: 1, persistenceClient: client }));
+    const { result, unmount } = renderHook(() => useIdeaMap({ remoteMapId: 'remote-1', remoteRevision: 1, persistenceClient: client }));
     try {
       act(() => { result.current.startTheme('保存A'); });
       await act(async () => { result.current.syncNow(); });
@@ -63,7 +63,7 @@ describe('useIdeaMap', () => {
 
   test('flushes the last pending edit when the workspace unmounts', async () => {
     const saveMap = vi.fn<PersistenceClient['saveMap']>().mockResolvedValue({ status: 'ok', remote: { mapId: 'remote-1', revision: 2 } });
-    const { result, unmount } = renderHook(() => useIdeaMap(undefined, { remoteMapId: 'remote-1', remoteRevision: 1, persistenceClient: { saveMap } as unknown as PersistenceClient }));
+    const { result, unmount } = renderHook(() => useIdeaMap({ remoteMapId: 'remote-1', remoteRevision: 1, persistenceClient: { saveMap } as unknown as PersistenceClient }));
     act(() => { result.current.startTheme('退出直前の編集'); });
     await act(async () => unmount());
     expect(saveMap).toHaveBeenCalledWith(expect.objectContaining({ draft: expect.objectContaining({ theme: '退出直前の編集' }) }));
@@ -471,7 +471,7 @@ describe('useIdeaMap', () => {
       selectedPromptActionId: 'customer_profile' as const,
     };
 
-    const { result } = renderHook(() => useIdeaMap(undefined, { initialDraft }));
+    const { result } = renderHook(() => useIdeaMap({ initialDraft }));
 
     act(() => {
       result.current.setSelectedNodeId('sales');
@@ -545,7 +545,7 @@ describe('useIdeaMap', () => {
       selectedNodeId: 'root',
       selectedPromptActionId: 'customer_profile' as const,
     };
-    const { result } = renderHook(() => useIdeaMap(undefined, { initialDraft }));
+    const { result } = renderHook(() => useIdeaMap({ initialDraft }));
 
     act(() => {
       expect(result.current.addNodeComment('残したいメモ')).toBe(true);
@@ -597,7 +597,7 @@ describe('useIdeaMap', () => {
 
     try {
       const { result, unmount } = renderHook(() =>
-        useIdeaMap(undefined, {
+        useIdeaMap({
           remoteMapId: 'map-db-1',
           persistenceClient,
         }),
@@ -649,7 +649,7 @@ describe('useIdeaMap', () => {
 
     try {
       const { result, unmount } = renderHook(() =>
-        useIdeaMap(undefined, {
+        useIdeaMap({
           remoteMapId: 'map-db-1',
           persistenceClient,
         }),

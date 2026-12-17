@@ -1,4 +1,6 @@
+import { DEFAULT_PROMPT_ACTION_ID } from '../data/constants';
 import { computeAutoLayout } from './autoLayout';
+import { isJsonObject } from './draftJson';
 import { DRAFT_LIMITS, MAX_NODES, draftFitsRequest, isLocalIdeaMapDraft, nodeTypes, tones, utf8Bytes, withinTextLimit } from './draftValidation';
 import { markdownContentFromBody } from './markdownContent';
 import type { IdeaNode, LocalIdeaMapDraft } from './types';
@@ -17,10 +19,9 @@ const rootFields = ['label', 'displayLabel', 'description', 'markdown', 'subitem
 const childFields = [...rootFields, 'type'];
 const childTypes = nodeTypes.filter((type) => type !== 'root');
 
-const isObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function isTreeImport(value: unknown): value is JsonObject {
-  return isObject(value) && value.schemaVersion === TREE_IMPORT_SCHEMA_VERSION;
+  return isJsonObject(value) && value.schemaVersion === TREE_IMPORT_SCHEMA_VERSION;
 }
 
 export function parseTreeImport(value: JsonObject, importedAt = new Date().toISOString()): ParseTreeImportResult {
@@ -36,7 +37,7 @@ export function parseTreeImport(value: JsonObject, importedAt = new Date().toISO
       connections: [],
       nodeComments: [],
       selectedNodeId: 'root',
-      selectedPromptActionId: 'customer_profile',
+      selectedPromptActionId: DEFAULT_PROMPT_ACTION_ID,
     };
     if (!draftFitsRequest(draft)) fail('root', 'データ全体が大きすぎます');
     if (!isLocalIdeaMapDraft(draft)) fail('root', 'マップに変換できませんでした');
@@ -52,7 +53,7 @@ function readNodes(root: unknown, importedAt: string): IdeaNode[] {
 
   function visit(value: unknown, path: string, parentId?: string) {
     if (nodes.length >= MAX_NODES) fail(path, `ノードは全体で${MAX_NODES}個以内にしてください`);
-    if (!isObject(value)) fail(path, 'オブジェクトで指定してください');
+    if (!isJsonObject(value)) fail(path, 'オブジェクトで指定してください');
     rejectUnknownFields(value, parentId === undefined ? rootFields : childFields, `${path}.`);
 
     const id = parentId === undefined ? 'root' : `user-node-${nodes.length}`;

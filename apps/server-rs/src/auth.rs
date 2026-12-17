@@ -4,6 +4,7 @@ use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 
+/// Minimum length of `IDEAMAP_AUTH_TOKEN_SECRET` and `IDEAMAP_LOCAL_API_TOKEN`.
 const MIN_AUTH_SECRET_LENGTH: usize = 32;
 const MAX_BEARER_TOKEN_LENGTH: usize = 8192;
 const DEFAULT_PERSONAL_SUBJECT: &str = "local|default";
@@ -25,31 +26,59 @@ struct SignedPayload {
 }
 
 impl AuthConfig {
-    pub fn from_env() -> Self {
-        let token_secret = std::env::var("IDEAMAP_AUTH_TOKEN_SECRET")
-            .ok()
+    /// Reads the auth settings from the process environment.
+    pub fn from_env() -> Result<Self, String> {
+        Self::from_vars(|name| std::env::var(name).ok())
+    }
+
+    /// Builds the auth settings from `var`. A configuration that would silently weaken
+    /// authentication is an error: a token secret or local API token shorter than
+    /// `MIN_AUTH_SECRET_LENGTH`, a personal subject longer than `MAX_SUBJECT_LENGTH`, or personal
+    /// mode without a local API token.
+    fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+        let token_secret = match var("IDEAMAP_AUTH_TOKEN_SECRET")
             .map(|value| value.trim().to_string())
-            .filter(|value| value.len() >= MIN_AUTH_SECRET_LENGTH);
-        let allow_trusted_header = std::env::var("IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER")
-            .ok()
-            .as_deref()
-            == Some("true");
-        let personal_subject =
-            if std::env::var("IDEAMAP_AUTH_PERSONAL_MODE").ok().as_deref() == Some("true") {
-                let subject = std::env::var("IDEAMAP_AUTH_PERSONAL_SUBJECT")
-                    .unwrap_or_else(|_| DEFAULT_PERSONAL_SUBJECT.to_string());
-                (subject.len() <= MAX_SUBJECT_LENGTH).then_some(subject)
-            } else {
-                None
-            };
-        Self {
-            local_api_token: std::env::var("IDEAMAP_LOCAL_API_TOKEN")
-                .ok()
-                .filter(|value| value.len() >= 32),
+        {
+            Some(value) if value.len() < MIN_AUTH_SECRET_LENGTH => {
+                return Err(format!(
+                    "IDEAMAP_AUTH_TOKEN_SECRET must be at least {MIN_AUTH_SECRET_LENGTH} characters."
+                ));
+            }
+            other => other,
+        };
+        let allow_trusted_header =
+            var("IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER").as_deref() == Some("true");
+        let personal_subject = if var("IDEAMAP_AUTH_PERSONAL_MODE").as_deref() == Some("true") {
+            let subject = var("IDEAMAP_AUTH_PERSONAL_SUBJECT")
+                .unwrap_or_else(|| DEFAULT_PERSONAL_SUBJECT.to_string());
+            if subject.len() > MAX_SUBJECT_LENGTH {
+                return Err(format!(
+                    "IDEAMAP_AUTH_PERSONAL_SUBJECT must be at most {MAX_SUBJECT_LENGTH} bytes."
+                ));
+            }
+            Some(subject)
+        } else {
+            None
+        };
+        let local_api_token = match var("IDEAMAP_LOCAL_API_TOKEN") {
+            Some(value) if value.len() < MIN_AUTH_SECRET_LENGTH => {
+                return Err(format!(
+                    "IDEAMAP_LOCAL_API_TOKEN must be at least {MIN_AUTH_SECRET_LENGTH} characters."
+                ));
+            }
+            other => other,
+        };
+        if personal_subject.is_some() && local_api_token.is_none() {
+            return Err(format!(
+                "Personal mode requires IDEAMAP_LOCAL_API_TOKEN (at least {MIN_AUTH_SECRET_LENGTH} characters)."
+            ));
+        }
+        Ok(Self {
+            local_api_token,
             token_secret,
             allow_trusted_header,
             personal_subject,
-        }
+        })
     }
 
     pub fn resolve(&self, headers: &HeaderMap) -> Option<String> {
@@ -93,7 +122,7 @@ impl AuthConfig {
     }
 }
 
-fn bearer_token(authorization: &str) -> Option<&str> {
+pub(crate) fn bearer_token(authorization: &str) -> Option<&str> {
     let mut parts = authorization.split_whitespace();
     let scheme = parts.next()?;
     let token = parts.next()?;
@@ -137,7 +166,7 @@ fn sign_payload(payload: &str, secret: &str) -> String {
     URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
 }
 
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
     }
@@ -150,15 +179,48 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn config_from(vars: &[(&str, &str)]) -> Result<AuthConfig, String> {
+        AuthConfig::from_vars(|name| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.to_string())
+        })
+    }
+
     #[test]
     fn trusted_header_mode_is_never_enabled_implicitly() {
         // Only the explicit opt-in may accept a caller-chosen subject header; a generic Node-style
         // NODE_ENV=test must not silently turn off authentication for the Rust server.
-        std::env::set_var("NODE_ENV", "test");
-        std::env::remove_var("IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER");
-        let allowed = AuthConfig::from_env().allow_trusted_header;
-        std::env::remove_var("NODE_ENV");
-        assert!(!allowed);
+        let config = config_from(&[("NODE_ENV", "test")]).unwrap();
+        assert!(!config.allow_trusted_header);
+    }
+
+    #[test]
+    fn settings_that_would_weaken_auth_are_startup_errors() {
+        let token = "t".repeat(MIN_AUTH_SECRET_LENGTH);
+        let short = "t".repeat(MIN_AUTH_SECRET_LENGTH - 1);
+        let long_subject = "s".repeat(MAX_SUBJECT_LENGTH + 1);
+        assert!(config_from(&[("IDEAMAP_LOCAL_API_TOKEN", &short)]).is_err());
+        assert!(config_from(&[("IDEAMAP_AUTH_TOKEN_SECRET", &short)]).is_err());
+        assert!(config_from(&[("IDEAMAP_AUTH_PERSONAL_MODE", "true")]).is_err());
+        assert!(config_from(&[
+            ("IDEAMAP_AUTH_PERSONAL_MODE", "true"),
+            ("IDEAMAP_LOCAL_API_TOKEN", &token),
+            ("IDEAMAP_AUTH_PERSONAL_SUBJECT", &long_subject),
+        ])
+        .is_err());
+
+        let personal = config_from(&[
+            ("IDEAMAP_AUTH_PERSONAL_MODE", "true"),
+            ("IDEAMAP_LOCAL_API_TOKEN", &token),
+        ])
+        .unwrap();
+        assert_eq!(
+            personal.personal_subject.as_deref(),
+            Some(DEFAULT_PERSONAL_SUBJECT)
+        );
+        assert_eq!(personal.local_api_token.as_deref(), Some(token.as_str()));
+        assert!(config_from(&[]).unwrap().local_api_token.is_none());
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { isEditableTarget } from '../../lib/editableTarget';
 import type { useIdeaMap } from '../../state/useIdeaMap';
+import { focusSelectedCardNextFrame } from '../canvas/selectedCard';
 
 type ShortcutMap = Pick<
   ReturnType<typeof useIdeaMap>,
@@ -18,11 +19,7 @@ type ShortcutMap = Pick<
 // when selected, so a `.focus` class lookup would miss it and strand focus on <body>.
 const CANVAS_CONTROL_SELECTOR = '.canvas-zoom-controls button';
 const NEW_NODE_LABEL = '新規ノード';
-const SELECTED_NODE_SELECTOR = '.map-node[aria-pressed="true"]';
-
-function focusSelectedNode() {
-  requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(SELECTED_NODE_SELECTOR)?.focus());
-}
+const focusSelectedNode = () => focusSelectedCardNextFrame();
 
 function isConnecting() {
   return document.querySelector('.canvas[data-connecting="true"]') !== null;

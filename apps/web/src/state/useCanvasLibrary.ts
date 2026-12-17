@@ -1,3 +1,4 @@
+import { DEFAULT_PROMPT_ACTION_ID, UNTITLED_CANVAS_TITLE } from '../data/constants';
 import { removeCanvasViewState } from '../lib/canvasViewState';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseIdeaMapExport } from '../domain/exportContent';
@@ -6,10 +7,10 @@ import { mainBranches } from '../domain/treeStructure';
 import { makeRootNode } from '../data/seed';
 import { isLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
 import { sameDraft } from '../domain/draftJson';
-import { MapSaveQueue, type SaveAttempt } from '../lib/mapSaveQueue';
+import { MapSaveQueue } from '../lib/mapSaveQueue';
 import { CanvasStorage, type CanvasIndexEntry } from '../lib/canvasStorage';
 import { buildIdeaMapExport } from '../domain/exportContent';
-import { isRootNode } from '../domain/nodeContent';
+import { themeNodeId } from '../domain/nodeContent';
 import {
   createPersistenceClient,
   type LocalIdeaMapDraft,
@@ -17,7 +18,6 @@ import {
   type RemoteMapSummary,
 } from '../lib/persistence';
 
-export const UNTITLED_CANVAS_TITLE = '無題のキャンバス';
 
 // The canvas index entry is the storage record's shape; re-exported for existing importers.
 export type { CanvasIndexEntry } from '../lib/canvasStorage';
@@ -42,7 +42,7 @@ function blankDraft(title = UNTITLED_CANVAS_TITLE): LocalIdeaMapDraft {
     connections: [],
     nodeComments: [],
     selectedNodeId: 'root',
-    selectedPromptActionId: 'customer_profile',
+    selectedPromptActionId: DEFAULT_PROMPT_ACTION_ID,
   };
 }
 
@@ -414,7 +414,7 @@ export function useCanvasLibrary() {
     const title = rawTitle.trim();
     const draft = drafts.current.get(id);
     if (!title || !draft || !withinTextLimit(title, DRAFT_LIMITS.label)) return;
-    const rootId = draft.nodes.find((node) => !node.parentId && isRootNode(node))?.id ?? draft.nodes.find((node) => !node.parentId)?.id;
+    const rootId = themeNodeId(draft.nodes);
     const renamed = { ...draft, theme: title, nodes: draft.nodes.map((node) => node.id === rootId ? { ...node, label: title } : node) };
     if (!isLocalIdeaMapDraft(renamed)) return;
     storeDraft(id, renamed);

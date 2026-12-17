@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DRAFT_LIMITS, withinTextLimit } from '../../domain/draftValidation';
 import { GrowingTextarea } from '../GrowingTextarea';
-import { ImportMapButton, type ImportExportResult, type ImportNotice } from '../ImportMapButton';
+import { ImportMapButton, type ImportNotice } from '../ImportMapButton';
+import type { CanvasImportResult } from '../../state/useCanvasLibrary';
 import type { CanvasIndexEntry, CanvasSyncStatus } from '../../state/useCanvasLibrary';
 import { cssVars } from '../../theme/cssVars';
 import { THEMES, colorVarsForTheme, type ThemeId } from '../../theme/themes';
@@ -18,7 +19,7 @@ interface CanvasHomeProps {
   onDelete: (id: string) => void;
   syncStatusById: Record<string, CanvasSyncStatus>;
   canCreate: boolean;
-  onImport: (value: unknown) => ImportExportResult | Promise<ImportExportResult>;
+  onImport: (value: unknown) => CanvasImportResult | Promise<CanvasImportResult>;
   branchPreview?: (id: string) => BranchPreview | null;
   // The saved maps could not be listed: what is shown is only what this device holds.
   remoteUnavailable?: boolean;
