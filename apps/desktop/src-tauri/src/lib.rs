@@ -251,6 +251,7 @@ fn ensure_local_api(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    hide_console_window(&mut command);
 
     let mut child = command
         .spawn()
@@ -268,6 +269,16 @@ fn ensure_local_api(
         mcp,
     })
 }
+
+#[cfg(windows)]
+fn hide_console_window(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console_window(_command: &mut Command) {}
 
 fn desktop_mcp_config(base_url: &str) -> DesktopMcpConfig {
     if mcp_enabled_override()

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,7 @@ function run(command, args, options = {}) {
 }
 
 run('cargo', ['build', '--release', '--manifest-path', path.join(serverDir, 'Cargo.toml')]);
-run('npm', ['--prefix', webDir, 'run', 'build']);
+execSync('npm run build', { cwd: webDir, stdio: 'inherit' });
 
 if (!existsSync(builtServerBinary)) {
   throw new Error(`Expected Rust local API binary was not found at ${builtServerBinary}`);
