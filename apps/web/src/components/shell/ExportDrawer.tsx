@@ -38,6 +38,7 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
   const setStatus = (text: string) => setNotice({ tone: text.includes('できませんでした') ? 'error' : 'info', text });
   const tabsRef = useRef<HTMLDivElement>(null);
   const [imageSvg, setImageSvg] = useState(() => buildExportSvg(draft));
+  const imageSource = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(imageSvg)}`;
   const markdown = buildExportMarkdown(draft);
   const title = draft.theme.trim() || 'ideamap';
 
@@ -187,7 +188,9 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
         {format === 'png' ? (
           <section className="export-section" aria-label="PNG export">
             <p>マップ全体を、今の表示形式のまま画像にします。資料やチャットに貼るときに使います。</p>
-            <div className="export-preview export-svg-preview" dangerouslySetInnerHTML={{ __html: imageSvg }} />
+            <div className="export-preview export-image-preview">
+              <img src={imageSource} alt="PNG のプレビュー" />
+            </div>
             <button type="button" className="primary-action" onClick={() => void savePng()}>
               PNG を保存
             </button>
@@ -196,7 +199,9 @@ export function ExportDrawer({ draft, onClose, onImportExport, getCanvasElement 
         {format === 'svg' ? (
           <section className="export-section" aria-label="SVG export">
             <p>拡大してもぼやけない画像です。印刷や、デザインツールでの編集に使います。</p>
-            <div className="export-preview export-svg-preview" dangerouslySetInnerHTML={{ __html: imageSvg }} />
+            <div className="export-preview export-image-preview">
+              <img src={imageSource} alt="SVG のプレビュー" />
+            </div>
             <button type="button" className="primary-action" onClick={() => void saveText(buildCurrentCanvasSvg(), 'svg', 'image/svg+xml;charset=utf-8')}>
               SVG を保存
             </button>

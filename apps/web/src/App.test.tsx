@@ -289,6 +289,18 @@ describe('App behavior', () => {
     expect(await within(drawer).findByText('Markdown をコピーしました。')).toBeInTheDocument();
   });
 
+  test.each(['PNG', 'SVG'])('previews the %s export as one whole image of the map', async (format) => {
+    const user = await renderStartedApp('出力テスト');
+    await user.click(screen.getByRole('button', { name: '出力' }));
+    const drawer = screen.getByLabelText('出力ドロワー');
+
+    await user.click(within(drawer).getByRole('tab', { name: format }));
+
+    const preview = within(drawer).getByRole('img', { name: `${format} のプレビュー` });
+    expect(preview.getAttribute('src')).toMatch(/^data:image\/svg\+xml;charset=utf-8,%3Csvg/);
+    expect(preview.closest('.export-image-preview')).not.toBeNull();
+  });
+
   test('keeps one side sheet open at a time, and the help dialog above it', async () => {
     const user = await renderStartedApp('シートテスト');
 
