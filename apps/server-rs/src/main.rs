@@ -311,7 +311,7 @@ async fn openapi() -> Json<Value> {
             "/v1/maps/{mapId}": { "get": { "responses": { "200": { "description": "complete map document" } } }, "put": { "responses": { "200": { "description": "saved map document" } } }, "delete": { "responses": { "204": { "description": "soft deleted map" } } } },
             "/v1/hypothesis:generate": { "post": { "responses": { "200": { "description": "hypothesis" } } } },
             "/v1/validation:generate": { "post": { "responses": { "200": { "description": "validation actions" } } } },
-            "/v1/maps/{mapId}/export": { "get": { "responses": { "200": { "description": "markdown export" } } } },
+            "/v1/maps/{mapId}/export": { "get": { "responses": { "200": { "description": "markdown export" }, "401": { "description": "no resolvable subject" }, "404": { "description": "no stored map with this id for the subject" } } } },
             "/v1/account:delete-data": { "post": { "responses": { "200": { "description": "hard deleted account product data" } } } },
             "/openapi.json": { "get": { "responses": { "200": { "description": "OpenAPI document" } } } }
         }
@@ -586,29 +586,18 @@ async fn export_map(
     if map_id.trim().is_empty() || map_id.len() > 120 {
         return invalid_input(&headers, &path);
     }
-    if let Some(subject) = state.auth.resolve(&headers) {
-        if is_uuid(&map_id) {
-            match state.db.export_markdown(&subject, &map_id) {
-                Ok(Some(markdown)) => return markdown_response(markdown),
-                Ok(None) => return not_found_problem(&headers, &path),
-                Err(error) => return internal(&headers, &path, error),
-            }
-        }
+    let Some(subject) = state.auth.resolve(&headers) else {
+        return subject_required(&headers, &path);
+    };
+    // Persisted maps always have UUID ids, so any other id cannot name a stored map.
+    if !is_uuid(&map_id) {
+        return not_found_problem(&headers, &path);
     }
-    markdown_response(
-        [
-            "# Business Hypothesis",
-            "",
-            &format!("Map: {map_id}"),
-            "",
-            "## Summary",
-            "Export generation is available as an API contract endpoint.",
-            "",
-            "## Next Actions",
-            "- Generate or accept map nodes before producing a full report.",
-        ]
-        .join("\n"),
-    )
+    match state.db.export_markdown(&subject, &map_id) {
+        Ok(Some(markdown)) => markdown_response(markdown),
+        Ok(None) => not_found_problem(&headers, &path),
+        Err(error) => internal(&headers, &path, error),
+    }
 }
 
 async fn delete_account_data(
@@ -1251,6 +1240,65 @@ mod tests {
         assert_eq!(value["schema_version"], "ai.v1");
         assert_eq!(value["root"]["id"], "root");
         assert!(value["nodes"].as_array().unwrap().len() >= 5);
+    }
+
+    #[tokio::test]
+    async fn export_requires_a_subject_and_a_stored_map() {
+        let state = AppState {
+            db: Db::open("file::memory:", false).expect("test db"),
+            auth: AuthConfig {
+                local_api_token: None,
+                token_secret: None,
+                allow_trusted_header: true,
+                personal_subject: None,
+            },
+            events: EventBus::new(),
+            mcp_runtime: None,
+            desktop_current_map_context: Arc::new(Mutex::new(None)),
+            rate_limiter: Arc::new(Mutex::new(Bucket::new())),
+        };
+        let stored = state.db.create_map("subject-1", "export me").unwrap();
+        let stored_id = stored.id.clone();
+        let mut subject = HeaderMap::new();
+        subject.insert("x-ideamap-subject", HeaderValue::from_static("subject-1"));
+
+        let cases = [
+            (
+                HeaderMap::new(),
+                stored_id.clone(),
+                StatusCode::UNAUTHORIZED,
+                Some("AUTH_REQUIRED"),
+            ),
+            (
+                subject.clone(),
+                "local-draft".to_string(),
+                StatusCode::NOT_FOUND,
+                Some("NOT_FOUND"),
+            ),
+            (
+                subject.clone(),
+                "33333333-3333-4333-8333-333333333333".to_string(),
+                StatusCode::NOT_FOUND,
+                Some("NOT_FOUND"),
+            ),
+            (subject.clone(), stored_id.clone(), StatusCode::OK, None),
+        ];
+        for (headers, map_id, expected, error_code) in cases {
+            let response = export_map(State(state.clone()), headers, Path(map_id)).await;
+            assert_eq!(response.status(), expected);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            match error_code {
+                Some(code) => {
+                    let problem: Value = serde_json::from_slice(&body).unwrap();
+                    assert_eq!(problem["error_code"], code);
+                }
+                None => assert!(String::from_utf8(body.to_vec())
+                    .unwrap()
+                    .contains("export me")),
+            }
+        }
     }
 
     #[tokio::test]
