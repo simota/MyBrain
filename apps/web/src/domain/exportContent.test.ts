@@ -140,6 +140,7 @@ describe('exportContent', () => {
       <div class="canvas-viewport"><div class="map-node" data-node-id="root" style="filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 0 12px rgba(0, 0, 0, 0.3);">表示中ノード</div></div>
       <div class="canvas-history-controls"><button>?</button></div>
       <div class="canvas-zoom-controls"><button>+</button></div>
+      <div class="map-overview"><button>−</button></div>
     `;
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
       x: 0,
@@ -162,6 +163,7 @@ describe('exportContent', () => {
     expect(svg).toContain('表示中ノード');
     expect(svg).not.toContain('canvas-history-controls');
     expect(svg).not.toContain('canvas-zoom-controls');
+    expect(svg).not.toContain('map-overview');
     expect(svg).not.toContain('blur(');
     expect(svg).not.toContain('0 0 12px');
   });

@@ -180,7 +180,7 @@ export function captureCanvasSvg(canvasElement: HTMLElement): string {
 
   clone
     .querySelectorAll(
-      '.canvas-history-controls, .canvas-zoom-controls, .shortcut-help-overlay, .node-context-menu, .add-child-handle, .connect-handle, .structure-dock, .canvas-view-options, .drop-indicator, .branch-toggle[aria-expanded="true"]',
+      '.canvas-history-controls, .canvas-zoom-controls, .shortcut-help-overlay, .node-context-menu, .add-child-handle, .connect-handle, .structure-dock, .canvas-view-options, .drop-indicator, .map-overview, .branch-toggle[aria-expanded="true"]',
     )
     .forEach((node) => node.remove());
   removeBlurEffects(clone);
