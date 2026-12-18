@@ -403,7 +403,7 @@ async fn update_desktop_current_map_context(
 ) -> Response {
     let path = "/v1/desktop/current-map-context";
     if state.auth.resolve(&headers).is_none() {
-        return subject_required(&headers, &path);
+        return subject_required(&headers, path);
     }
     let Ok(input) = parse_json::<DesktopCurrentMapContextRequest>(&body) else {
         return invalid_input(&headers, path);
@@ -466,7 +466,7 @@ async fn clear_desktop_current_map_context(
 ) -> Response {
     let path = "/v1/desktop/current-map-context";
     if state.auth.resolve(&headers).is_none() {
-        return subject_required(&headers, &path);
+        return subject_required(&headers, path);
     }
     let Ok(input) = parse_json::<ClearDesktopContextRequest>(&body) else {
         return invalid_input(&headers, path);

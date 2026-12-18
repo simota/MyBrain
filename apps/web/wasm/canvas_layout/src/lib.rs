@@ -32,6 +32,9 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
     ptr
 }
 
+/// # Safety
+///
+/// `ptr` must come from `alloc(len)` in this module, with the same `len`, and must not be used again.
 #[no_mangle]
 pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     if ptr.is_null() || len == 0 {
@@ -40,6 +43,10 @@ pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     drop(Vec::from_raw_parts(ptr, 0, len));
 }
 
+/// # Safety
+///
+/// `input_ptr` must be readable for `node_count * RECORD_FIELDS * BYTES_PER_I32` bytes and `output_ptr`
+/// writable for `node_count * OUTPUT_FIELDS * BYTES_PER_I32` bytes, and the two ranges must not overlap.
 #[no_mangle]
 pub unsafe extern "C" fn compute_auto_layout(
     input_ptr: *const u8,

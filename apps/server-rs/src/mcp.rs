@@ -298,7 +298,7 @@ pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: B
                 .collect::<Vec<_>>();
             (
                 StatusCode::OK,
-                (!responses.is_empty()).then(|| Value::Array(responses)),
+                (!responses.is_empty()).then_some(Value::Array(responses)),
             )
         }
         message => answer_message(&state, runtime, message),

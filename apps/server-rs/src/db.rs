@@ -28,7 +28,7 @@ pub struct Db {
 
 #[derive(Debug)]
 pub enum SaveResult {
-    Ok(PersistedMapDocument),
+    Ok(Box<PersistedMapDocument>),
     Replayed { map_id: String, revision: i64 },
     Conflict,
     NotFound,
@@ -495,7 +495,7 @@ impl Db {
             return Ok(SaveResult::Conflict);
         }
         match load_map_document(&conn, map_id).map_err(|error| error.to_string())? {
-            Some(document) => Ok(SaveResult::Ok(document)),
+            Some(document) => Ok(SaveResult::Ok(Box::new(document))),
             None => Ok(SaveResult::NotFound),
         }
     }
@@ -1041,8 +1041,7 @@ fn delete_removed_nodes(
         tx.execute("DELETE FROM nodes WHERE map_id = ?1", [map_id])?;
         return Ok(());
     }
-    let placeholders = std::iter::repeat("?")
-        .take(ids.len())
+    let placeholders = std::iter::repeat_n("?", ids.len())
         .collect::<Vec<_>>()
         .join(",");
     let mut params = vec![rusqlite::types::Value::from(map_id.to_string())];

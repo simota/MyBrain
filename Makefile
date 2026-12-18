@@ -9,7 +9,7 @@ IDEAMAP_AUTH_PERSONAL_MODE ?= true
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios check-ios-parity typecheck validate-json fmt-check diff-check smoke verify doctor
+.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios check-ios-parity typecheck validate-json fmt-check clippy test-layout diff-check smoke verify doctor
 
 help: ## Show available commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "MyBrain commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -76,6 +76,13 @@ fmt-check: ## Check Rust formatting of the API server, the desktop shell and the
 	cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
 	cargo fmt --manifest-path apps/web/wasm/canvas_layout/Cargo.toml --check
 
+clippy: ## Lint the API server and the layout Wasm crate with clippy; any warning fails.
+	cargo clippy --manifest-path apps/server-rs/Cargo.toml --all-targets -- -D warnings
+	cargo clippy --manifest-path apps/web/wasm/canvas_layout/Cargo.toml --all-targets -- -D warnings
+
+test-layout: ## Run the layout Wasm crate's Rust tests.
+	cargo test --manifest-path apps/web/wasm/canvas_layout/Cargo.toml
+
 diff-check: ## Check whitespace errors in everything not yet on DIFF_BASE (default: the merge base with origin/main).
 	@base='$(DIFF_BASE)'; \
 	if [ -z "$$base" ] || ! git cat-file -e "$$base^{commit}" 2>/dev/null; then \
@@ -92,6 +99,8 @@ verify: validate-json fmt-check diff-check ## Run the full local verification ga
 	$(NPM) test
 	$(NPM) run build
 	$(NPM) run typecheck
+	$(MAKE) clippy
+	$(MAKE) test-layout
 	$(MAKE) smoke
 	$(MAKE) check-ios-parity
 	@if command -v swift >/dev/null 2>&1; then $(MAKE) test-ios; else echo "NOTE: swift not found, so the iOS tests (make test-ios) did NOT run; CI runs them." >&2; fi

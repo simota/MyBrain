@@ -36,7 +36,7 @@ Run from the repo root (npm scripts delegate to web/desktop workspaces or to car
 Gates:
 
 - `make validate-json` — validate `package_manifest.json` and `apps/web/design_tokens.json` as JSON, and check the manifest lists exactly the packaged files
-- `make verify` — the full local gate: `validate-json`, `fmt-check` (rustfmt on the API server, desktop shell and layout Wasm crate), `diff-check` (whitespace errors in everything not yet on `origin/main`, or on `DIFF_BASE` when set), `npm test`, `npm run build`, `npm run typecheck`, `smoke` (`scripts/smoke-server.sh` starts the API on a scratch database and checks health and auth; its log is `.verify/smoke-server.log`), `check-ios-parity`, `test-ios` (only when `swift` is installed; it says so when skipped)
+- `make verify` — the full local gate: `validate-json`, `fmt-check` (rustfmt on the API server, desktop shell and layout Wasm crate), `diff-check` (whitespace errors in everything not yet on `origin/main`, or on `DIFF_BASE` when set), `npm test`, `npm run build`, `npm run typecheck`, `clippy` (server and layout Wasm crate, warnings fail), `test-layout` (the Wasm crate's Rust tests), `smoke` (`scripts/smoke-server.sh` starts the API on a scratch database and checks health and auth; its log is `.verify/smoke-server.log`), `check-ios-parity`, `test-ios` (only when `swift` is installed; it says so when skipped)
 
 There is no lint config. CI (`.github/workflows/verify.yml`) runs `make verify` with Swift installed on every push and pull request, and uploads `.verify/` as the `verify-output` artifact when it fails. The frontend has a vitest suite and the backend has a cargo test suite; `npm test` runs both.
 
