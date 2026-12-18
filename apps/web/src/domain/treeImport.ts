@@ -5,7 +5,7 @@ import { DRAFT_LIMITS, MAX_NODES, draftFitsRequest, isLocalIdeaMapDraft, nodeTyp
 import { markdownContentFromBody } from './markdownContent';
 import type { IdeaNode, LocalIdeaMapDraft } from './types';
 
-export const TREE_IMPORT_SCHEMA_VERSION = 'ideamap.tree.v1';
+const TREE_IMPORT_SCHEMA_VERSION = 'ideamap.tree.v1';
 
 export type ParseTreeImportResult =
   | { status: 'ok'; draft: LocalIdeaMapDraft }

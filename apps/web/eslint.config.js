@@ -11,6 +11,7 @@ export default tseslint.config(
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
       'no-control-regex': 'error',
+      complexity: ['error', 111],
     },
   },
 );

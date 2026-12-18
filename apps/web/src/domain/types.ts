@@ -13,7 +13,7 @@ export type NodeType =
   | 'learning';
 
 export type CreatedBy = 'user' | 'ai';
-export type Confidence = 'unknown' | 'low' | 'medium' | 'high';
+type Confidence = 'unknown' | 'low' | 'medium' | 'high';
 export type NodeTone = 'green' | 'purple' | 'amber' | 'blue' | 'danger' | 'default';
 
 /**

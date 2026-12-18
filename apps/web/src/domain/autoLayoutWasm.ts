@@ -30,7 +30,7 @@ export function preloadAutoLayoutWasm() {
   void loadAutoLayoutWasm();
 }
 
-export async function loadAutoLayoutWasm(): Promise<boolean> {
+async function loadAutoLayoutWasm(): Promise<boolean> {
   if (wasmExports) return true;
   if (loadPromise) return loadPromise;
 

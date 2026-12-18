@@ -27,7 +27,7 @@ export type ParseExportResult =
   | { status: 'ok'; exportData: IdeaMapExportV1 }
   | { status: 'invalid'; reason: string };
 
-export const DEFAULT_PNG_EXPORT_SCALE = 2;
+const DEFAULT_PNG_EXPORT_SCALE = 2;
 
 export interface SvgToPngOptions {
   width?: number;

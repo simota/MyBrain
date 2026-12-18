@@ -1,0 +1,8 @@
+{
+  "path": ["apps/web/src", "apps/server-rs/src", "apps/ios/MyBrainKit/Sources", "apps/desktop/src-tauri/src"],
+  "ignore": ["**/*.test.*", "**/Fixtures/**"],
+  "threshold": 1.5,
+  "reporters": ["console"],
+  "silent": true,
+  "gitignore": true
+}

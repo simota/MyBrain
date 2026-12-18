@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["apps/ios/scripts/parity/vitest.config.ts", "apps/ios/scripts/parity/*.test.ts"],
+      "ignoreDependencies": ["vitest"]
+    },
+    "apps/web": {
+      "entry": ["scripts/sqi/*.cjs", "bench/**/*.{ts,mjs}"],
+      "ignoreDependencies": ["playwright", "axe-core"]
+    }
+  }
+}

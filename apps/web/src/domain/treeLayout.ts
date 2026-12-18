@@ -24,7 +24,7 @@ export interface TreeBox extends NodeSize {
   outletX?: number;
 }
 
-export interface TreeColumn {
+interface TreeColumn {
   depth: number;
   x: number;
   width: number;

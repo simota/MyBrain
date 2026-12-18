@@ -28,7 +28,7 @@ import {
   type Viewport,
 } from './MindMapCanvas.geometry';
 
-export type FocusViewportMode = 'off' | 'center' | 'focus';
+type FocusViewportMode = 'off' | 'center' | 'focus';
 
 interface UseCanvasViewportOptions {
   canvasRef: RefObject<HTMLElement | null>;

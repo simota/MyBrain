@@ -9,7 +9,7 @@ export interface CanvasViewState {
 const keyFor = (canvasId: string) => `ideamap.view-state.v1.${canvasId}`;
 const STRUCTURES: readonly unknown[] = ['mindmap', 'logic', 'pyramid', 'mandala', 'free'];
 
-export const DEFAULT_VIEW_STATE: CanvasViewState = { structure: 'mindmap', collapsedIds: [] };
+const DEFAULT_VIEW_STATE: CanvasViewState = { structure: 'mindmap', collapsedIds: [] };
 
 export function readCanvasViewState(canvasId: string): CanvasViewState {
   try {

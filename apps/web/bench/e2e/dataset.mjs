@@ -12,7 +12,7 @@ function random(seed) {
 const WORDS = ['顧客', '課題', '仮説', '検証', '価値', '収益', '競合', '導入', '運用', '費用', '継続', '学習', '提案', '現場', '判断', '指標', '習慣', '負担', '信頼', '時間'];
 const TYPES = ['idea', 'customer', 'problem', 'solution', 'revenue', 'competitor', 'risk', 'mvp', 'learning'];
 
-export const PROFILES = {
+const PROFILES = {
   // An everyday map, short notes.
   medium: { nodes: 50, withBody: 0.4, bodyBytes: [200, 1500], comments: 10, connections: 5 },
   // A long-lived map close to the node limit; room is left for the benchmark to add cards.

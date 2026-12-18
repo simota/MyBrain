@@ -15,6 +15,12 @@
     "desktop:build": "npm --workspace apps/desktop run build",
     "preview": "npm --workspace apps/web run preview",
     "test": "npm --workspace apps/web test && cargo test --manifest-path apps/server-rs/Cargo.toml",
-    "typecheck": "cargo check --manifest-path apps/server-rs/Cargo.toml"
+    "typecheck": "cargo check --manifest-path apps/server-rs/Cargo.toml",
+    "dead-code": "knip --no-progress",
+    "duplication": "jscpd"
+  },
+  "devDependencies": {
+    "jscpd": "^5.4.4",
+    "knip": "^6.56.2"
   }
 }

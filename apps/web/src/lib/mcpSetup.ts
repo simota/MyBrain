@@ -1,7 +1,7 @@
 import { getDesktopRuntimeConfig, type DesktopRuntimeConfig } from './desktopRuntime';
 import { resolvePersistenceBaseUrl } from './persistence';
 
-export const MCP_SERVER_NAME = 'mybrain';
+const MCP_SERVER_NAME = 'mybrain';
 export const MCP_TOKEN_PLACEHOLDER = 'YOUR_TOKEN';
 
 export type McpSetupGuide =

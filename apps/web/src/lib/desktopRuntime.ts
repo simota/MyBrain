@@ -18,7 +18,7 @@ function isWindowAvailable(): boolean {
   return typeof window !== 'undefined';
 }
 
-export function isTauriRuntime(): boolean {
+function isTauriRuntime(): boolean {
   if (!isWindowAvailable()) return false;
   return '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
 }
