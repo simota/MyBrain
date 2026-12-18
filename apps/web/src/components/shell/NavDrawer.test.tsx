@@ -99,3 +99,33 @@ describe('NavDrawer search', () => {
     expect(screen.getByText(/に一致するノードがありません。/)).toBeInTheDocument();
   });
 });
+
+describe('NavDrawer settings MCP guide', () => {
+  test('shows the desktop registration command with the token masked and copies it in full', async () => {
+    window.__IDEAMAP_DESKTOP__ = { desktopMode: true, mcp: { enabled: true, endpointUrl: 'http://127.0.0.1:48787/mcp', token: 'mybrain-mcp-0123456789' } };
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      renderDrawer({ kind: 'settings' });
+      const section = screen.getByRole('region', { name: 'MCP接続' });
+
+      expect(within(section).getByLabelText('Claude Code の登録コマンド')).toHaveTextContent('Bearer mybr••••••••6789');
+      expect(section).not.toHaveTextContent('mybrain-mcp-0123456789');
+
+      await userEvent.click(within(section).getByRole('button', { name: 'Claude Code の登録コマンドをコピー' }));
+
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Bearer mybrain-mcp-0123456789'));
+      expect(within(section).getByRole('status')).toHaveTextContent('コピーしました。');
+    } finally {
+      delete window.__IDEAMAP_DESKTOP__;
+    }
+  });
+
+  test('explains how to start the local API with MCP in the browser build', () => {
+    renderDrawer({ kind: 'settings' });
+    const section = screen.getByRole('region', { name: 'MCP接続' });
+
+    expect(within(section).getByLabelText('ローカルAPIの起動コマンド')).toHaveTextContent('MYBRAIN_MCP_ENABLED=true MYBRAIN_MCP_TOKEN=YOUR_TOKEN npm run server:dev');
+    expect(within(section).getByLabelText('Claude Code の登録コマンド')).toHaveTextContent('/mcp --header "Authorization: Bearer YOUR_TOKEN"');
+  });
+});

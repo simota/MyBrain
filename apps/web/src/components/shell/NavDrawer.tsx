@@ -5,6 +5,7 @@ import { ancestorIds, buildTree, outlineOrder } from '../../domain/treeStructure
 import { commentTimeLabel } from '../../domain/commentTime';
 import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
 import { THEMES, type ThemeId } from '../../theme/themes';
+import { McpSetupSection } from './McpSetupSection';
 
 export type DrawerKind = 'search' | 'memo' | 'settings';
 export type SettingsPanelChoice = 'detail' | 'mini' | 'closed';
@@ -451,6 +452,8 @@ function SettingsDrawer({
           </p>
         </div>
       </section>
+
+      <McpSetupSection />
     </div>
   );
 }
