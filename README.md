@@ -46,7 +46,7 @@ MyBrain/
 │  └─ ios/
 │     ├─ MyBrainKit/
 │     └─ scripts/
-└─ contracts/            (data the server, web and iOS test suites all read)
+└─ contracts/            (shared limits and position cases, and the tree-import schema)
    ├─ draft_limits.json
    ├─ node_position_cases.json
    └─ tree_import_format.schema.json

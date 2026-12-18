@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository contains the MyBrain local-first application. The code is the single source of truth: there are no separate specification or design documents, so behaviour is defined by the implementation and pinned by its tests. Application code lives under `apps/`: `apps/web` for the Vite/React UI, `apps/server-rs` for the Rust (axum + rusqlite/SQLite) local API, `apps/desktop` for the Tauri shell, and `apps/ios` for the SwiftUI client. Data that the server, web and iOS code all read lives in `contracts/`. Update `package_manifest.json` whenever adding or removing packaged files: every tracked file except top-level dotfiles and dot-directories and the manifest itself.
+This repository contains the MyBrain local-first application. The code is the single source of truth: there are no separate specification or design documents, so behaviour is defined by the implementation and pinned by its tests. Application code lives under `apps/`: `apps/web` for the Vite/React UI, `apps/server-rs` for the Rust (axum + rusqlite/SQLite) local API, `apps/desktop` for the Tauri shell, and `apps/ios` for the SwiftUI client. Data shared across implementations (shared limits, position cases and the published tree-import schema) lives in `contracts/`. Update `package_manifest.json` whenever adding or removing packaged files: every tracked file except top-level dotfiles and dot-directories and the manifest itself.
 
 ## Build, Test, and Development Commands
 
@@ -17,7 +17,7 @@ Use the checked-in npm workspace scripts:
 - `npm run typecheck` runs `cargo check` on the Rust server.
 - `make validate-json` validates `package_manifest.json` and `apps/web/design_tokens.json` as JSON and checks that the manifest lists exactly the packaged files.
 - `make verify` runs the full local gate (`validate-json`, `npm test`, `npm run build`, `npm run typecheck`, `check-ios-parity`, `test-ios` when Swift is installed, `git diff --check`). CI (`.github/workflows/verify.yml`) runs the same gate with Swift.
-- Rules shared by the server, web and iOS have one case file in `contracts/` that all three test suites read (node positions: `contracts/node_position_cases.json`; draft limits and enums: `contracts/draft_limits.json`; tree import: `contracts/tree_import_format.schema.json`). Change the cases first, then each implementation.
+- Rules shared by the server, web and iOS have one case file in `contracts/` that all three test suites read (node positions: `contracts/node_position_cases.json`; draft limits and enums: `contracts/draft_limits.json`). Change the cases first, then each implementation. `contracts/tree_import_format.schema.json` is the published tree-import schema; the web tests keep it in step with the importer.
 - `git status --short` checks the working tree before and after edits.
 
 ## Coding Style & Naming Conventions
