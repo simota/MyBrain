@@ -26,9 +26,9 @@ use std::{
 };
 use uuid::Uuid;
 
-// Newest first: an unsupported or missing request falls back to the first entry. 2025-03-26 is
-// not offered because it obliges servers to accept JSON-RPC batches, which this server rejects.
-const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2024-11-05"];
+// Newest first: an unsupported or missing request falls back to the first entry.
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] =
+    &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const REQUEST_LIMIT: usize = 100_000;
 // Per-call write caps, advertised in the tool schemas and the schema catalog.
 const MAX_NODES_PER_CALL: usize = 30;
@@ -258,7 +258,7 @@ pub async fn get_mcp(State(state): State<McpState>, headers: HeaderMap) -> Respo
 }
 
 pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: Bytes) -> Response {
-    let Some(runtime) = state.runtime else {
+    let Some(runtime) = state.runtime.as_ref() else {
         return crate::not_found_problem(&headers, "/mcp");
     };
     if !authorized(&headers, &runtime.token) {
@@ -282,39 +282,76 @@ pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: B
             RpcError::new(-32700, "Parse error"),
         );
     };
-    let request = match parse_request(message) {
-        Ok(request) => request,
-        Err(reason) => {
-            return json_error_response(
-                StatusCode::BAD_REQUEST,
-                Value::Null,
-                RpcError::new(-32600, "Invalid Request").with_data(json!({ "reason": reason })),
+    // 2025-03-26 obliges servers to accept batches; later versions dropped them, and answering
+    // one anyway costs those clients nothing.
+    let (status, body) = match message {
+        Value::Array(messages) if messages.is_empty() => {
+            invalid_request("a batch must hold at least one message")
+        }
+        Value::Array(messages) => {
+            let responses = messages
+                .into_iter()
+                .filter_map(|message| match message {
+                    Value::Array(_) => invalid_request("a batch cannot contain another batch").1,
+                    message => answer_message(&state, runtime, message).1,
+                })
+                .collect::<Vec<_>>();
+            (
+                StatusCode::OK,
+                (!responses.is_empty()).then(|| Value::Array(responses)),
             )
         }
+        message => answer_message(&state, runtime, message),
+    };
+    match body {
+        Some(body) => (status, Json(body)).into_response(),
+        None => StatusCode::ACCEPTED.into_response(),
+    }
+}
+
+/// Answers one JSON-RPC message; `None` for a notification, which gets no response.
+fn answer_message(
+    state: &McpState,
+    runtime: &McpRuntime,
+    message: Value,
+) -> (StatusCode, Option<Value>) {
+    let request = match parse_request(message) {
+        Ok(request) => request,
+        Err(reason) => return invalid_request(reason),
     };
     // Notifications are accepted and never executed: this stateless server has nothing to update
     // for `notifications/initialized` or `notifications/cancelled`, and a write must never run
     // without a response that reports its outcome.
     let Some(id) = request.id.clone() else {
-        return StatusCode::ACCEPTED.into_response();
+        return (StatusCode::ACCEPTED, None);
     };
-    match dispatch(
+    let body = match dispatch(
         &state.db,
         &state.events,
         &state.desktop_current_map_context,
-        &runtime,
+        runtime,
         &request,
     ) {
-        Ok(result) => Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response(),
-        Err(error) => json_error_response(StatusCode::OK, id, error),
-    }
+        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+        Err(error) => error_body(id, error),
+    };
+    (StatusCode::OK, Some(body))
+}
+
+fn invalid_request(reason: &str) -> (StatusCode, Option<Value>) {
+    (
+        StatusCode::BAD_REQUEST,
+        Some(error_body(
+            Value::Null,
+            RpcError::new(-32600, "Invalid Request").with_data(json!({ "reason": reason })),
+        )),
+    )
 }
 
 /// Checks the JSON-RPC 2.0 envelope. The error text names the defect, never the offending value.
 fn parse_request(message: Value) -> Result<JsonRpcRequest, &'static str> {
     let mut object = match message {
         Value::Object(object) => object,
-        Value::Array(_) => return Err("batch requests are not supported"),
         _ => return Err("the message must be a JSON object"),
     };
     if object.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
@@ -1866,15 +1903,15 @@ fn log_mcp_error(error: impl std::fmt::Display) {
 }
 
 fn json_error_response(status: StatusCode, id: Value, error: RpcError) -> Response {
+    (status, Json(error_body(id, error))).into_response()
+}
+
+fn error_body(id: Value, error: RpcError) -> Value {
     let mut body = json!({ "code": error.code, "message": error.message });
     if let Some(data) = error.data {
         body["data"] = data;
     }
-    (
-        status,
-        Json(json!({ "jsonrpc": "2.0", "id": id, "error": body })),
-    )
-        .into_response()
+    json!({ "jsonrpc": "2.0", "id": id, "error": body })
 }
 
 #[cfg(test)]
@@ -2649,16 +2686,16 @@ mod tests {
         assert_eq!(body.unwrap()["id"], "a");
     }
 
-    /// M6/M7: 2025-03-26 (which requires batch support) is not negotiated, an unsupported version
-    /// falls back to the newest one, and batches are refused as invalid requests.
+    /// M6/M7: every supported version is negotiated as asked, an unsupported or missing one falls
+    /// back to the newest, and batches (which 2025-03-26 requires) are answered per message.
     #[tokio::test]
-    async fn protocol_version_falls_back_to_the_newest_and_batches_are_refused() {
+    async fn protocol_versions_negotiate_and_batches_are_answered_per_message() {
         let state = http_state();
         for (requested, negotiated) in [
             (json!("2099-01-01"), "2025-11-25"),
-            (json!("2025-03-26"), "2025-11-25"),
             (Value::Null, "2025-11-25"),
             (json!("2025-06-18"), "2025-06-18"),
+            (json!("2025-03-26"), "2025-03-26"),
             (json!("2024-11-05"), "2024-11-05"),
         ] {
             let (_, body) = post(
@@ -2672,18 +2709,45 @@ mod tests {
                 "{requested}"
             );
         }
+
         let (status, body) = post(
             &state,
-            json!([{"jsonrpc": "2.0", "id": 1, "method": "ping"}]).to_string(),
+            json!([
+                {"jsonrpc": "2.0", "id": 1, "method": "ping"},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": "b", "method": "resources/list"},
+                {"jsonrpc": "1.0", "id": 3, "method": "ping"},
+                [{"jsonrpc": "2.0", "id": 4, "method": "ping"}]
+            ])
+            .to_string(),
         )
         .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(status, StatusCode::OK);
         let body = body.unwrap();
-        assert_eq!(body["error"]["code"], -32600);
+        let responses = body.as_array().unwrap();
         assert_eq!(
-            body["error"]["data"]["reason"],
-            "batch requests are not supported"
+            responses.len(),
+            4,
+            "the notification gets no response: {body}"
         );
+        assert_eq!(responses[0]["id"], 1);
+        assert_eq!(responses[0]["result"], json!({}));
+        assert_eq!(responses[1]["id"], "b");
+        assert_eq!(responses[1]["error"]["code"], -32601);
+        assert_eq!(responses[2]["error"]["code"], -32600);
+        assert_eq!(responses[3]["error"]["code"], -32600);
+
+        let (status, body) = post(
+            &state,
+            json!([{"jsonrpc": "2.0", "method": "notifications/initialized"}]).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert!(body.is_none(), "a batch of notifications gets no body");
+
+        let (status, body) = post(&state, "[]").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body.unwrap()["error"]["code"], -32600);
     }
 
     /// M8: an unknown tool is -32602 and an unknown method -32601, both answered with HTTP 200.
