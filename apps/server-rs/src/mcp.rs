@@ -627,7 +627,11 @@ fn call_tool(
             let node_id = {
                 let node = draft_node(&mut draft, &local_id)?;
                 apply_node_field_updates(node, &parsed);
-                if node.parent_id.is_some() && node.r#type.as_deref() == Some("root") {
+                // Only a type this call sets is checked: a child already typed root (older data or
+                // an import) must stay editable in its other fields.
+                if node.parent_id.is_some()
+                    && optional_trimmed(&parsed.node_type).as_deref() == Some("root")
+                {
                     return Err(root_type_reserved("type"));
                 }
                 node.id.clone()
@@ -2860,5 +2864,28 @@ mod tests {
         assert_eq!(revision_of(&state, &map_id), revision);
         let root = call_http(&state, "update_node_fields", json!({"mapId": map_id, "nodeId": "root", "expectedRevision": revision, "type": "root", "label": "theme 2"})).await;
         assert_eq!(root["structuredContent"]["status"], "ok", "{root}");
+
+        // A child already typed root (older data or a REST import) stays editable in other fields.
+        let document = state.db.get_map("subject-1", &map_id).unwrap().unwrap();
+        let mut draft = document_to_draft(&document);
+        draft
+            .nodes
+            .iter_mut()
+            .find(|node| node.id == "a")
+            .unwrap()
+            .r#type = Some("root".into());
+        let revision = revision_of(&state, &map_id);
+        state
+            .db
+            .save_map("subject-1", &map_id, &draft, Some(revision))
+            .unwrap();
+        let revision = revision_of(&state, &map_id);
+        let renamed = call_http(
+            &state,
+            "update_node_fields",
+            json!({"mapId": map_id, "nodeId": "a", "expectedRevision": revision, "label": "A 2"}),
+        )
+        .await;
+        assert_eq!(renamed["structuredContent"]["status"], "ok", "{renamed}");
     }
 }
