@@ -256,6 +256,7 @@
     "contracts/draft_limits.json",
     "contracts/node_position_cases.json",
     "contracts/tree_import_format.schema.json",
-    "scripts/smoke-server.sh"
+    "scripts/smoke-server.sh",
+    "apps/server-rs/src/architecture_tests.rs"
   ]
 }

@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod architecture_tests;
 mod auth;
 mod db;
 mod events;
