@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_PROMPT_ACTION_ID, UNTITLED_CANVAS_TITLE, type PromptActionId } from '../data/constants';
 import { initialNodes, makeRootNode } from '../data/seed';
 import { childSlotPosition, computeAutoLayout, type AutoLayoutOptions } from '../domain/autoLayout';
-import { draftJson } from '../domain/draftJson';
+import { changedNodeIds, draftJson } from '../domain/draftJson';
 import { localMinuteLabel } from '../domain/commentTime';
 import { buildCurrentDraft, buildExportMarkdown } from '../domain/exportContent';
 import { normalizeMarkdownContent } from '../domain/markdownContent';
@@ -351,6 +351,28 @@ export function useIdeaMap(options: UseIdeaMapOptions = {}) {
     presentSnapshot.current = null;
     isRestoring.current = false;
     setHistoryVersion((version) => version + 1);
+  }
+
+  // A newer version from elsewhere, taken in without remounting the workspace, so a title being typed
+  // survives. Undo history is dropped: stepping back past it would quietly take the other edits back out.
+  // Returns the ids of the nodes it changed.
+  function replaceDocument(draft: LocalIdeaMapDraft) {
+    const nextNodes = (draft.nodes.length === 0 ? [makeRootNode(draft.theme)] : draft.nodes)
+      .map((node) => ({ ...node, markdownContent: normalizeMarkdownContent(node.markdownContent) }));
+    const changed = changedNodeIds({ nodes, nodeComments }, { nodes: nextNodes, nodeComments: draft.nodeComments });
+    resetHistory();
+    creationOrigin.current = null;
+    if (preDragNodes.current) preDragNodes.current = nextNodes;
+    manualNodeSequence.current = Math.max(manualNodeSequence.current, maxSequence(nextNodes.map((node) => node.id), 'user-node-'));
+    commentSequence.current = Math.max(commentSequence.current, maxSequence(draft.nodeComments.map((comment) => comment.id), 'local-comment-'));
+    setHasStarted(draft.hasStarted);
+    setTheme(draft.theme);
+    setNodes(nextNodes);
+    connectionsRef.current = draft.connections;
+    setConnections(draft.connections);
+    setNodeComments(draft.nodeComments);
+    if (!nextNodes.some((node) => node.id === selectedNodeId)) setSelectedNodeId(draft.selectedNodeId);
+    return changed;
   }
 
   function selectNode(nodeId: string) {
@@ -887,5 +909,6 @@ export function useIdeaMap(options: UseIdeaMapOptions = {}) {
     canRedo,
     undo,
     redo,
+    replaceDocument,
   };
 }

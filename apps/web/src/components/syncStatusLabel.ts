@@ -10,6 +10,7 @@ const SYNC_STATUS_LABELS: Record<RemoteSaveStatus | CanvasSyncStatus, string> = 
   syncing: '同期中…',
   synced: '同期済み',
   conflict: '競合あり',
+  not_found: '削除済み',
   failed: '同期失敗',
   unconfigured: 'オフライン',
   invalid: '入力の確認が必要',

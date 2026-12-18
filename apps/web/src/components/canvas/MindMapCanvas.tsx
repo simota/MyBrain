@@ -69,6 +69,7 @@ const TREE_DRAG_THRESHOLD = 6;
 // reserved for nodes the user marked as problems or risks.
 const BRANCH_HUES = [0, 1, 2, 3, 5];
 const NO_COLLAPSED_BRANCHES: ReadonlySet<string> = new Set();
+const NO_CHANGED_NODES: ReadonlySet<string> = new Set();
 
 /** The non-negative remainder, also for negative values. */
 const modulo = (value: number, size: number) => ((value % size) + size) % size;
@@ -111,7 +112,7 @@ interface MindMapCanvasProps {
   // clear that intent once it has been handed to the node.
   pendingEditNodeId: string | null;
   onConsumePendingEdit: () => void;
-  highlightMcpAiNodes?: boolean;
+  mcpChangedNodeIds?: ReadonlySet<string>;
   // How the tree is drawn. `free` places cards at their stored positions; the other views arrange
   // them from the tree alone and turn dragging into re-parenting and reordering.
   structure?: StructureView;
@@ -181,7 +182,7 @@ export function MindMapCanvas({
   onEditNode,
   pendingEditNodeId,
   onConsumePendingEdit,
-  highlightMcpAiNodes = false,
+  mcpChangedNodeIds = NO_CHANGED_NODES,
   structure = 'free',
   mandalaCenterId,
   collapsedIds = NO_COLLAPSED_BRANCHES,
@@ -1079,10 +1080,10 @@ export function MindMapCanvas({
       isConnectionSource={connectionSourceId === node.id}
       isConnectionTarget={Boolean(connectionSourceId && connectionSourceId !== node.id)}
       autoEdit={node.id === pendingEditNodeId}
-      highlightAsMcp={highlightMcpAiNodes && node.createdBy === 'ai'}
+      highlightAsMcp={mcpChangedNodeIds.has(node.id)}
     />
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers never change identity; depthOf and branchColorOf only read `tree`.
-  )), [drawnNodes, tree, treeView, isMandala, layout, showNodeDetails, selectedNode.id, selectedNode.parentId, draggedIds, connectionSourceId, pendingEditNodeId, highlightMcpAiNodes]);
+  )), [drawnNodes, tree, treeView, isMandala, layout, showNodeDetails, selectedNode.id, selectedNode.parentId, draggedIds, connectionSourceId, pendingEditNodeId, mcpChangedNodeIds]);
 
   const compose = layout && onAddBranches && !connectionSourceId && !treeDrag
     ? (text: string) => {

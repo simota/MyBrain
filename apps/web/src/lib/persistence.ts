@@ -24,7 +24,7 @@ export interface RemoteMapSummary {
 
 export type PersistenceListResult = { status: 'ok'; maps: RemoteMapSummary[] } | { status: 'unavailable' };
 export type PersistenceLoadResult = { status: 'ok'; draft: LocalIdeaMapDraft; remote: RemoteMapRef; updatedAt?: string } | { status: 'unavailable' };
-export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'conflict' | 'invalid' | 'too_large' | 'unavailable' };
+export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'conflict' | 'not_found' | 'invalid' | 'too_large' | 'unavailable' };
 export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailable' };
 export type PersistenceCreateResult = { status: 'ok'; map: RemoteMapSummary } | { status: 'unavailable' };
 
@@ -320,6 +320,7 @@ export class HttpPersistenceClient implements PersistenceClient {
         ...(input.requestId ? { request_id: input.requestId } : {}),
       }),
     });
+    if (response?.status === 404) return { status: 'not_found' };
     if (!response?.ok) return syncFailure(response);
 
     const remote = savedMapRef(await response.json());
