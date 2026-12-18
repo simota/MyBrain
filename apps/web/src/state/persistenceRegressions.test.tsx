@@ -321,8 +321,20 @@ describe('save retries', () => {
     expect(queue.blockedBy).toBe('not_found');
     expect(status).toHaveBeenLastCalledWith('not_found');
     await queue.stop();
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 404 })));
-    expect(await new HttpPersistenceClient('http://example.test').saveMap({ mapId: 'map', draft: draft() })).toEqual({ status: 'not_found' });
+  });
+
+  test.each([
+    ['the map list leaves the map out', { maps: [] }, 'not_found'],
+    ['the map list still has the map', { maps: [{ id: 'map', title: 't', revision: 1 }] }, 'unavailable'],
+    ['the map list is unreachable too (wrong base URL or proxy)', null, 'unavailable'],
+  ] as const)('a 404 counts as deleted only when %s', async (_case, list, expected) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/v1/maps') && list
+      ? new Response(JSON.stringify(list), { headers: { 'Content-Type': 'application/json' } })
+      : new Response('', { status: 404 })));
+    const client = new HttpPersistenceClient('http://example.test');
+    expect(await client.saveMap({ mapId: 'map', draft: draft() })).toEqual({ status: expected });
+    expect(await client.getMap({ mapId: 'map' })).toEqual({ status: expected });
+    vi.unstubAllGlobals();
   });
 
   test('a selection-only change of a saved map is not sent', async () => {

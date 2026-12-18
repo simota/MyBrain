@@ -97,6 +97,13 @@ export class MapSaveQueue {
     }
   }
 
+  /** The map was deleted on the server while a conflict waited for the user: only keeping a copy or discarding is left. */
+  markNotFound() {
+    if (this.stopped || this.blocked !== 'conflict') return;
+    this.blocked = 'not_found';
+    this.options.onStatus('not_found');
+  }
+
   /** Drops every unsent change and takes `draft` at `revision` as what the server holds. */
   discard(draft: LocalIdeaMapDraft, revision: number) {
     this.clearBlock();

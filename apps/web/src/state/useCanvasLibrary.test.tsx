@@ -124,6 +124,29 @@ describe('useCanvasLibrary', () => {
     second.unmount();
   });
 
+  test('a map deleted while its save conflict waits turns into the deleted-map choice', async () => {
+    seedRemoteCanvas();
+    let deleted = false;
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return new Response('{}', { status: 409 });
+      if (url.endsWith(':import-local-draft')) return jsonResponse({ map_id: 'remote-2', revision: 1 });
+      if (url.endsWith('/v1/maps')) return jsonResponse({ maps: deleted ? [] : [{ id: 'remote-1', title: '外部編集', revision: 2 }] });
+      return deleted ? new Response('', { status: 404 }) : jsonResponse(remoteDocument('外部編集', 2));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    deleted = true;
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    await act(async () => result.current.openCanvas('local-1'));
+    act(() => result.current.recordActiveDraft(draft('競合中の編集')));
+    await act(async () => result.current.syncActiveCanvas());
+    await waitFor(() => expect(result.current.activeSaveStatus).toBe('not_found'));
+    expect(result.current.activeConflictReady).toBe(false);
+    act(() => result.current.resolveActiveDeletedMap('save_as_new'));
+    expect(result.current.activeDraft?.theme).toBe('競合中の編集');
+    await waitFor(() => expect(result.current.activeCanvas?.remoteMapId).toBe('remote-2'));
+    unmount();
+  });
+
   test('resolves a refused save with the server version, which then survives a restart', async () => {
     seedRemoteCanvas();
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

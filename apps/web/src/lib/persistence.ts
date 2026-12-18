@@ -23,7 +23,7 @@ export interface RemoteMapSummary {
 }
 
 export type PersistenceListResult = { status: 'ok'; maps: RemoteMapSummary[] } | { status: 'unavailable' };
-export type PersistenceLoadResult = { status: 'ok'; draft: LocalIdeaMapDraft; remote: RemoteMapRef; updatedAt?: string } | { status: 'unavailable' };
+export type PersistenceLoadResult = { status: 'ok'; draft: LocalIdeaMapDraft; remote: RemoteMapRef; updatedAt?: string } | { status: 'not_found' | 'unavailable' };
 export type PersistenceSyncResult = { status: 'ok'; remote: RemoteMapRef } | { status: 'conflict' | 'not_found' | 'invalid' | 'too_large' | 'unavailable' };
 export type PersistenceMutationResult = { status: 'ok' } | { status: 'unavailable' };
 export type PersistenceCreateResult = { status: 'ok'; map: RemoteMapSummary } | { status: 'unavailable' };
@@ -277,9 +277,18 @@ export class HttpPersistenceClient implements PersistenceClient {
 
   async getMap(input: { mapId: string }): Promise<PersistenceLoadResult> {
     const response = await this.request(`/v1/maps/${encodeURIComponent(input.mapId)}`, { method: 'GET' });
+    if (response?.status === 404) return await this.confirmedMissing(input.mapId) ? { status: 'not_found' } : { status: 'unavailable' };
     if (!response?.ok) return { status: 'unavailable' };
 
     return persistedMapDraft(await response.json()) ?? { status: 'unavailable' };
+  }
+
+  // A 404 alone also comes from a wrong base URL or a proxy without the route, and treating that as a
+  // deletion would offer to discard edits for a map that still exists. Only a map list that loads and
+  // leaves the map out says it is gone.
+  private async confirmedMissing(mapId: string): Promise<boolean> {
+    const listed = await this.listMaps().catch(() => null);
+    return listed?.status === 'ok' && !listed.maps.some((map) => map.id === mapId);
   }
 
   async createMap(input: { title: string }): Promise<PersistenceCreateResult> {
@@ -320,7 +329,7 @@ export class HttpPersistenceClient implements PersistenceClient {
         ...(input.requestId ? { request_id: input.requestId } : {}),
       }),
     });
-    if (response?.status === 404) return { status: 'not_found' };
+    if (response?.status === 404) return await this.confirmedMissing(input.mapId) ? { status: 'not_found' } : { status: 'unavailable' };
     if (!response?.ok) return syncFailure(response);
 
     const remote = savedMapRef(await response.json());

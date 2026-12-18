@@ -332,7 +332,14 @@ export function useCanvasLibrary() {
     conflictLoads.current.add(id);
     try {
       const loaded = await client.getMap({ mapId: entry.remoteMapId }).catch(() => null);
-      if (loaded?.status !== 'ok' || loaded.remote.revision === undefined || queues.current.get(id)?.blockedBy !== 'conflict') return;
+      const queue = queues.current.get(id);
+      if (queue?.blockedBy !== 'conflict') return;
+      if (loaded?.status === 'not_found') {
+        setConflict(id, undefined);
+        queue.markNotFound();
+        return;
+      }
+      if (loaded?.status !== 'ok' || loaded.remote.revision === undefined) return;
       setConflict(id, { draft: loaded.draft, revision: loaded.remote.revision });
     } finally {
       conflictLoads.current.delete(id);
