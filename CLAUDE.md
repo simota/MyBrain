@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repository is
 
-MyBrain — an AI thinking canvas that grows vague thinking themes into testable thought experiments. The repo is **a design package plus a runnable v0.1 Alpha prototype**, not a production application. Most of the value lives in `docs/` (strategy → handoff), `apps/web/` (the React frontend), `apps/server-rs/` (the Rust + axum backend), and `apps/desktop/` (the Tauri desktop shell). User-facing explanations are written in Japanese; code, identifiers, commands, and filenames stay in English.
+MyBrain — an AI thinking canvas that grows vague thinking themes into testable thought experiments. The repo is **a design package plus a runnable v0.1 Alpha prototype**, not a production application. Most of the value lives in `docs/` (strategy → handoff), `apps/web/` (the React frontend), `apps/server-rs/` (the Rust + axum backend), and `apps/desktop/` (the Tauri desktop shell). Documentation is written in English; the app's UI copy is Japanese.
 
 ## Layout
 

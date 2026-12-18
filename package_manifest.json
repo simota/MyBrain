@@ -2,7 +2,7 @@
   "package_name": "MyBrain Design Package",
   "version": "0.1",
   "generated_at": "2026-06-16",
-  "description": "MVPを含むプロダクト設計資料一式",
+  "description": "Complete product design package, including the MVP",
   "files": [
     "AGENTS.md",
     "CLAUDE.md",

@@ -1,9 +1,9 @@
 # MyBrain
 
-このリポジトリは、思考テーマ創出・深掘り・実験支援プロダクト **MyBrain** の設計資料と現在のローカルアプリケーション実装です。
-コンセプトは **「曖昧な思考テーマを、試せる思考実験まで育てるAI思考キャンバス」** です。
+This repository contains the design documents and the current local application implementation for **MyBrain**, a product for creating thinking themes, digging deeper into them, and supporting experiments.
+The concept is **"an AI thinking canvas that grows vague thinking themes into testable thought experiments."**
 
-## リポジトリ内容
+## Repository contents
 
 ```text
 MyBrain/
@@ -45,7 +45,7 @@ MyBrain/
 │     ├─ MyBrainKit/
 │     └─ scripts/
 ├─ docs/
-│  ├─ 00_executive_summary.md … 28_*.md  (番号順。全ファイルは package_manifest.json)
+│  ├─ 00_executive_summary.md … 28_*.md  (in numeric order; the full file list is in package_manifest.json)
 │  ├─ CHARTER.md
 │  ├─ CHARTER.roster.yaml
 │  ├─ CHARTER.run.log.md
@@ -64,85 +64,85 @@ MyBrain/
 │  └─ static_mockup.html
 ```
 
-## カラーテーマ
+## Color themes
 
-Web・デスクトップではマップ一覧の「テーマ」または編集中の「設定」から切り替えられます。「Hacker」は暗い方眼と発光する接続線、「付箋ボード」は色紙とテープで枝を表現します。選択は端末に保存され、マップの内容は変わりません。iOSでは同じ名前の配色を選べます。
+On web and desktop, you can switch themes from 「テーマ」 (Theme) in the map library or from 「設定」 (Settings) while editing. 「Hacker」 renders branches with a dark grid and glowing connector lines, and 「付箋ボード」 (Sticky Note Board) renders them with colored paper and tape. The selection is saved on the device and does not change the map content. On iOS you can choose color schemes with the same names.
 
-## 表示形式を切り替える
+## Switching the view
 
-編集画面の上部で、同じマップをマインドマップ、ロジックツリー、ピラミッド、マンダラ、自由配置のどれでも表示できます。切り替えても内容は変わりません。iOSには表示形式の切り替えがありません。
+At the top of the editing screen, you can display the same map as a mind map, a logic tree, a pyramid, a mandala, or free placement. Switching does not change the content. iOS has no view switcher.
 
-マンダラは3×3のマスで、中央のテーマの周りに子を並べ、その外側に各マスを中心にした3×3を描きます。「＋」のマスで追加し、Space で選択ノードを中心にできます。中心のノードで Space を押すと上の階層に戻ります。
+The mandala is a 3×3 grid: it places children around the central theme, and outside that it draws a 3×3 grid centered on each cell. Add with the "＋" cell, and press Space to make the selected node the center. Pressing Space on the center node returns to the level above.
 
-## マップに枝をまとめて追加する
+## Adding branches to a map in bulk
 
-自由配置以外の表示で親にするノードを選び、下部の「一括入力」を押します。ノードにフォーカスがあるときは Shift + Enter でも開けます。複数行のテキストをノードに貼り付けると、その内容でプレビューが開きます。
+In any view other than free placement, select the node to use as the parent and press 「一括入力」 (Bulk input) at the bottom. When a node has focus, Shift + Enter also opens it. Pasting multi-line text into a node opens a preview with that content.
 
-1行につき1ノードです。行頭の空白を増やすと子になり、同じ字下げに戻すと同じ階層に並びます。空行は無視されます。プレビューの枝をクリックすると該当行を編集できます。「マップに追加」（⌘ / Ctrl + Enter）で確定し、追加した枝は一度の取り消しでまとめて戻せます。
+One line is one node. Increasing the leading whitespace makes a line a child; returning to the same indentation places it at the same level. Blank lines are ignored. Click a branch in the preview to edit the corresponding line. Confirm with 「マップに追加」 (Add to map) (⌘ / Ctrl + Enter); the added branches can be reverted together with a single undo.
 
-入力欄では1行または複数行を選び、字下げボタンか ⌘ / Ctrl + ] で階層を下げ、⌘ / Ctrl + [ で戻せます。入力中の行に対応する枝がプレビュー内で強調されます。
+In the input field, select one or more lines and use the indent button or ⌘ / Ctrl + ] to move them down a level, and ⌘ / Ctrl + [ to move them back. The branch corresponding to the line being edited is highlighted in the preview.
 
-## 大きなマップを移動する
+## Navigating large maps
 
-マップ上で ⌘ / Ctrl + K を押すと、ノード名、表示ラベル、概要、詳細項目、Markdown本文を検索できます。↑ ↓ で候補を選び、Enter でそのノードを中央に表示します。Esc で検索を閉じます。
+Press ⌘ / Ctrl + K on the map to search node names, display labels, descriptions, subitems, and Markdown bodies. Choose a result with ↑ ↓ and press Enter to center that node. Esc closes the search.
 
-自由配置以外の表示では、マップが画面からはみ出すと、右下にミニマップが現れます。狭い画面では地図のアイコンで開けます。クリックやドラッグで表示位置を変えられます。ミニマップにフォーカスがあるときは矢印キーで移動し、Enter で選択ノードに戻れます。
+In any view other than free placement, a minimap appears at the bottom right when the map overflows the screen. On narrow screens, open it with the map icon. Click or drag to change the visible area. When the minimap has focus, move with the arrow keys and press Enter to return to the selected node.
 
-## 実行と検証
+## Running and verifying
 
 ```bash
 npm install
 npm run dev
 ```
 
-`npm run dev` は `apps/web` の Vite 開発サーバーを起動する。ローカル確認URL:
+`npm run dev` starts the Vite dev server for `apps/web`. Local URL:
 
 ```text
 http://localhost:5173/
 ```
 
-Rust バックエンドAPIを起動する場合:
+To start the Rust backend API:
 
 ```bash
 npm run server:dev
 ```
 
-API確認URL:
+API check URL:
 
 ```text
 http://localhost:8787/v1/healthz
 ```
 
-web は既定で `http://localhost:8787` の API を使います。`make dev-all` は起動ごとのREST用トークンを生成し、APIとVite開発サーバーに渡します。別の API ホストへ接続する場合は `VITE_API_BASE_URL` を指定してください。
+By default the web app uses the API at `http://localhost:8787`. `make dev-all` generates a REST token for each launch and passes it to the API and the Vite dev server. To connect to a different API host, set `VITE_API_BASE_URL`.
 
-編集は端末内のドラフトに保存され、キャンバスごとのキューから700msの待機後に順番に同期されます。一覧へ戻ると保存待ちの内容を送信し、通信失敗時はドラフトを保持して接続復旧時・3秒ごとの確認・「同期」操作で再試行します。外部更新とのrevision競合では自動上書きを止めます。競合中の編集は「出力」からJSONとして保存できます。キャンバスのローカルIDは初回同期後も変わりません。
+Edits are saved to an on-device draft and synced in order from a per-canvas queue after a 700 ms wait. Returning to the library sends any pending content; when communication fails, the draft is kept and retried when the connection recovers, on a check every 3 seconds, and on the 「同期」 (Sync) action. On a revision conflict with an external update, automatic overwriting stops. Edits made during a conflict can be saved as JSON from 「出力」 (Export). A canvas's local ID does not change after the first sync.
 
-JSONインポートは、出力したJSON（`ideamap.export.v1`）と、手書きや外部ツールで作れる[ツリーJSON（`ideamap.tree.v1`）](docs/specs/tree_import_format.md)に対応します。ノード1〜200個、接続線・コメント各400個以下、要素の型・ID・参照・親子の循環を検証してから保存します。ラベル120文字・説明1000文字はUnicode文字数、Markdown本文20,000バイト・コメント本文4,000バイトはUTF-8バイト数で数えます。[不具合修正と検証記録](docs/24_persistence_bugfix_verification.md)に保存・MCP・入力操作の回帰検証を記載しています。
+JSON import supports exported JSON (`ideamap.export.v1`) and [tree JSON (`ideamap.tree.v1`)](docs/specs/tree_import_format.md), which can be written by hand or produced by external tools. Before saving, it validates 1–200 nodes, at most 400 connector lines and 400 comments each, and the element types, IDs, references, and parent–child cycles. Labels (120 characters) and descriptions (1,000 characters) are counted in Unicode characters; Markdown bodies (20,000 bytes) and comment bodies (4,000 bytes) are counted in UTF-8 bytes. [Bug-fix and verification record](docs/24_persistence_bugfix_verification.md) describes the regression verification of saving, MCP, and input operations.
 
-個人利用では `IDEAMAP_AUTH_PERSONAL_MODE=true` と32文字以上の `IDEAMAP_LOCAL_API_TOKEN` を設定し、同じ値を `Authorization: Bearer <local-token>` で送ります。トークンなしの個人モード起動は拒否されます。`IDEAMAP_LOCAL_API_TOKEN`・`IDEAMAP_AUTH_TOKEN_SECRET` が32文字未満の場合と、`IDEAMAP_AUTH_PERSONAL_SUBJECT`（個人モードの subject。既定 `local|default`）が200バイトを超える場合も、無視せず起動エラーにします。デスクトップではTauriが起動ごとに生成し、IPC経由でWebクライアントに渡します。REST用とMCP用のトークンは別です。署名トークン方式を使う場合は個人モードを無効にし、32文字以上の `IDEAMAP_AUTH_TOKEN_SECRET` を設定してください。`IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` は信頼できる開発環境専用で、個人モードのトークン検証を迂回できません。
+For personal use, set `IDEAMAP_AUTH_PERSONAL_MODE=true` and an `IDEAMAP_LOCAL_API_TOKEN` of 32 or more characters, and send the same value as `Authorization: Bearer <local-token>`. Starting personal mode without a token is refused. Startup also fails, rather than ignoring the value, when `IDEAMAP_LOCAL_API_TOKEN` or `IDEAMAP_AUTH_TOKEN_SECRET` is shorter than 32 characters, or when `IDEAMAP_AUTH_PERSONAL_SUBJECT` (the personal-mode subject; default `local|default`) exceeds 200 bytes. On desktop, Tauri generates the token for each launch and passes it to the web client over IPC. The REST and MCP tokens are separate. To use signed tokens, disable personal mode and set an `IDEAMAP_AUTH_TOKEN_SECRET` of 32 or more characters. `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` is only for trusted development environments and cannot bypass personal-mode token verification.
 
 ```bash
 make dev-all
-# 個別起動時は、同じ開発用トークンをAPIとWebに渡す
-IDEAMAP_AUTH_PERSONAL_MODE=true IDEAMAP_LOCAL_API_TOKEN=<32文字以上の開発用トークン> npm run server:dev
-VITE_IDEAMAP_DEV_AUTH_TOKEN=<同じ開発用トークン> npm run dev
-IDEAMAP_AUTH_TOKEN_SECRET=<32文字以上のランダムな値> npm run server:dev
-VITE_IDEAMAP_DEV_AUTH_TOKEN=<開発用signed-token> npm run dev
+# When starting them separately, pass the same development token to the API and the web app
+IDEAMAP_AUTH_PERSONAL_MODE=true IDEAMAP_LOCAL_API_TOKEN=<development token of 32+ characters> npm run server:dev
+VITE_IDEAMAP_DEV_AUTH_TOKEN=<the same development token> npm run dev
+IDEAMAP_AUTH_TOKEN_SECRET=<random value of 32+ characters> npm run server:dev
+VITE_IDEAMAP_DEV_AUTH_TOKEN=<development signed-token> npm run dev
 ```
 
-RESTは許可されたOriginとHostを検証し、POST／PUTと本文のあるコンテキスト削除に `Content-Type: application/json` を要求します。`IDEAMAP_ALLOWED_HOSTS` はホスト名のカンマ区切り（既定 `localhost,127.0.0.1,[::1]`）、`IDEAMAP_CORS_ORIGINS` は追加するOriginのカンマ区切りです。Host設定にはポートを含めません。mock AI ルート（`/v1/maps:generate` など）のレート制限は全ルート共有の 30 リクエスト／60 秒で、`X-Forwarded-For` は信頼しません。エラー応答の `x-request-id` は、送信値が128文字以内の英数字と `-` `_` `.` `:` のみの場合に限り反映し、それ以外はサーバーが UUID を発行します。
+REST validates the allowed Origin and Host, and requires `Content-Type: application/json` for POST/PUT and for context deletions with a body. `IDEAMAP_ALLOWED_HOSTS` is a comma-separated list of host names (default `localhost,127.0.0.1,[::1]`), and `IDEAMAP_CORS_ORIGINS` is a comma-separated list of additional Origins. Host settings do not include ports. The rate limit for the mock AI routes (such as `/v1/maps:generate`) is 30 requests / 60 seconds shared across all routes, and `X-Forwarded-For` is not trusted. The `x-request-id` in error responses echoes the sent value only when it is at most 128 characters of alphanumerics and `-` `_` `.` `:`; otherwise the server issues a UUID.
 
-保存JSONはドラフト全体で8 MiB、HTTP本文はその値＋4 KiBまでです。ドラフト内の未知のフィールドはインポート時に拒否します。Markdownは原文を保存し、表示時にHTMLをテキスト化し、危険なURLを制限します。ノードの座標は論理キャンバスのパーセントで、保存・送信時は常に `"N%"` に正規化します（旧データの数値・`px` も同じ数のパーセントとして読みます。`docs/specs/node_position_contract.md`）。コメントの `createdAt`／`createdAtLabel` は保存・インポートで保持します。
+Saved JSON is limited to 8 MiB for the whole draft, and the HTTP body to that value + 4 KiB. Unknown fields in a draft are rejected on import. Markdown is stored as source text; at display time HTML is rendered as text and dangerous URLs are restricted. Node coordinates are percentages of the logical canvas and are always normalized to `"N%"` when saved or sent (numbers and `px` in old data are read as the same number of percent; `docs/specs/node_position_contract.md`). Comment `createdAt` / `createdAtLabel` are preserved on save and import.
 
-端末への書き込み失敗時もDB同期を続け、画面の「JSONを保存」からメモリ上の編集を退避できます。復元できないドラフトや別タブとの同時編集は自動で破棄せず、「確認・修正」から元のJSONを出力・修正し、別のキャンバスに復元できます。不要になったデータは「削除」でこの端末から消せます（元に戻せません。保存先に同期済みのマップは残ります）。詳細と回帰検証は[保存とREST保護の修正記録](docs/25_persistence_hardening.md)を参照してください。
+Even when writing to the device fails, DB sync continues, and you can save the in-memory edits from 「JSONを保存」 (Save JSON) on screen. Drafts that cannot be restored and concurrent edits from another tab are not discarded automatically; from 「確認・修正」 (Review & fix) you can export and fix the original JSON and restore it into a different canvas. Data you no longer need can be removed from this device with 「削除」 (Delete) (this cannot be undone; maps already synced to the store remain). For details and regression verification, see [the save and REST protection fix record](docs/25_persistence_hardening.md).
 
-本番の Auth provider 連携は後続実装対象です。現在の Rust API は local personal mode、trusted header fallback、内部 signed token をサポートします。OIDC/JWKS 連携は未実装です。
+Production Auth provider integration is planned for later implementation. The current Rust API supports local personal mode, trusted header fallback, and internal signed tokens. OIDC/JWKS integration is not implemented.
 
-SSE更新通知も通常APIと同じBearerまたはtrusted subjectヘッダーで購読し、切断後は認証情報を再取得して接続します。desktopの現在マップ情報は画面のセッションID付きで報告・退出時にクリアし、10秒ごとの更新が30秒以上途絶えた場合やマップ削除後はMCPに返しません。
+SSE update notifications are subscribed with the same Bearer or trusted subject header as the regular API, and after a disconnect the client re-obtains credentials and reconnects. The desktop's current-map information is reported with the screen's session ID and cleared on exit; it is not returned to MCP when the 10-second updates have stopped for 30 seconds or more, or after the map is deleted.
 
-`VITE_IDEAMAP_DEV_AUTH_TOKEN` はブラウザ bundle に埋め込まれるため、本番用 token の置き場には使わないでください。本番では `configurePersistenceAuthTokenProvider(() => getSessionToken())` のように auth provider/session getter から token を渡す構成にしてください。
+`VITE_IDEAMAP_DEV_AUTH_TOKEN` is embedded in the browser bundle, so do not use it to hold production tokens. In production, pass the token from an auth provider/session getter, for example `configurePersistenceAuthTokenProvider(() => getSessionToken())`.
 
-ローカル MCP endpoint を手動確認する場合は、通常の `/v1` API 認証とは別に MCP 専用 token を設定します。MCP は server dev では既定で無効で、`MYBRAIN_MCP_ENABLED=true` のときだけ `POST /mcp` が登録されます。HTTP MCP client 向けに `initialize` / `notifications/initialized` / `ping` と tool calls に対応しています。
+To check the local MCP endpoint manually, set an MCP-specific token separate from the regular `/v1` API authentication. MCP is disabled by default in server dev, and `POST /mcp` is registered only when `MYBRAIN_MCP_ENABLED=true`. For HTTP MCP clients it supports `initialize` / `notifications/initialized` / `ping` and tool calls.
 
 ```bash
 MYBRAIN_MCP_ENABLED=true MYBRAIN_MCP_TOKEN=<local-mcp-token> npm run server:dev
@@ -155,30 +155,30 @@ curl -s http://localhost:8787/mcp \
   -d '{"jsonrpc":"2.0","id":"tools","method":"tools/list"}'
 ```
 
-MCP の有効化とクライアント設定は `docs/specs/mcp_server_setup.md`、LLM/MCP クライアント向けの呼び出し規約は `docs/specs/mcp_server_llm_guide.md` を参照してください。
-Claude Code に登録する MCP server name は `mybrain` を使ってください。
+For enabling MCP and configuring clients, see `docs/specs/mcp_server_setup.md`; for the calling conventions for LLM/MCP clients, see `docs/specs/mcp_server_llm_guide.md`.
+Use `mybrain` as the MCP server name when registering with Claude Code.
 
-SQLite のデータディレクトリと schema は Rust API が起動時に自動作成します。事前の DB 準備コマンドはありません。
+The Rust API creates the SQLite data directory and schema automatically at startup. There is no separate DB preparation command.
 
-既定の開発用接続先は `file:.data/ideamap.dev.db` で、相対パスは API を起動したディレクトリ（`npm run server:dev`／`make dev-server` ではリポジトリ直下）から解決されます。`.data/` は git 追跡対象外です。別の SQLite ファイルを使う場合は `DATABASE_URL=file:/absolute/path/to/ideamap.db` のように指定してください。
+The default development connection is `file:.data/ideamap.dev.db`; relative paths are resolved from the directory where the API was started (the repository root for `npm run server:dev` / `make dev-server`). `.data/` is not tracked by git. To use a different SQLite file, specify it as `DATABASE_URL=file:/absolute/path/to/ideamap.db`.
 
-デスクトップアプリを起動する場合:
+To start the desktop app:
 
 ```bash
 npm run desktop:dev
 ```
 
-desktop mode では Tauri がローカルAPIを既定で `http://127.0.0.1:48787` に起動し、SQLite DB は OS の app data directory 配下に置かれます。`48787` が使用中の場合だけ動的ポートへ fallback します。MCP は desktop 起動時に既定で有効化され、起動ごとの local token が runtime config に渡されます。固定 token で外部クライアントから接続する場合は `MYBRAIN_MCP_TOKEN=<token>`、ポートを変える場合は `MYBRAIN_DESKTOP_API_PORT=<port>` を指定してください。無効化したい場合は `MYBRAIN_MCP_ENABLED=false` を指定してください。
+In desktop mode, Tauri starts the local API at `http://127.0.0.1:48787` by default, and the SQLite DB is placed under the OS app data directory. It falls back to a dynamic port only when `48787` is in use. MCP is enabled by default when the desktop app starts, and a per-launch local token is passed to the runtime config. To connect from an external client with a fixed token, set `MYBRAIN_MCP_TOKEN=<token>`; to change the port, set `MYBRAIN_DESKTOP_API_PORT=<port>`. To disable MCP, set `MYBRAIN_MCP_ENABLED=false`.
 
-内部向けの desktop packaged build:
+Internal desktop packaged build:
 
 ```bash
 npm run desktop:build
 ```
 
-この build は `apps/server-rs` の release binary と `apps/web` の production build を作成し、Tauri bundle resources に local API sidecar を同梱します。macOS/Linux では `server-rs/ideamap-server`、Windows では `server-rs/ideamap-server.exe` が bundle 内の起動対象です。macOS の既定 internal smoke build は `.app` bundle までに限定し、DMG は `npm --workspace apps/desktop exec tauri build -- --bundles dmg` で外部配布 gate として明示的に作成します。Windows の smoke build は Windows 実機または Windows CI 上で実行し、`IDEAMAP_DESKTOP_API_BIN` を使わずに packaged app が起動することを確認してください。外部配布は macOS signing/notarization と Windows installer/code-signing readiness が通るまで release gate で止めます。
+This build creates the release binary of `apps/server-rs` and the production build of `apps/web`, and bundles the local API sidecar into the Tauri bundle resources. On macOS/Linux the launch target inside the bundle is `server-rs/ideamap-server`, and on Windows it is `server-rs/ideamap-server.exe`. The default internal smoke build on macOS stops at the `.app` bundle; the DMG is created explicitly as the external distribution gate with `npm --workspace apps/desktop exec tauri build -- --bundles dmg`. Run the Windows smoke build on a real Windows machine or Windows CI, and confirm that the packaged app starts without using `IDEAMAP_DESKTOP_API_BIN`. External distribution is held at the release gate until macOS signing/notarization and Windows installer/code-signing readiness pass.
 
-検証コマンド:
+Verification commands:
 
 ```bash
 npm --workspace apps/web run build:wasm
@@ -189,35 +189,35 @@ python3 -m json.tool package_manifest.json
 python3 -m json.tool apps/web/design_tokens.json
 ```
 
-`build:wasm` はキャンバス自動整列の Rust/Wasm バイナリを更新するための任意コマンドです。通常のフロントエンド build は生成済み Wasm と TypeScript fallback で動作します。
+`build:wasm` is an optional command for updating the Rust/Wasm binary for canvas auto-layout. The regular frontend build works with the pre-generated Wasm and the TypeScript fallback.
 
-### iOS アプリ
+### iOS app
 
-`apps/ios/` に SwiftUI ネイティブの iOS / iPadOS 17+ クライアントがあります（[apps/ios/README.md](apps/ios/README.md)、設計は [docs/ios/](docs/ios/architecture.md)、[ADR-0005](docs/architecture/decisions/0005-ios-native-client.md)）。既存 API（`apps/server-rs`）に Bearer トークンで接続し、端末内保存＋DB 同期で編集します。UI 以外のロジックは Swift パッケージ `apps/ios/MyBrainKit` にあり、macOS / Linux でテストできます。`make verify` は Swift があれば iOS テストも実行し、CI（`.github/workflows/verify.yml`）は常に実行します。
+`apps/ios/` contains a native SwiftUI iOS / iPadOS 17+ client ([apps/ios/README.md](apps/ios/README.md); design in [docs/ios/](docs/ios/architecture.md); [ADR-0005](docs/architecture/decisions/0005-ios-native-client.md)). It connects to the existing API (`apps/server-rs`) with a Bearer token and edits with on-device storage + DB sync. Non-UI logic lives in the Swift package `apps/ios/MyBrainKit` and can be tested on macOS / Linux. `make verify` also runs the iOS tests when Swift is available, and CI (`.github/workflows/verify.yml`) always runs them.
 
 ```bash
-cd apps/ios/MyBrainKit && swift test            # ロジック（Linux 可）
-sh apps/ios/scripts/run_integration_tests.sh    # 実 API との契約テスト込み
-make check-ios-parity                           # Web 実装から生成するパリティ fixture が最新か確認
-open apps/ios/MyBrain.xcodeproj                 # アプリ（macOS + Xcode 15 以上）
+cd apps/ios/MyBrainKit && swift test            # logic (works on Linux)
+sh apps/ios/scripts/run_integration_tests.sh    # includes contract tests against the real API
+make check-ios-parity                           # check that the parity fixtures generated from the web implementation are up to date
+open apps/ios/MyBrain.xcodeproj                 # app (macOS + Xcode 15 or later)
 ```
 
-## 推奨の読み順
+## Recommended reading order
 
-1. `docs/00_executive_summary.md` で全体像を確認
-2. `docs/22_domain_language.md` で「思考実験を育てる」ための用語を確認
-3. `docs/02_mvp_scope.md` でMVP範囲を確認
-4. `docs/03_ux_flows.md` と `docs/04_ui_design_spec.md` で体験・画面を確認
-5. `docs/05_mindmap_interaction_spec.md` と `docs/06_ai_experience_spec.md` でコア仕様を確認
-6. `docs/07_information_architecture_data_model.md`、`docs/08_technical_architecture.md`、`docs/13_implementation_handoff.md` で現在の実装構成を確認
-7. `docs/14_alpha_test_plan.md` と `docs/15_alpha_observation_template.md` でAlpha実験を実施
-8. Alpha No-Go後は `docs/17_v0_1_ux_repair_charter.md`、`docs/19_v0_1_alpha_retest_readiness_kit.md`、`docs/20_v0_1_alpha_retest_evidence_log.md` でリテストを管理
+1. `docs/00_executive_summary.md` for the overall picture
+2. `docs/22_domain_language.md` for the terminology of "growing thought experiments"
+3. `docs/02_mvp_scope.md` for the MVP scope
+4. `docs/03_ux_flows.md` and `docs/04_ui_design_spec.md` for the experience and screens
+5. `docs/05_mindmap_interaction_spec.md` and `docs/06_ai_experience_spec.md` for the core specs
+6. `docs/07_information_architecture_data_model.md`, `docs/08_technical_architecture.md`, and `docs/13_implementation_handoff.md` for the current implementation structure
+7. `docs/14_alpha_test_plan.md` and `docs/15_alpha_observation_template.md` to run the Alpha experiment
+8. After the Alpha No-Go, manage the retest with `docs/17_v0_1_ux_repair_charter.md`, `docs/19_v0_1_alpha_retest_readiness_kit.md`, and `docs/20_v0_1_alpha_retest_evidence_log.md`
 
-## 重要な設計方針
+## Key design principles
 
-- **マインドマップを作るサービスではなく、思考実験を育てるサービス** として設計する。
-- AIへの接点は外部エージェントからの **MCP 経由**(`POST /mcp` のツール群)で、サーバ側で検証されたうえで確定マップデータに反映される。フロントエンド内に AI クライアントやゴースト候補の機構は持たない。
-- UIは中央キャンバスを主役にし、右パネルは「詳細情報」ではなく **思考パネル** とする。
-- MVPでは共同編集やスライド自動生成を後回しにし、**1人のユーザーがアイデアを実験計画まで進める体験** に集中する。
+- Design it **not as a service for making mind maps, but as a service for growing thought experiments**.
+- The touchpoint with AI is **via MCP** from external agents (the tools at `POST /mcp`); changes are validated server-side and then reflected in confirmed map data. The frontend has no AI client and no ghost candidate mechanism.
+- The UI makes the central canvas the protagonist, and the right panel is a **Thinking Panel**, not "details".
+- The MVP postpones collaborative editing and automatic slide generation, and focuses on **the experience of one user taking an idea all the way to an experiment plan**.
 
-生成日: 2026-06-16
+Generated: 2026-06-16
