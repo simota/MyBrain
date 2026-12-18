@@ -4,9 +4,10 @@ use crate::{
     models::{
         enum_value, validate_len, validate_local_id, validate_markdown, ImportLocalDraftRequest,
         LocalConnection, LocalIdeaMapDraft, LocalNode, LocalNodeComment, LocalNodePosition,
-        NodeMarkdownContent, PersistedMapDocument, DEFAULT_PROMPT_ACTION, MAX_COMMENT_BYTES,
-        MAX_DESCRIPTION_CHARS, MAX_ICON_CHARS, MAX_ID_CHARS, MAX_LABEL_CHARS, MAX_MARKDOWN_BYTES,
-        MAX_SUBITEMS, MAX_TITLE_CHARS, NODE_TONES, NODE_TYPES, PROMPT_ACTIONS,
+        NodeMarkdownContent, PersistedMapDocument, DEFAULT_PROMPT_ACTION, MAX_COMMENTS,
+        MAX_COMMENT_BYTES, MAX_CONNECTIONS, MAX_DESCRIPTION_CHARS, MAX_ICON_CHARS, MAX_ID_CHARS,
+        MAX_LABEL_CHARS, MAX_MARKDOWN_BYTES, MAX_NODES, MAX_SUBITEMS, MAX_TITLE_CHARS, NODE_TONES,
+        NODE_TYPES, PROMPT_ACTIONS,
     },
 };
 use axum::{
@@ -25,13 +26,9 @@ use std::{
 };
 use uuid::Uuid;
 
-const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
-const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
-    "2025-11-25",
-    "2025-06-18",
-    DEFAULT_PROTOCOL_VERSION,
-    "2024-11-05",
-];
+// Newest first: an unsupported or missing request falls back to the first entry. 2025-03-26 is
+// not offered because it obliges servers to accept JSON-RPC batches, which this server rejects.
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2024-11-05"];
 const REQUEST_LIMIT: usize = 100_000;
 // Per-call write caps, advertised in the tool schemas and the schema catalog.
 const MAX_NODES_PER_CALL: usize = 30;
@@ -39,6 +36,10 @@ const MAX_EDGES_PER_CALL: usize = 60;
 const MAX_COMMENTS_PER_CALL: usize = 30;
 const MCP_COMMENTER_LABEL: &str = "MCP AI";
 const MCP_COMMENT_SCOPE: &str = "mcp";
+// An agent's own name is stored as `MCP AI (<name>)`, which must still fit the comment label limit.
+const MAX_AGENT_NAME_CHARS: usize = MAX_LABEL_CHARS - "MCP AI ()".len();
+// Longest serde message echoed back to the caller in a schema error.
+const MAX_REASON_CHARS: usize = 300;
 const DEFAULT_SCOPES: &[&str] = &[
     "maps:read",
     "maps:write",
@@ -63,8 +64,9 @@ pub struct McpState {
     pub desktop_current_map_context: Arc<Mutex<Option<Value>>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct JsonRpcRequest {
+    /// `None` when the message has no `id` member: a notification, which is never answered.
     id: Option<Value>,
     method: String,
     params: Option<Value>,
@@ -260,21 +262,41 @@ pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: B
         return crate::not_found_problem(&headers, "/mcp");
     };
     if !authorized(&headers, &runtime.token) {
-        return json_error_response(StatusCode::UNAUTHORIZED, None, -32001, "MCP_AUTH_REQUIRED");
+        return json_error_response(
+            StatusCode::UNAUTHORIZED,
+            Value::Null,
+            RpcError::new(-32001, "MCP_AUTH_REQUIRED"),
+        );
     }
     if body.len() > REQUEST_LIMIT {
         return json_error_response(
             StatusCode::PAYLOAD_TOO_LARGE,
-            None,
-            -32002,
-            "MCP_PAYLOAD_TOO_LARGE",
+            Value::Null,
+            RpcError::new(-32002, "MCP_PAYLOAD_TOO_LARGE"),
         );
     }
-    let request: JsonRpcRequest = match serde_json::from_slice::<JsonRpcRequest>(&body) {
-        Ok(request) if !request.method.trim().is_empty() && request.method.len() <= 80 => request,
-        _ => {
-            return json_error_response(StatusCode::BAD_REQUEST, None, -32600, "MCP_SCHEMA_INVALID")
+    let Ok(message) = serde_json::from_slice::<Value>(&body) else {
+        return json_error_response(
+            StatusCode::BAD_REQUEST,
+            Value::Null,
+            RpcError::new(-32700, "Parse error"),
+        );
+    };
+    let request = match parse_request(message) {
+        Ok(request) => request,
+        Err(reason) => {
+            return json_error_response(
+                StatusCode::BAD_REQUEST,
+                Value::Null,
+                RpcError::new(-32600, "Invalid Request").with_data(json!({ "reason": reason })),
+            )
         }
+    };
+    // Notifications are accepted and never executed: this stateless server has nothing to update
+    // for `notifications/initialized` or `notifications/cancelled`, and a write must never run
+    // without a response that reports its outcome.
+    let Some(id) = request.id.clone() else {
+        return StatusCode::ACCEPTED.into_response();
     };
     match dispatch(
         &state.db,
@@ -283,13 +305,35 @@ pub async fn post_mcp(State(state): State<McpState>, headers: HeaderMap, body: B
         &runtime,
         &request,
     ) {
-        Ok(Some(result)) => Json(
-            json!({ "jsonrpc": "2.0", "id": request.id.unwrap_or(Value::Null), "result": result }),
-        )
-        .into_response(),
-        Ok(None) => StatusCode::ACCEPTED.into_response(),
-        Err(error) => json_error_response(error.status, request.id, error.code, &error.message),
+        Ok(result) => Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response(),
+        Err(error) => json_error_response(StatusCode::OK, id, error),
     }
+}
+
+/// Checks the JSON-RPC 2.0 envelope. The error text names the defect, never the offending value.
+fn parse_request(message: Value) -> Result<JsonRpcRequest, &'static str> {
+    let mut object = match message {
+        Value::Object(object) => object,
+        Value::Array(_) => return Err("batch requests are not supported"),
+        _ => return Err("the message must be a JSON object"),
+    };
+    if object.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return Err("jsonrpc must be \"2.0\"");
+    }
+    let method = match object.remove("method") {
+        Some(Value::String(method)) if !method.trim().is_empty() && method.len() <= 80 => method,
+        _ => return Err("method must be a non-empty string of at most 80 bytes"),
+    };
+    let id = match object.remove("id") {
+        None => None,
+        Some(id @ (Value::String(_) | Value::Number(_))) => Some(id),
+        Some(_) => return Err("id must be a string or a number"),
+    };
+    Ok(JsonRpcRequest {
+        id,
+        method,
+        params: object.remove("params"),
+    })
 }
 
 fn dispatch(
@@ -298,38 +342,41 @@ fn dispatch(
     desktop_current_map_context: &Arc<Mutex<Option<Value>>>,
     runtime: &McpRuntime,
     request: &JsonRpcRequest,
-) -> Result<Option<Value>, McpError> {
+) -> Result<Value, RpcError> {
     match request.method.as_str() {
-        "initialize" => Ok(Some(initialize_result(request.params.as_ref()))),
-        "notifications/initialized" => Ok(None),
-        "ping" => Ok(Some(json!({}))),
-        "tools/list" => Ok(Some(
-            json!({ "tools": tools().into_iter().map(|tool| json!({
+        "initialize" => Ok(initialize_result(request.params.as_ref())),
+        // Only reached when a client sends it with an id; answer instead of leaving it hanging.
+        "notifications/initialized" | "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({ "tools": tools().into_iter().map(|tool| json!({
             "name": tool.name,
             "description": tool.description,
             "inputSchema": tool.input_schema
-        })).collect::<Vec<_>>() }),
-        )),
+        })).collect::<Vec<_>>() })),
         "tools/call" => {
-            let call: ToolCall =
-                serde_json::from_value(request.params.clone().unwrap_or(Value::Null))
-                    .map_err(|_| McpError::schema())?;
+            let call: ToolCall = serde_json::from_value(
+                request.params.clone().unwrap_or(Value::Null),
+            )
+            .map_err(|_| {
+                RpcError::new(-32602, "Invalid params").with_data(json!({
+                    "error_code": "MCP_SCHEMA_INVALID",
+                    "reason": "params must be an object with a string name and optional arguments"
+                }))
+            })?;
             let args = tool_arguments(call.arguments);
-            let result = call_tool(
+            match call_tool(
                 db,
                 events,
                 desktop_current_map_context,
                 runtime,
                 &call.name,
                 args,
-            )?;
-            Ok(Some(tool_call_result(result)))
+            ) {
+                Ok(result) => Ok(tool_call_result(result)),
+                Err(McpError::Tool(failure)) => Ok(tool_error_result(failure)),
+                Err(McpError::Protocol(error)) => Err(error),
+            }
         }
-        _ => Err(McpError::new(
-            StatusCode::NOT_FOUND,
-            -32601,
-            "MCP_TOOL_NOT_FOUND",
-        )),
+        _ => Err(RpcError::new(-32601, "Method not found")),
     }
 }
 
@@ -342,10 +389,9 @@ fn call_tool(
     args: Value,
 ) -> Result<Value, McpError> {
     let Some(definition) = tools().into_iter().find(|tool| tool.name == name) else {
-        return Err(McpError::new(
-            StatusCode::NOT_FOUND,
-            -32601,
-            "MCP_TOOL_NOT_FOUND",
+        return Err(McpError::Protocol(
+            RpcError::new(-32602, "Unknown tool")
+                .with_data(json!({ "error_code": "MCP_TOOL_NOT_FOUND" })),
         ));
     };
     require_scope(runtime, definition.scope)?;
@@ -396,7 +442,7 @@ fn call_tool(
             let markdown = db
                 .export_markdown(&runtime.subject, &parsed.map_id)
                 .map_err(McpError::internal)?
-                .ok_or_else(resource_not_found)?;
+                .ok_or_else(map_not_found)?;
             Ok(json!({ "mapId": parsed.map_id, "markdown": markdown }))
         }
         "get_usage_guide" => {
@@ -410,8 +456,11 @@ fn call_tool(
                 "inputConventions": [
                     "Tool arguments use camelCase field names.",
                     "Do not send persisted DB/API read fields such as local_id, parent_id, source_node_id, or target_node_id as write arguments.",
-                    "For new nodes, set nodes[].id to a stable local id and nodes[].parentId to another new node id or root. A nodes[].id already on the map or repeated in the call is rejected.",
-                    "For new edges, use edges[].sourceNodeId and edges[].targetNodeId."
+                    "For new nodes, set nodes[].id to a stable local id. nodes[].parentId names an existing node (its local id or its get_map id) or another node of the same call, in any order; without it the node goes under the root node. A nodes[].id already on the map or repeated in the call is rejected.",
+                    "nodes[].type \"root\" is reserved for the map's root node.",
+                    "For new edges, use edges[].sourceNodeId and edges[].targetNodeId.",
+                    "Comments written through MCP are always scope \"mcp\"; commenterLabel names the agent and is stored as \"MCP AI (<name>)\".",
+                    "A failed tool call returns isError: true with structuredContent.error_code and a reason; a conflict returns status \"conflict\" with current_revision."
                 ],
                 "tools": tools().into_iter().map(|tool| json!({
                     "name": tool.name,
@@ -424,6 +473,9 @@ fn call_tool(
                     "nodesPerWriteCall": MAX_NODES_PER_CALL,
                     "edgesPerWriteCall": MAX_EDGES_PER_CALL,
                     "commentsPerWriteCall": MAX_COMMENTS_PER_CALL,
+                    "nodesPerMap": MAX_NODES,
+                    "edgesPerMap": MAX_CONNECTIONS,
+                    "commentsPerMap": MAX_COMMENTS,
                     "markdownBytesPerNode": MAX_MARKDOWN_BYTES,
                     "commentBytes": MAX_COMMENT_BYTES,
                     "parsedRequestBodyBytes": REQUEST_LIMIT
@@ -451,14 +503,19 @@ fn call_tool(
         }
         "add_nodes_from_ai_session" => {
             let parsed: AddNodesArgs = parse_args(args)?;
-            let Some(document) =
-                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
-            else {
-                return save_result(SaveResult::Conflict, json!({}));
-            };
+            let document =
+                match load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)? {
+                    Ok(document) => document,
+                    Err(current) => return Ok(conflict_result(&parsed.map_id, current)),
+                };
             let mut draft = document_to_draft(&document);
-            let id_map =
-                append_nodes_and_edges(&mut draft, parsed.nodes, parsed.edges.unwrap_or_default())?;
+            let node_ids = append_nodes_and_edges(
+                &mut draft,
+                parsed.nodes,
+                parsed.edges.unwrap_or_default(),
+                &local_ids_by_db_id(&document),
+            )?;
+            check_draft(&draft)?;
             let saved = db
                 .save_map(
                     &runtime.subject,
@@ -467,29 +524,29 @@ fn call_tool(
                     Some(parsed.expected_revision),
                 )
                 .map_err(McpError::invalid_or_internal)?;
-            let result = save_result(
+            finish_save(
+                db,
+                runtime,
+                events,
+                &parsed.map_id,
                 saved,
-                json!({ "node_ids": id_map.values().cloned().collect::<Vec<_>>() }),
-            )?;
-            publish_saved(events, &result, "mcp:add_nodes_from_ai_session");
-            Ok(result)
+                json!({ "node_ids": node_ids }),
+                "mcp:add_nodes_from_ai_session",
+            )
         }
         "upsert_node_markdown" => {
             let parsed: UpsertMarkdownArgs = parse_args(args)?;
-            validate_markdown(&parsed.markdown_body).map_err(|_| McpError::schema())?;
-            let Some(document) =
-                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
-            else {
-                return save_result(SaveResult::Conflict, json!({}));
-            };
+            validate_markdown(&parsed.markdown_body)
+                .map_err(|_| markdown_too_long("markdownBody"))?;
+            let document =
+                match load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)? {
+                    Ok(document) => document,
+                    Err(current) => return Ok(conflict_result(&parsed.map_id, current)),
+                };
             let mut draft = document_to_draft(&document);
             let local_id = find_local_node_id(&document, &parsed.node_id)?;
             let node_id = {
-                let node = draft
-                    .nodes
-                    .iter_mut()
-                    .find(|node| node.id == local_id)
-                    .ok_or_else(resource_not_found)?;
+                let node = draft_node(&mut draft, &local_id)?;
                 node.markdown_content = Some(NodeMarkdownContent {
                     body: parsed.markdown_body,
                     updated_at: now_rfc3339(),
@@ -504,61 +561,41 @@ fn call_tool(
                     Some(parsed.expected_revision),
                 )
                 .map_err(McpError::invalid_or_internal)?;
-            let result = save_result(saved, json!({ "node_id": node_id }))?;
-            publish_saved(events, &result, "mcp:upsert_node_markdown");
-            Ok(result)
+            finish_save(
+                db,
+                runtime,
+                events,
+                &parsed.map_id,
+                saved,
+                json!({ "node_id": node_id }),
+                "mcp:upsert_node_markdown",
+            )
         }
         "update_node_fields" => {
             let parsed: UpdateNodeFieldsArgs = parse_args(args)?;
             if !parsed.has_updates() {
-                return Err(McpError::schema());
+                return Err(McpError::invalid(
+                    "arguments",
+                    "name at least one field to update or clear",
+                ));
             }
             validate_node_field_args(&parsed)?;
-            let map_id = parsed.map_id.clone();
-            let expected_revision = parsed.expected_revision;
-            let Some(document) =
-                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
-            else {
-                return save_result(SaveResult::Conflict, json!({}));
-            };
+            let document =
+                match load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)? {
+                    Ok(document) => document,
+                    Err(current) => return Ok(conflict_result(&parsed.map_id, current)),
+                };
             let mut draft = document_to_draft(&document);
             let local_id = find_local_node_id(&document, &parsed.node_id)?;
             let node_id = {
-                let node = draft
-                    .nodes
-                    .iter_mut()
-                    .find(|node| node.id == local_id)
-                    .ok_or_else(resource_not_found)?;
+                let node = draft_node(&mut draft, &local_id)?;
                 apply_node_field_updates(node, &parsed);
+                if node.parent_id.is_some() && node.r#type.as_deref() == Some("root") {
+                    return Err(root_type_reserved("type"));
+                }
                 node.id.clone()
             };
-            crate::models::validate_draft(&draft).map_err(|_| McpError::schema())?;
-            let saved = db
-                .save_map(&runtime.subject, &map_id, &draft, Some(expected_revision))
-                .map_err(McpError::invalid_or_internal)?;
-            let result = save_result(saved, json!({ "node_id": node_id }))?;
-            publish_saved(events, &result, "mcp:update_node_fields");
-            Ok(result)
-        }
-        "update_node_position" => {
-            let parsed: UpdateNodePositionArgs = parse_args(args)?;
-            let Some(document) =
-                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
-            else {
-                return save_result(SaveResult::Conflict, json!({}));
-            };
-            let mut draft = document_to_draft(&document);
-            let local_id = find_local_node_id(&document, &parsed.node_id)?;
-            let node_id = {
-                let node = draft
-                    .nodes
-                    .iter_mut()
-                    .find(|node| node.id == local_id)
-                    .ok_or_else(resource_not_found)?;
-                node.position = parsed.position;
-                node.id.clone()
-            };
-            crate::models::validate_draft(&draft).map_err(|_| McpError::schema())?;
+            check_draft(&draft)?;
             let saved = db
                 .save_map(
                     &runtime.subject,
@@ -567,26 +604,73 @@ fn call_tool(
                     Some(parsed.expected_revision),
                 )
                 .map_err(McpError::invalid_or_internal)?;
-            let result = save_result(saved, json!({ "node_id": node_id }))?;
-            publish_saved(events, &result, "mcp:update_node_position");
-            Ok(result)
+            finish_save(
+                db,
+                runtime,
+                events,
+                &parsed.map_id,
+                saved,
+                json!({ "node_id": node_id }),
+                "mcp:update_node_fields",
+            )
+        }
+        "update_node_position" => {
+            let parsed: UpdateNodePositionArgs = parse_args(args)?;
+            let document =
+                match load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)? {
+                    Ok(document) => document,
+                    Err(current) => return Ok(conflict_result(&parsed.map_id, current)),
+                };
+            let mut draft = document_to_draft(&document);
+            let local_id = find_local_node_id(&document, &parsed.node_id)?;
+            let node_id = {
+                let node = draft_node(&mut draft, &local_id)?;
+                node.position = parsed.position;
+                node.id.clone()
+            };
+            check_draft(&draft)?;
+            let saved = db
+                .save_map(
+                    &runtime.subject,
+                    &parsed.map_id,
+                    &draft,
+                    Some(parsed.expected_revision),
+                )
+                .map_err(McpError::invalid_or_internal)?;
+            finish_save(
+                db,
+                runtime,
+                events,
+                &parsed.map_id,
+                saved,
+                json!({ "node_id": node_id }),
+                "mcp:update_node_position",
+            )
         }
         "add_node_comment" => {
             let parsed: AddCommentArgs = parse_args(args)?;
-            let Some(document) =
-                load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)?
-            else {
-                return save_result(SaveResult::Conflict, json!({}));
-            };
+            validate_comment_body("body", &parsed.body)?;
+            let commenter_label = mcp_commenter_label("commenterLabel", parsed.commenter_label)?;
+            require_mcp_scope("scope", parsed.scope.as_deref())?;
+            let document =
+                match load_map_for_write(db, runtime, &parsed.map_id, parsed.expected_revision)? {
+                    Ok(document) => document,
+                    Err(current) => return Ok(conflict_result(&parsed.map_id, current)),
+                };
             let mut draft = document_to_draft(&document);
+            if draft.node_comments.len() >= MAX_COMMENTS {
+                return Err(McpError::limit(
+                    "body",
+                    format!("the map already has the maximum of {MAX_COMMENTS} comments"),
+                ));
+            }
             let local_id = find_local_node_id(&document, &parsed.node_id)?;
             let comment_id = unique_comment_id(&draft, "");
             draft.node_comments.push(mcp_comment(
                 comment_id.clone(),
                 local_id,
                 parsed.body,
-                parsed.commenter_label,
-                parsed.scope,
+                commenter_label,
             ));
             let saved = db
                 .save_map(
@@ -596,15 +680,17 @@ fn call_tool(
                     Some(parsed.expected_revision),
                 )
                 .map_err(McpError::invalid_or_internal)?;
-            let result = save_result(saved, json!({ "comment_id": comment_id }))?;
-            publish_saved(events, &result, "mcp:add_node_comment");
-            Ok(result)
+            finish_save(
+                db,
+                runtime,
+                events,
+                &parsed.map_id,
+                saved,
+                json!({ "comment_id": comment_id }),
+                "mcp:add_node_comment",
+            )
         }
-        _ => Err(McpError::new(
-            StatusCode::NOT_FOUND,
-            -32601,
-            "MCP_TOOL_NOT_FOUND",
-        )),
+        _ => unreachable!("every tool in tools() has a branch"),
     }
 }
 
@@ -710,10 +796,17 @@ fn write_tool_schema(name: &str) -> Value {
     // the description.
     let markdown = json!({"type": "string", "maxLength": MAX_MARKDOWN_BYTES, "description": format!("Markdown body; at most {MAX_MARKDOWN_BYTES} UTF-8 bytes.")});
     let body = json!({"type": "string", "minLength": 1, "maxLength": MAX_COMMENT_BYTES, "description": format!("Comment body; at most {MAX_COMMENT_BYTES} UTF-8 bytes.")});
+    let child_types = NODE_TYPES
+        .iter()
+        .filter(|value| **value != "root")
+        .collect::<Vec<_>>();
+    let parent_id = json!({"type": "string", "minLength": 1, "maxLength": MAX_ID_CHARS, "description": "An existing node (local id or get_map id) or another node of this call. Omitted: the root node."});
+    let commenter_label = json!({"type": "string", "minLength": 1, "maxLength": MAX_AGENT_NAME_CHARS, "description": "The agent's name; stored as \"MCP AI (<name>)\"."});
+    let scope = json!({"type": "string", "enum": [MCP_COMMENT_SCOPE], "description": "Comments written through MCP are always scope \"mcp\"."});
     let nodes = json!({"type": "array", "maxItems": MAX_NODES_PER_CALL, "items": {
         "type": "object", "additionalProperties": false, "required": ["label"], "properties": {
-            "id": id, "parentId": id, "label": label,
-            "type": {"type": "string", "enum": NODE_TYPES},
+            "id": id, "parentId": parent_id, "label": label,
+            "type": {"type": "string", "enum": child_types},
             "description": {"type": "string", "maxLength": MAX_DESCRIPTION_CHARS}, "markdownBody": markdown
         }
     }});
@@ -723,7 +816,7 @@ fn write_tool_schema(name: &str) -> Value {
     }});
     let comments = json!({"type": "array", "maxItems": MAX_COMMENTS_PER_CALL, "items": {
         "type": "object", "additionalProperties": false, "required": ["nodeId", "body"],
-        "properties": {"id": id, "nodeId": id, "body": body, "commenterLabel": label, "scope": id}
+        "properties": {"id": id, "nodeId": id, "body": body, "commenterLabel": commenter_label, "scope": scope}
     }});
     let (required, properties) = match name {
         "create_map_from_ai_session" => (
@@ -750,7 +843,7 @@ fn write_tool_schema(name: &str) -> Value {
         "add_node_comment" => (
             vec!["mapId", "nodeId", "expectedRevision", "body"],
             json!({
-                "mapId": {"type": "string", "format": "uuid"}, "nodeId": id, "expectedRevision": {"type": "integer", "minimum": 1}, "body": body, "commenterLabel": label, "scope": id
+                "mapId": {"type": "string", "format": "uuid"}, "nodeId": id, "expectedRevision": {"type": "integer", "minimum": 1}, "body": body, "commenterLabel": commenter_label, "scope": scope
             }),
         ),
         _ => unreachable!("unknown write tool"),
@@ -843,7 +936,7 @@ fn initialize_result(params: Option<&Value>) -> Value {
         .filter(|value| !value.is_empty());
     let protocol_version = requested
         .filter(|value| SUPPORTED_PROTOCOL_VERSIONS.contains(value))
-        .unwrap_or(DEFAULT_PROTOCOL_VERSION);
+        .unwrap_or(SUPPORTED_PROTOCOL_VERSIONS[0]);
     json!({ "protocolVersion": protocol_version, "capabilities": { "tools": {} }, "serverInfo": { "name": "mybrain", "title": "MyBrain", "version": "0.1.0" } })
 }
 
@@ -862,24 +955,52 @@ fn tool_call_result(result: Value) -> Value {
     json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&result).unwrap_or_else(|_| "{}".to_string()) }], "structuredContent": result })
 }
 
+/// A tool that ran and failed answers with a result the model can read and act on, not with a
+/// JSON-RPC error: Streamable HTTP clients surface those as transport failures.
+fn tool_error_result(failure: ToolFailure) -> Value {
+    let text = match &failure.field {
+        Some(field) => format!("{}: {field}: {}", failure.error_code, failure.reason),
+        None => format!("{}: {}", failure.error_code, failure.reason),
+    };
+    let mut structured = json!({ "error_code": failure.error_code, "reason": failure.reason });
+    if let Some(field) = failure.field {
+        structured["field"] = json!(field);
+    }
+    json!({ "content": [{ "type": "text", "text": text }], "isError": true, "structuredContent": structured })
+}
+
 fn parse_args<T: for<'de> serde::Deserialize<'de>>(args: Value) -> Result<T, McpError> {
-    serde_json::from_value(args).map_err(|_| McpError::schema())
+    serde_json::from_value(args).map_err(|error| {
+        let reason = error.to_string();
+        let reason = match reason.char_indices().nth(MAX_REASON_CHARS) {
+            Some((end, _)) => format!("{}…", &reason[..end]),
+            None => reason,
+        };
+        McpError::invalid("arguments", reason)
+    })
 }
 
 fn empty_args(args: &Value) -> Result<(), McpError> {
     if args.as_object().is_some_and(|object| object.is_empty()) {
         Ok(())
     } else {
-        Err(McpError::schema())
+        Err(McpError::invalid(
+            "arguments",
+            "this tool takes no arguments",
+        ))
     }
 }
 
 fn require_scope(runtime: &McpRuntime, scope: &str) -> Result<(), McpError> {
-    runtime
-        .scopes
-        .contains(scope)
-        .then_some(())
-        .ok_or_else(|| McpError::new(StatusCode::FORBIDDEN, -32003, "MCP_CAPABILITY_DENIED"))
+    if runtime.scopes.contains(scope) {
+        Ok(())
+    } else {
+        Err(McpError::tool(
+            "MCP_CAPABILITY_DENIED",
+            None,
+            format!("this connection lacks the {scope} scope"),
+        ))
+    }
 }
 
 fn load_map_or_throw(
@@ -889,28 +1010,74 @@ fn load_map_or_throw(
 ) -> Result<PersistedMapDocument, McpError> {
     db.get_map(&runtime.subject, map_id)
         .map_err(McpError::internal)?
-        .ok_or_else(resource_not_found)
+        .ok_or_else(map_not_found)
 }
 
 // Write tools rebuild the whole draft from the copy they load, so the save must be bound to that
 // copy's revision: checking expectedRevision only at save time would let a draft built from an
-// older revision overwrite a newer one. A mismatch is reported as a conflict.
+// older revision overwrite a newer one. A mismatch is reported as a conflict carrying the current
+// revision (`Err`).
 fn load_map_for_write(
     db: &Db,
     runtime: &McpRuntime,
     map_id: &str,
     expected_revision: i64,
-) -> Result<Option<PersistedMapDocument>, McpError> {
+) -> Result<Result<PersistedMapDocument, i64>, McpError> {
     let document = load_map_or_throw(db, runtime, map_id)?;
-    Ok((document.map.summary.revision == expected_revision).then_some(document))
+    let current = document.map.summary.revision;
+    Ok(if current == expected_revision {
+        Ok(document)
+    } else {
+        Err(current)
+    })
 }
 
-fn resource_not_found() -> McpError {
-    McpError::new(StatusCode::NOT_FOUND, -32004, "MCP_RESOURCE_NOT_FOUND")
+fn conflict_result(map_id: &str, current_revision: i64) -> Value {
+    json!({ "status": "conflict", "map_id": map_id, "current_revision": current_revision })
+}
+
+fn map_not_found() -> McpError {
+    McpError::tool(
+        "MCP_RESOURCE_NOT_FOUND",
+        Some("mapId"),
+        "no map with this id exists (or it was deleted)",
+    )
+}
+
+fn markdown_too_long(field: &str) -> McpError {
+    McpError::limit(
+        field,
+        format!("must be at most {MAX_MARKDOWN_BYTES} UTF-8 bytes"),
+    )
+}
+
+fn root_type_reserved(field: &str) -> McpError {
+    McpError::invalid(
+        field,
+        "\"root\" is reserved for the map's root node; give a child node another type",
+    )
+}
+
+/// Runs the server-side draft validation before a save so a failure carries its reason.
+fn check_draft(draft: &LocalIdeaMapDraft) -> Result<(), McpError> {
+    crate::models::validate_draft(draft).map_err(McpError::invalid_or_internal)
 }
 
 fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
-    validate_len(&input.title, 1, MAX_TITLE_CHARS).map_err(|_| McpError::schema())?;
+    validate_len(&input.title, 1, MAX_TITLE_CHARS).map_err(|_| {
+        McpError::invalid("title", format!("must be 1-{MAX_TITLE_CHARS} characters"))
+    })?;
+    if let Some(root) = &input.root {
+        validate_len(&root.label, 1, MAX_LABEL_CHARS).map_err(|_| {
+            McpError::invalid(
+                "root.label",
+                format!("must be 1-{MAX_LABEL_CHARS} characters"),
+            )
+        })?;
+        if let Some(body) = root.markdown_body.as_deref() {
+            validate_markdown(body).map_err(|_| markdown_too_long("root.markdownBody"))?;
+        }
+    }
     let root_id = "root".to_string();
     let root_label = input
         .root
@@ -951,6 +1118,7 @@ fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
         &mut draft,
         input.nodes.unwrap_or_default(),
         input.edges.unwrap_or_default(),
+        &HashMap::new(),
     )?;
     append_comments(&mut draft, input.comments.unwrap_or_default())?;
     if !draft
@@ -960,43 +1128,143 @@ fn create_draft(input: CreateMapArgs) -> Result<LocalIdeaMapDraft, McpError> {
     {
         draft.selected_node_id = root_id;
     }
-    crate::models::validate_draft(&draft).map_err(|_| McpError::schema())?;
+    check_draft(&draft)?;
     Ok(draft)
 }
 
+/// The node a new node hangs under when it names no parent: the root node, never merely the first
+/// node read back from storage (an imported draft may list the root anywhere).
+fn default_parent_id(draft: &LocalIdeaMapDraft) -> String {
+    let roots = || draft.nodes.iter().filter(|node| node.parent_id.is_none());
+    roots()
+        .find(|node| node.r#type.as_deref() == Some("root"))
+        .or_else(|| roots().next())
+        .or_else(|| draft.nodes.first())
+        .map(|node| node.id.clone())
+        .unwrap_or_else(|| "root".to_string())
+}
+
+/// Appends new nodes and edges, returning the new node ids in input order. `aliases` maps the DB
+/// ids `get_map` shows to the local ids the draft uses, so references accept either.
 fn append_nodes_and_edges(
     draft: &mut LocalIdeaMapDraft,
     nodes: Vec<NodeInput>,
     edges: Vec<EdgeInput>,
-) -> Result<HashMap<String, String>, McpError> {
-    if nodes.len() > MAX_NODES_PER_CALL || edges.len() > MAX_EDGES_PER_CALL {
-        return Err(McpError::schema());
+    aliases: &HashMap<String, String>,
+) -> Result<Vec<String>, McpError> {
+    if nodes.len() > MAX_NODES_PER_CALL {
+        return Err(McpError::limit(
+            "nodes",
+            format!(
+                "at most {MAX_NODES_PER_CALL} nodes per call; this call has {}",
+                nodes.len()
+            ),
+        ));
     }
-    let mut id_map = HashMap::new();
-    for (index, input) in nodes.into_iter().enumerate() {
-        validate_local_id(input.id.as_deref().unwrap_or("x")).map_err(|_| McpError::schema())?;
-        validate_len(&input.label, 1, MAX_LABEL_CHARS).map_err(|_| McpError::schema())?;
+    if edges.len() > MAX_EDGES_PER_CALL {
+        return Err(McpError::limit(
+            "edges",
+            format!(
+                "at most {MAX_EDGES_PER_CALL} edges per call; this call has {}",
+                edges.len()
+            ),
+        ));
+    }
+    if draft.nodes.len() + nodes.len() > MAX_NODES {
+        return Err(McpError::limit(
+            "nodes",
+            format!(
+                "a map holds at most {MAX_NODES} nodes; it has {} and this call adds {}",
+                draft.nodes.len(),
+                nodes.len()
+            ),
+        ));
+    }
+    if draft.connections.len() + edges.len() > MAX_CONNECTIONS {
+        return Err(McpError::limit(
+            "edges",
+            format!(
+                "a map holds at most {MAX_CONNECTIONS} edges; it has {} and this call adds {}",
+                draft.connections.len(),
+                edges.len()
+            ),
+        ));
+    }
+    // Every new id is known before any parent is resolved, so a node may name a parent that comes
+    // later in the same call. Cycles among them are caught by `validate_draft`.
+    let mut new_ids = Vec::with_capacity(nodes.len());
+    let mut seen = HashSet::new();
+    for (index, input) in nodes.iter().enumerate() {
+        let field = |name: &str| format!("nodes[{index}].{name}");
+        if let Some(id) = input.id.as_deref() {
+            validate_local_id(id).map_err(|_| {
+                McpError::invalid(field("id"), format!("must be 1-{MAX_ID_CHARS} characters"))
+            })?;
+        }
+        validate_len(&input.label, 1, MAX_LABEL_CHARS).map_err(|_| {
+            McpError::invalid(
+                field("label"),
+                format!("must be 1-{MAX_LABEL_CHARS} characters"),
+            )
+        })?;
+        if let Some(description) = input.description.as_deref() {
+            validate_len(description, 0, MAX_DESCRIPTION_CHARS).map_err(|_| {
+                McpError::invalid(
+                    field("description"),
+                    format!("must be at most {MAX_DESCRIPTION_CHARS} characters"),
+                )
+            })?;
+        }
         if let Some(markdown) = input.markdown_body.as_deref() {
-            validate_markdown(markdown).map_err(|_| McpError::schema())?;
+            validate_markdown(markdown).map_err(|_| markdown_too_long(&field("markdownBody")))?;
+        }
+        match input.r#type.as_deref() {
+            Some("root") => return Err(root_type_reserved(&field("type"))),
+            Some(value) => enum_value(value, NODE_TYPES).map_err(|_| {
+                McpError::invalid(field("type"), "is not one of the node types in the schema")
+            })?,
+            None => {}
         }
         // A requested id names a new node, so it must not already be on the map or earlier in this
         // batch: renaming it would make later parentId/edge references silently resolve to the
         // wrong node.
         let id = input
             .id
+            .clone()
             .unwrap_or_else(|| format!("mcp-node-{}", Uuid::new_v4()));
-        if draft.nodes.iter().any(|node| node.id == id) {
-            return Err(McpError::schema());
+        if draft.nodes.iter().any(|node| node.id == id) || aliases.contains_key(&id) {
+            return Err(McpError::invalid(
+                field("id"),
+                "already names a node on the map; choose a new id",
+            ));
         }
-        id_map.insert(id.clone(), id.clone());
-        let parent_id = match input.parent_id {
-            Some(parent) => resolve_node_id(draft, &id_map, &parent)?,
-            None => draft
-                .nodes
-                .first()
-                .map(|node| node.id.clone())
-                .unwrap_or_else(|| "root".to_string()),
-        };
+        if !seen.insert(id.clone()) {
+            return Err(McpError::invalid(
+                field("id"),
+                "is repeated in this call; every new node needs its own id",
+            ));
+        }
+        new_ids.push(id);
+    }
+    let default_parent = default_parent_id(draft);
+    let mut parents = Vec::with_capacity(nodes.len());
+    for (index, input) in nodes.iter().enumerate() {
+        parents.push(match input.parent_id.as_deref() {
+            Some(parent) => resolve_node_id(draft, &seen, aliases, parent).ok_or_else(|| {
+                McpError::invalid(
+                    format!("nodes[{index}].parentId"),
+                    "does not name a node on the map or in this call",
+                )
+            })?,
+            None => default_parent.clone(),
+        });
+    }
+    for (index, ((input, id), parent_id)) in nodes
+        .into_iter()
+        .zip(new_ids.iter().cloned())
+        .zip(parents)
+        .enumerate()
+    {
         draft.nodes.push(LocalNode {
             id,
             label: input.label,
@@ -1018,9 +1286,17 @@ fn append_nodes_and_edges(
             }),
         });
     }
-    for edge in edges {
-        let source_node_id = resolve_node_id(draft, &id_map, &edge.source_node_id)?;
-        let target_node_id = resolve_node_id(draft, &id_map, &edge.target_node_id)?;
+    for (index, edge) in edges.into_iter().enumerate() {
+        let endpoint = |name: &str, value: &str| {
+            resolve_node_id(draft, &seen, aliases, value).ok_or_else(|| {
+                McpError::invalid(
+                    format!("edges[{index}].{name}"),
+                    "does not name a node on the map or in this call",
+                )
+            })
+        };
+        let source_node_id = endpoint("sourceNodeId", &edge.source_node_id)?;
+        let target_node_id = endpoint("targetNodeId", &edge.target_node_id)?;
         draft.connections.push(LocalConnection {
             id: unique_connection_id(draft, edge.id.as_deref().unwrap_or("")),
             source_node_id,
@@ -1028,7 +1304,7 @@ fn append_nodes_and_edges(
             kind: "custom".to_string(),
         });
     }
-    Ok(id_map)
+    Ok(new_ids)
 }
 
 fn append_comments(
@@ -1036,39 +1312,90 @@ fn append_comments(
     comments: Vec<CommentInput>,
 ) -> Result<(), McpError> {
     if comments.len() > MAX_COMMENTS_PER_CALL {
-        return Err(McpError::schema());
+        return Err(McpError::limit(
+            "comments",
+            format!(
+                "at most {MAX_COMMENTS_PER_CALL} comments per call; this call has {}",
+                comments.len()
+            ),
+        ));
     }
-    for input in comments {
-        let node_id = resolve_node_id(draft, &HashMap::new(), &input.node_id)?;
+    for (index, input) in comments.into_iter().enumerate() {
+        let field = |name: &str| format!("comments[{index}].{name}");
+        let node_id = resolve_node_id(draft, &HashSet::new(), &HashMap::new(), &input.node_id)
+            .ok_or_else(|| {
+                McpError::invalid(field("nodeId"), "does not name a node of this map")
+            })?;
+        validate_comment_body(&field("body"), &input.body)?;
+        let commenter_label = mcp_commenter_label(&field("commenterLabel"), input.commenter_label)?;
+        require_mcp_scope(&field("scope"), input.scope.as_deref())?;
         let id = unique_comment_id(draft, input.id.as_deref().unwrap_or(""));
-        draft.node_comments.push(mcp_comment(
-            id,
-            node_id,
-            input.body,
-            input.commenter_label,
-            input.scope,
+        draft
+            .node_comments
+            .push(mcp_comment(id, node_id, input.body, commenter_label));
+    }
+    Ok(())
+}
+
+fn validate_comment_body(field: &str, body: &str) -> Result<(), McpError> {
+    if body.trim().is_empty() {
+        return Err(McpError::invalid(field, "must not be empty"));
+    }
+    if body.len() > MAX_COMMENT_BYTES {
+        return Err(McpError::limit(
+            field,
+            format!("must be at most {MAX_COMMENT_BYTES} UTF-8 bytes"),
         ));
     }
     Ok(())
 }
 
-/// A comment written through MCP: always `created_by: "ai"`, labelled `MCP AI` and scoped `mcp`
-/// unless the caller names another label or scope.
+/// The label of a comment written through MCP. It always reads as the AI's, so an agent cannot
+/// pass its words off as the user's own note (the clients label those `自分`).
+fn mcp_commenter_label(field: &str, agent_name: Option<String>) -> Result<String, McpError> {
+    let Some(name) = agent_name.as_deref().map(str::trim) else {
+        return Ok(MCP_COMMENTER_LABEL.to_string());
+    };
+    validate_len(name, 1, MAX_AGENT_NAME_CHARS).map_err(|_| {
+        McpError::invalid(
+            field,
+            format!("must be 1-{MAX_AGENT_NAME_CHARS} characters"),
+        )
+    })?;
+    Ok(if name == MCP_COMMENTER_LABEL {
+        MCP_COMMENTER_LABEL.to_string()
+    } else {
+        format!("{MCP_COMMENTER_LABEL} ({name})")
+    })
+}
+
+/// Only scope `mcp` is accepted: another scope (such as the user's `local_note`) would let an agent
+/// write into the user's own notes, outside the panel that shows MCP questions.
+fn require_mcp_scope(field: &str, scope: Option<&str>) -> Result<(), McpError> {
+    match scope {
+        None | Some(MCP_COMMENT_SCOPE) => Ok(()),
+        Some(_) => Err(McpError::invalid(
+            field,
+            "comments written through MCP always have scope \"mcp\"",
+        )),
+    }
+}
+
+/// A comment written through MCP: always `created_by: "ai"` and scoped `mcp`.
 fn mcp_comment(
     id: String,
     node_id: String,
     body: String,
-    commenter_label: Option<String>,
-    scope: Option<String>,
+    commenter_label: String,
 ) -> LocalNodeComment {
     LocalNodeComment {
         id,
         node_id,
         body,
-        commenter_label: commenter_label.unwrap_or_else(|| MCP_COMMENTER_LABEL.to_string()),
+        commenter_label,
         created_at_label: now_rfc3339(),
         created_at: None,
-        scope: scope.unwrap_or_else(|| MCP_COMMENT_SCOPE.to_string()),
+        scope: MCP_COMMENT_SCOPE.to_string(),
         created_by: Some("ai".to_string()),
     }
 }
@@ -1226,38 +1553,80 @@ fn find_local_node_id(document: &PersistedMapDocument, id: &str) -> Result<Strin
         .iter()
         .find(|node| node.id == id || node.local_id.as_deref() == Some(id))
         .map(|node| node.local_id.clone().unwrap_or_else(|| node.id.clone()))
-        .ok_or_else(resource_not_found)
+        .ok_or_else(node_not_found)
+}
+
+fn node_not_found() -> McpError {
+    McpError::tool(
+        "MCP_RESOURCE_NOT_FOUND",
+        Some("nodeId"),
+        "does not name a node of this map (use a local id or a get_map id)",
+    )
+}
+
+fn draft_node<'a>(
+    draft: &'a mut LocalIdeaMapDraft,
+    local_id: &str,
+) -> Result<&'a mut LocalNode, McpError> {
+    draft
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == local_id)
+        .ok_or_else(node_not_found)
+}
+
+fn local_ids_by_db_id(document: &PersistedMapDocument) -> HashMap<String, String> {
+    document
+        .nodes
+        .iter()
+        .filter_map(|node| Some((node.id.clone(), node.local_id.clone()?)))
+        .collect()
 }
 
 /// Rejects invalid arguments before the map is loaded, so a bad argument is reported as
 /// `MCP_SCHEMA_INVALID` even when `expectedRevision` is also stale. The merged draft is validated
 /// again by `validate_draft` after the update is applied.
 fn validate_node_field_args(input: &UpdateNodeFieldsArgs) -> Result<(), McpError> {
-    let schema = |result: Result<(), String>| result.map_err(|_| McpError::schema());
-    if let Some(value) = input.label.as_deref() {
-        schema(validate_len(value, 1, MAX_LABEL_CHARS))?;
-    }
-    if let Some(value) = input.node_type.as_deref() {
-        schema(enum_value(value, NODE_TYPES))?;
-    }
-    if let Some(value) = input.display_label.as_deref() {
-        schema(validate_len(value, 0, MAX_LABEL_CHARS))?;
-    }
-    if let Some(value) = input.description.as_deref() {
-        schema(validate_len(value, 0, MAX_DESCRIPTION_CHARS))?;
-    }
-    if let Some(value) = input.tone.as_deref() {
-        schema(enum_value(value, NODE_TONES))?;
-    }
-    if let Some(value) = input.icon.as_deref() {
-        schema(validate_len(value, 0, MAX_ICON_CHARS))?;
-    }
+    let chars = |field: &str, value: Option<&str>, min: usize, max: usize| match value {
+        Some(value) => validate_len(value, min, max)
+            .map_err(|_| McpError::invalid(field, format!("must be {min}-{max} characters"))),
+        None => Ok(()),
+    };
+    let one_of = |field: &str, value: Option<&str>, allowed: &[&str]| match value {
+        Some(value) => enum_value(value, allowed)
+            .map_err(|_| McpError::invalid(field, "is not one of the values in the schema")),
+        None => Ok(()),
+    };
+    chars("label", input.label.as_deref(), 1, MAX_LABEL_CHARS)?;
+    one_of("type", input.node_type.as_deref(), NODE_TYPES)?;
+    chars(
+        "displayLabel",
+        input.display_label.as_deref(),
+        0,
+        MAX_LABEL_CHARS,
+    )?;
+    chars(
+        "description",
+        input.description.as_deref(),
+        0,
+        MAX_DESCRIPTION_CHARS,
+    )?;
+    one_of("tone", input.tone.as_deref(), NODE_TONES)?;
+    chars("icon", input.icon.as_deref(), 0, MAX_ICON_CHARS)?;
     if let Some(items) = &input.subitems {
         if items.len() > MAX_SUBITEMS {
-            return Err(McpError::schema());
+            return Err(McpError::limit(
+                "subitems",
+                format!("at most {MAX_SUBITEMS} items"),
+            ));
         }
-        for value in items {
-            schema(validate_len(value, 1, MAX_LABEL_CHARS))?;
+        for (index, value) in items.iter().enumerate() {
+            chars(
+                &format!("subitems[{index}]"),
+                Some(value),
+                1,
+                MAX_LABEL_CHARS,
+            )?;
         }
     }
     Ok(())
@@ -1310,36 +1679,30 @@ fn apply_node_field_updates(node: &mut LocalNode, input: &UpdateNodeFieldsArgs) 
     }
 }
 
-fn save_result(saved: SaveResult, extra: Value) -> Result<Value, McpError> {
-    match saved {
-        SaveResult::Ok(document) => {
-            let mut result = json!({ "status": "ok", "map_id": document.map.summary.id, "revision": document.map.summary.revision });
-            merge_object(&mut result, extra);
-            Ok(result)
-        }
+/// Turns a save into the tool result and announces a successful one over SSE. A conflict found at
+/// save time (another writer got there between load and save) reports the revision now stored.
+fn finish_save(
+    db: &Db,
+    runtime: &McpRuntime,
+    events: &EventBus,
+    map_id: &str,
+    saved: SaveResult,
+    extra: Value,
+    reason: &str,
+) -> Result<Value, McpError> {
+    let (saved_map_id, revision) = match saved {
+        SaveResult::Ok(document) => (document.map.summary.id, document.map.summary.revision),
+        SaveResult::Replayed { map_id, revision } => (map_id, revision),
         SaveResult::Conflict => {
-            let mut result = json!({ "status": "conflict" });
-            merge_object(&mut result, extra);
-            Ok(result)
+            let current = load_map_or_throw(db, runtime, map_id)?.map.summary.revision;
+            return Ok(conflict_result(map_id, current));
         }
-        SaveResult::NotFound => Err(resource_not_found()),
-        SaveResult::Replayed { map_id, revision } => {
-            Ok(json!({ "status": "ok", "map_id": map_id, "revision": revision }))
-        }
-    }
-}
-
-fn publish_saved(events: &EventBus, result: &Value, reason: &str) {
-    if result.get("status").and_then(Value::as_str) == Some("ok") {
-        events.publish(
-            reason,
-            result
-                .get("map_id")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            result.get("revision").and_then(Value::as_i64),
-        );
-    }
+        SaveResult::NotFound => return Err(map_not_found()),
+    };
+    events.publish(reason, Some(saved_map_id.clone()), Some(revision));
+    let mut result = json!({ "status": "ok", "map_id": saved_map_id, "revision": revision });
+    merge_object(&mut result, extra);
+    Ok(result)
 }
 
 fn merge_object(target: &mut Value, extra: Value) {
@@ -1376,18 +1739,18 @@ fn unique_comment_id(draft: &LocalIdeaMapDraft, requested: &str) -> String {
     }
 }
 
+/// Resolves a node reference to its local id: a node of this call, a local id on the map, or a DB
+/// id as `get_map` shows it.
 fn resolve_node_id(
     draft: &LocalIdeaMapDraft,
-    id_map: &HashMap<String, String>,
+    new_ids: &HashSet<String>,
+    aliases: &HashMap<String, String>,
     value: &str,
-) -> Result<String, McpError> {
-    if let Some(mapped) = id_map.get(value) {
-        return Ok(mapped.clone());
+) -> Option<String> {
+    if new_ids.contains(value) || draft.nodes.iter().any(|node| node.id == value) {
+        return Some(value.to_string());
     }
-    if draft.nodes.iter().any(|node| node.id == value) {
-        return Ok(value.to_string());
-    }
-    Err(McpError::schema())
+    aliases.get(value).cloned()
 }
 
 fn usage_guide() -> Value {
@@ -1415,39 +1778,80 @@ fn usage_guide() -> Value {
     })
 }
 
+/// A JSON-RPC protocol error: the request itself could not be served.
 #[derive(Debug)]
-struct McpError {
-    status: StatusCode,
+struct RpcError {
     code: i64,
-    message: String,
+    message: &'static str,
+    data: Option<Value>,
 }
 
-impl McpError {
-    fn new(status: StatusCode, code: i64, message: &str) -> Self {
+impl RpcError {
+    fn new(code: i64, message: &'static str) -> Self {
         Self {
-            status,
             code,
-            message: message.to_string(),
+            message,
+            data: None,
         }
     }
 
-    fn schema() -> Self {
-        Self::new(StatusCode::BAD_REQUEST, -32602, "MCP_SCHEMA_INVALID")
+    fn with_data(mut self, data: Value) -> Self {
+        self.data = Some(data);
+        self
+    }
+}
+
+/// A tool that ran and failed. `field` is the argument path at fault and `reason` says what is
+/// wrong with it; neither is ever logged.
+#[derive(Debug)]
+struct ToolFailure {
+    error_code: &'static str,
+    field: Option<String>,
+    reason: String,
+}
+
+#[derive(Debug)]
+enum McpError {
+    Protocol(RpcError),
+    Tool(ToolFailure),
+}
+
+impl McpError {
+    fn tool(error_code: &'static str, field: Option<&str>, reason: impl Into<String>) -> Self {
+        Self::Tool(ToolFailure {
+            error_code,
+            field: field.map(str::to_string),
+            reason: reason.into(),
+        })
+    }
+
+    fn invalid(field: impl AsRef<str>, reason: impl Into<String>) -> Self {
+        Self::tool("MCP_SCHEMA_INVALID", Some(field.as_ref()), reason)
+    }
+
+    fn limit(field: impl AsRef<str>, reason: impl Into<String>) -> Self {
+        Self::tool("MCP_LIMIT_EXCEEDED", Some(field.as_ref()), reason)
     }
 
     fn internal(error: impl std::fmt::Display) -> Self {
         log_mcp_error(&error);
-        Self::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            -32603,
+        Self::tool(
             "MCP_INTERNAL_ERROR",
+            None,
+            "the server failed to complete the call",
         )
     }
 
+    /// Draft-validation messages describe the caller's input (and may quote its ids), so they go
+    /// back to the caller as the reason and are never logged.
     fn invalid_or_internal(error: impl std::fmt::Display) -> Self {
         let message = error.to_string();
         if crate::is_invalid_error(&message) {
-            Self::schema()
+            Self::tool(
+                "MCP_SCHEMA_INVALID",
+                None,
+                format!("the map would be invalid: {message}"),
+            )
         } else {
             Self::internal(message)
         }
@@ -1461,13 +1865,16 @@ fn log_mcp_error(error: impl std::fmt::Display) {
     );
 }
 
-fn json_error_response(
-    status: StatusCode,
-    id: Option<Value>,
-    code: i64,
-    message: &str,
-) -> Response {
-    (status, Json(json!({ "jsonrpc": "2.0", "id": id.unwrap_or(Value::Null), "error": { "code": code, "message": message } }))).into_response()
+fn json_error_response(status: StatusCode, id: Value, error: RpcError) -> Response {
+    let mut body = json!({ "code": error.code, "message": error.message });
+    if let Some(data) = error.data {
+        body["data"] = data;
+    }
+    (
+        status,
+        Json(json!({ "jsonrpc": "2.0", "id": id, "error": body })),
+    )
+        .into_response()
 }
 
 #[cfg(test)]
@@ -1502,9 +1909,8 @@ mod tests {
     #[test]
     fn write_tool_schemas_accept_representative_arguments() {
         let db = Db::open("file::memory:", false).unwrap();
-        let request: JsonRpcRequest =
-            serde_json::from_value(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
-                .unwrap();
+        let request =
+            parse_request(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
         let listed = dispatch(
             &db,
             &EventBus::new(),
@@ -1512,7 +1918,6 @@ mod tests {
             &test_runtime(),
             &request,
         )
-        .unwrap()
         .unwrap();
         for (name, args) in [
             (
@@ -1571,14 +1976,16 @@ mod tests {
         assert!(append_nodes_and_edges(
             &mut existing,
             vec![node("root", "root"), node("n2", "root")],
-            vec![]
+            vec![],
+            &HashMap::new()
         )
         .is_err());
         let mut repeated = draft();
         assert!(append_nodes_and_edges(
             &mut repeated,
             vec![node("n2", "root"), node("n2", "n1")],
-            vec![]
+            vec![],
+            &HashMap::new()
         )
         .is_err());
         let mut fresh = draft();
@@ -1586,6 +1993,7 @@ mod tests {
             &mut fresh,
             vec![node("n2", "root"), node("n3", "n2")],
             vec![],
+            &HashMap::new(),
         )
         .unwrap();
         let parent_of = |id: &str| {
@@ -1618,13 +2026,19 @@ mod tests {
         // would overwrite that newer revision once it exists), nor from a newer one.
         assert!(load_map_for_write(&db, &runtime, map_id, revision)
             .unwrap()
-            .is_some());
-        assert!(load_map_for_write(&db, &runtime, map_id, revision + 1)
-            .unwrap()
-            .is_none());
-        assert!(load_map_for_write(&db, &runtime, map_id, revision - 1)
-            .unwrap()
-            .is_none());
+            .is_ok());
+        assert_eq!(
+            load_map_for_write(&db, &runtime, map_id, revision + 1)
+                .unwrap()
+                .err(),
+            Some(revision)
+        );
+        assert_eq!(
+            load_map_for_write(&db, &runtime, map_id, revision - 1)
+                .unwrap()
+                .err(),
+            Some(revision)
+        );
         // Pins the tool-level response shape for a stale revision. The load/save race itself cannot
         // be interleaved from a test, so the helper assertions above are what guard it.
         let stale = call_tool(
@@ -1637,6 +2051,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(stale["status"], json!("conflict"));
+        assert_eq!(stale["current_revision"], json!(revision));
     }
 
     #[test]
@@ -1702,7 +2117,7 @@ mod tests {
             ),
         ] {
             let error = call(name, args.clone()).expect_err(&format!("{name}: {args}"));
-            assert_eq!(error.code, -32602, "{name}: {args}");
+            assert_eq!(failure_code(&error), "MCP_SCHEMA_INVALID", "{name}: {args}");
         }
         let document = db.get_map(&runtime.subject, &map_id).unwrap().unwrap();
         assert_eq!(document.map.summary.revision, revision);
@@ -1720,11 +2135,16 @@ mod tests {
         let edge = || {
             parse_args::<EdgeInput>(json!({"sourceNodeId": "root", "targetNodeId": "n1"})).unwrap()
         };
-        append_nodes_and_edges(&mut draft, vec![], vec![edge()]).unwrap();
+        append_nodes_and_edges(&mut draft, vec![], vec![edge()], &HashMap::new()).unwrap();
         assert_eq!(draft.connections.len(), 1);
-        assert!(
-            append_nodes_and_edges(&mut draft, vec![], (0..61).map(|_| edge()).collect()).is_err()
-        );
+        let error = append_nodes_and_edges(
+            &mut draft,
+            vec![],
+            (0..61).map(|_| edge()).collect(),
+            &HashMap::new(),
+        )
+        .unwrap_err();
+        assert_eq!(failure_code(&error), "MCP_LIMIT_EXCEEDED");
     }
     use super::*;
 
@@ -1739,10 +2159,17 @@ mod tests {
         }
     }
 
+    fn failure_code(error: &McpError) -> &'static str {
+        match error {
+            McpError::Tool(failure) => failure.error_code,
+            McpError::Protocol(error) => panic!("expected a tool failure, got {error:?}"),
+        }
+    }
+
     #[test]
     fn validation_failures_classify_as_schema_not_internal() {
-        // Regression: draft-validation messages carrying user/AI-supplied ids must map to a 400
-        // schema error, not a 500 internal error that eprintln!s the raw id.
+        // Regression: draft-validation messages carrying user/AI-supplied ids must map to a schema
+        // failure, not an internal error that eprintln!s the raw id.
         for message in [
             "Duplicate node id: n-42",
             "Selected node must exist in nodes.",
@@ -1750,8 +2177,8 @@ mod tests {
             "Comment node does not exist: c-1",
         ] {
             assert_eq!(
-                McpError::invalid_or_internal(message).status,
-                StatusCode::BAD_REQUEST,
+                failure_code(&McpError::invalid_or_internal(message)),
+                "MCP_SCHEMA_INVALID",
                 "expected schema error for: {message}"
             );
         }
@@ -1921,5 +2348,453 @@ mod tests {
             refused.is_err(),
             "a coordinate outside the contract is a schema error"
         );
+    }
+
+    fn http_state() -> McpState {
+        McpState {
+            db: Db::open("file::memory:", false).unwrap(),
+            events: EventBus::new(),
+            runtime: Some(test_runtime()),
+            desktop_current_map_context: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    async fn post(state: &McpState, body: impl Into<String>) -> (StatusCode, Option<Value>) {
+        let mut headers = HeaderMap::new();
+        headers.insert("authorization", "Bearer test-token".parse().unwrap());
+        let response = post_mcp(State(state.clone()), headers, Bytes::from(body.into())).await;
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = (!bytes.is_empty()).then(|| serde_json::from_slice(&bytes).unwrap());
+        (status, body)
+    }
+
+    async fn call_http(state: &McpState, name: &str, args: Value) -> Value {
+        let (status, body) = post(
+            state,
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+                .to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{name}");
+        body.unwrap()["result"].clone()
+    }
+
+    async fn create_map(state: &McpState, args: Value) -> (String, i64) {
+        let created = call_http(state, "create_map_from_ai_session", args).await;
+        let created = &created["structuredContent"];
+        (
+            created["map_id"].as_str().unwrap().to_string(),
+            created["revision"].as_i64().unwrap(),
+        )
+    }
+
+    fn revision_of(state: &McpState, map_id: &str) -> i64 {
+        state
+            .db
+            .get_map("subject-1", map_id)
+            .unwrap()
+            .unwrap()
+            .map
+            .summary
+            .revision
+    }
+
+    /// The local id of each node's parent, by local id.
+    fn parents_of(state: &McpState, map_id: &str) -> HashMap<String, Option<String>> {
+        let document = state.db.get_map("subject-1", map_id).unwrap().unwrap();
+        let local = local_ids_by_db_id(&document);
+        document
+            .nodes
+            .iter()
+            .map(|node| {
+                (
+                    node.local_id.clone().unwrap(),
+                    node.parent_id.as_ref().map(|id| local[id].clone()),
+                )
+            })
+            .collect()
+    }
+
+    fn assert_tool_error(result: &Value, error_code: &str, field: Option<&str>) {
+        assert_eq!(result["isError"], json!(true), "{result}");
+        assert_eq!(
+            result["structuredContent"]["error_code"], error_code,
+            "{result}"
+        );
+        assert_eq!(
+            result["structuredContent"]["field"].as_str(),
+            field,
+            "{result}"
+        );
+        let text = result["content"][0]["text"].as_str().unwrap();
+        assert!(text.starts_with(error_code), "{text}");
+        assert!(
+            !result["structuredContent"]["reason"]
+                .as_str()
+                .unwrap()
+                .is_empty(),
+            "{result}"
+        );
+    }
+
+    /// M1: a tool that runs and fails answers HTTP 200 with an `isError` result naming the cause,
+    /// so the model can read it; each cause is told apart.
+    #[tokio::test]
+    async fn tool_failures_are_results_that_name_their_cause() {
+        let state = http_state();
+        let (map_id, mut revision) = create_map(
+            &state,
+            json!({"title": "theme", "nodes": [{"id": "a", "label": "A"}]}),
+        )
+        .await;
+        assert_tool_error(
+            &call_http(&state, "get_map", json!({"mapId": 1})).await,
+            "MCP_SCHEMA_INVALID",
+            Some("arguments"),
+        );
+        assert_tool_error(
+            &call_http(
+                &state,
+                "get_map",
+                json!({"mapId": Uuid::new_v4().to_string()}),
+            )
+            .await,
+            "MCP_RESOURCE_NOT_FOUND",
+            Some("mapId"),
+        );
+        assert_tool_error(
+            &call_http(&state, "add_node_comment", json!({"mapId": map_id, "nodeId": "missing", "expectedRevision": revision, "body": "?"})).await,
+            "MCP_RESOURCE_NOT_FOUND",
+            Some("nodeId"),
+        );
+        assert_tool_error(
+            &call_http(&state, "add_nodes_from_ai_session", json!({"mapId": map_id, "expectedRevision": revision, "nodes": [{"id": "b", "label": "B", "parentId": "missing"}]})).await,
+            "MCP_SCHEMA_INVALID",
+            Some("nodes[0].parentId"),
+        );
+        assert_tool_error(
+            &call_http(&state, "add_nodes_from_ai_session", json!({"mapId": map_id, "expectedRevision": revision, "nodes": [{"id": "a", "label": "again"}]})).await,
+            "MCP_SCHEMA_INVALID",
+            Some("nodes[0].id"),
+        );
+        assert_tool_error(
+            &call_http(&state, "add_nodes_from_ai_session", json!({"mapId": map_id, "expectedRevision": revision, "nodes": (0..31).map(|i| json!({"label": format!("n{i}")})).collect::<Vec<_>>()})).await,
+            "MCP_LIMIT_EXCEEDED",
+            Some("nodes"),
+        );
+        // Fill the map to 182 nodes, then one more batch of 30 passes the 200-node map cap.
+        for batch in 0..6 {
+            let nodes = (0..30)
+                .map(|i| json!({"id": format!("f{batch}-{i}"), "label": "x"}))
+                .collect::<Vec<_>>();
+            let added = call_http(
+                &state,
+                "add_nodes_from_ai_session",
+                json!({"mapId": map_id, "expectedRevision": revision, "nodes": nodes}),
+            )
+            .await;
+            revision = added["structuredContent"]["revision"].as_i64().unwrap();
+        }
+        let over = call_http(&state, "add_nodes_from_ai_session", json!({"mapId": map_id, "expectedRevision": revision, "nodes": (0..30).map(|i| json!({"label": format!("n{i}")})).collect::<Vec<_>>()})).await;
+        assert_tool_error(&over, "MCP_LIMIT_EXCEEDED", Some("nodes"));
+        assert!(over["structuredContent"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("at most 200"));
+        assert_eq!(revision_of(&state, &map_id), revision);
+        // A conflict is a result too, and says which revision to build on.
+        let stale = call_http(
+            &state,
+            "add_node_comment",
+            json!({"mapId": map_id, "nodeId": "a", "expectedRevision": revision - 1, "body": "?"}),
+        )
+        .await;
+        assert_eq!(stale["isError"], Value::Null);
+        assert_eq!(stale["structuredContent"]["status"], "conflict");
+        assert_eq!(stale["structuredContent"]["current_revision"], revision);
+        // Authentication still fails at the HTTP layer, before the body is read.
+        let response = post_mcp(State(state.clone()), HeaderMap::new(), Bytes::from("{")).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    /// M2: an agent cannot write as the user: MCP comments are always scope `mcp`, by the AI, and
+    /// labelled as the AI's.
+    #[tokio::test]
+    async fn mcp_comments_cannot_pose_as_the_users_notes() {
+        let state = http_state();
+        let (map_id, revision) = create_map(&state, json!({"title": "theme"})).await;
+        assert_tool_error(
+            &call_http(&state, "add_node_comment", json!({"mapId": map_id, "nodeId": "root", "expectedRevision": revision, "body": "memo", "scope": "local_note"})).await,
+            "MCP_SCHEMA_INVALID",
+            Some("scope"),
+        );
+        assert_tool_error(
+            &call_http(&state, "create_map_from_ai_session", json!({"title": "theme", "comments": [{"nodeId": "root", "body": "memo", "scope": "local_note"}]})).await,
+            "MCP_SCHEMA_INVALID",
+            Some("comments[0].scope"),
+        );
+        let added = call_http(&state, "add_node_comment", json!({"mapId": map_id, "nodeId": "root", "expectedRevision": revision, "body": "memo", "commenterLabel": "自分", "scope": "mcp"})).await;
+        assert_eq!(added["structuredContent"]["status"], "ok");
+        let (created_id, _) = create_map(&state, json!({"title": "theme", "comments": [{"nodeId": "root", "body": "q", "commenterLabel": "MCP AI"}, {"nodeId": "root", "body": "q2"}]})).await;
+        let mut stored = Vec::new();
+        for id in [&map_id, &created_id] {
+            let document = state.db.get_map("subject-1", id).unwrap().unwrap();
+            stored.extend(document.node_comments.into_iter().map(|comment| {
+                (
+                    comment.scope.unwrap(),
+                    comment.commenter_label.unwrap(),
+                    comment.created_by.to_ascii_lowercase(),
+                )
+            }));
+        }
+        assert_eq!(
+            stored,
+            [
+                ("mcp", "MCP AI (自分)", "ai"),
+                ("mcp", "MCP AI", "ai"),
+                ("mcp", "MCP AI", "ai")
+            ]
+            .map(|(scope, label, by)| (
+                scope.to_string(),
+                label.to_string(),
+                by.to_string()
+            ))
+        );
+    }
+
+    /// M3: a node without parentId goes under the root node even when the stored map lists another
+    /// node first.
+    #[tokio::test]
+    async fn nodes_without_a_parent_go_under_the_root_node() {
+        let state = http_state();
+        let mut draft = create_draft(
+            parse_args(json!({"title": "theme", "nodes": [{"id": "child", "label": "child"}]}))
+                .unwrap(),
+        )
+        .unwrap();
+        draft.nodes.reverse();
+        let (map_id, revision) = state
+            .db
+            .import_local_draft(
+                "subject-1",
+                &ImportLocalDraftRequest {
+                    draft,
+                    import_id: None,
+                },
+            )
+            .unwrap();
+        let document = state.db.get_map("subject-1", &map_id).unwrap().unwrap();
+        assert_eq!(document.nodes[0].local_id.as_deref(), Some("child"));
+        let added = call_http(&state, "add_nodes_from_ai_session", json!({"mapId": map_id, "expectedRevision": revision, "nodes": [{"id": "new", "label": "new"}]})).await;
+        assert_eq!(added["structuredContent"]["status"], "ok");
+        assert_eq!(parents_of(&state, &map_id)["new"].as_deref(), Some("root"));
+    }
+
+    /// M4: a message without an id is a notification: accepted with 202 and no body, never run.
+    #[tokio::test]
+    async fn notifications_are_accepted_silently_and_never_executed() {
+        let state = http_state();
+        let (map_id, revision) = create_map(&state, json!({"title": "theme"})).await;
+        for message in [
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1}}),
+            json!({"jsonrpc": "2.0", "method": "ping"}),
+            json!({"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "add_node_comment", "arguments": {"mapId": map_id, "nodeId": "root", "expectedRevision": revision, "body": "q"}}}),
+        ] {
+            assert_eq!(
+                post(&state, message.to_string()).await,
+                (StatusCode::ACCEPTED, None),
+                "{message}"
+            );
+        }
+        assert_eq!(revision_of(&state, &map_id), revision);
+        let (status, body) = post(
+            &state,
+            json!({"jsonrpc": "2.0", "id": 7, "method": "notifications/initialized"}).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body.unwrap(),
+            json!({"jsonrpc": "2.0", "id": 7, "result": {}})
+        );
+    }
+
+    /// M5: unparseable JSON is a parse error; a malformed envelope is an invalid request.
+    #[tokio::test]
+    async fn malformed_messages_get_parse_and_invalid_request_errors() {
+        let state = http_state();
+        let (status, body) = post(&state, "{bad json").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body.unwrap()["error"]["code"], -32700);
+        for message in [
+            json!({"jsonrpc": "1.0", "id": 3, "method": "ping"}),
+            json!({"id": 3, "method": "ping"}),
+            json!({"jsonrpc": "2.0", "id": {"a": 1}, "method": "ping"}),
+            json!({"jsonrpc": "2.0", "id": null, "method": "ping"}),
+            json!({"jsonrpc": "2.0", "id": 3}),
+            json!({"jsonrpc": "2.0", "id": 3, "method": 5}),
+            json!("ping"),
+        ] {
+            let (status, body) = post(&state, message.to_string()).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{message}");
+            let body = body.unwrap();
+            assert_eq!(body["error"]["code"], -32600, "{message}");
+            assert_eq!(body["id"], Value::Null, "{message}");
+        }
+        let (_, body) = post(&state, r#"{"jsonrpc":"2.0","id":"a","method":"ping"}"#).await;
+        assert_eq!(body.unwrap()["id"], "a");
+    }
+
+    /// M6/M7: 2025-03-26 (which requires batch support) is not negotiated, an unsupported version
+    /// falls back to the newest one, and batches are refused as invalid requests.
+    #[tokio::test]
+    async fn protocol_version_falls_back_to_the_newest_and_batches_are_refused() {
+        let state = http_state();
+        for (requested, negotiated) in [
+            (json!("2099-01-01"), "2025-11-25"),
+            (json!("2025-03-26"), "2025-11-25"),
+            (Value::Null, "2025-11-25"),
+            (json!("2025-06-18"), "2025-06-18"),
+            (json!("2024-11-05"), "2024-11-05"),
+        ] {
+            let (_, body) = post(
+                &state,
+                json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": requested, "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}).to_string(),
+            )
+            .await;
+            assert_eq!(
+                body.unwrap()["result"]["protocolVersion"],
+                negotiated,
+                "{requested}"
+            );
+        }
+        let (status, body) = post(
+            &state,
+            json!([{"jsonrpc": "2.0", "id": 1, "method": "ping"}]).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let body = body.unwrap();
+        assert_eq!(body["error"]["code"], -32600);
+        assert_eq!(
+            body["error"]["data"]["reason"],
+            "batch requests are not supported"
+        );
+    }
+
+    /// M8: an unknown tool is -32602 and an unknown method -32601, both answered with HTTP 200.
+    #[tokio::test]
+    async fn unknown_tools_and_methods_get_their_json_rpc_codes() {
+        let state = http_state();
+        for (message, code, text) in [
+            (
+                json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "nope", "arguments": {}}}),
+                -32602,
+                "Unknown tool",
+            ),
+            (
+                json!({"jsonrpc": "2.0", "id": 2, "method": "resources/list"}),
+                -32601,
+                "Method not found",
+            ),
+            (
+                json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"arguments": {}}}),
+                -32602,
+                "Invalid params",
+            ),
+        ] {
+            let (status, body) = post(&state, message.to_string()).await;
+            assert_eq!(status, StatusCode::OK, "{message}");
+            let body = body.unwrap();
+            assert_eq!(body["id"], message["id"]);
+            assert_eq!(body["error"]["code"], code, "{message}");
+            assert_eq!(body["error"]["message"], text, "{message}");
+        }
+    }
+
+    /// M9: parentId takes the DB ids get_map shows, like nodeId does, and may name a node later in
+    /// the same call; a cycle among new nodes is still refused.
+    #[tokio::test]
+    async fn parent_references_accept_db_ids_and_forward_references() {
+        let state = http_state();
+        let (map_id, revision) = create_map(
+            &state,
+            json!({"title": "theme", "nodes": [{"id": "a", "label": "A"}]}),
+        )
+        .await;
+        let document = state.db.get_map("subject-1", &map_id).unwrap().unwrap();
+        let db_id_of_a = document
+            .nodes
+            .iter()
+            .find(|node| node.local_id.as_deref() == Some("a"))
+            .unwrap()
+            .id
+            .clone();
+        let added = call_http(
+            &state,
+            "add_nodes_from_ai_session",
+            json!({"mapId": map_id, "expectedRevision": revision, "nodes": [
+            {"id": "c", "label": "C", "parentId": "d"},
+            {"id": "d", "label": "D", "parentId": db_id_of_a}
+        ], "edges": [{"sourceNodeId": db_id_of_a, "targetNodeId": "c"}]}),
+        )
+        .await;
+        assert_eq!(added["structuredContent"]["status"], "ok", "{added}");
+        assert_eq!(added["structuredContent"]["node_ids"], json!(["c", "d"]));
+        let parents = parents_of(&state, &map_id);
+        assert_eq!(parents["c"].as_deref(), Some("d"));
+        assert_eq!(parents["d"].as_deref(), Some("a"));
+        let cycle = call_http(
+            &state,
+            "add_nodes_from_ai_session",
+            json!({"mapId": map_id, "expectedRevision": revision + 1, "nodes": [
+                {"id": "e", "label": "E", "parentId": "f"},
+                {"id": "f", "label": "F", "parentId": "e"}
+            ]}),
+        )
+        .await;
+        assert_tool_error(&cycle, "MCP_SCHEMA_INVALID", None);
+        assert!(cycle["structuredContent"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("cycle"));
+    }
+
+    /// M10: "root" is reserved for the map's root node.
+    #[tokio::test]
+    async fn child_nodes_cannot_take_the_root_type() {
+        let state = http_state();
+        let (map_id, revision) = create_map(
+            &state,
+            json!({"title": "theme", "nodes": [{"id": "a", "label": "A"}]}),
+        )
+        .await;
+        assert_tool_error(
+            &call_http(&state, "add_nodes_from_ai_session", json!({"mapId": map_id, "expectedRevision": revision, "nodes": [{"id": "r2", "label": "R2", "type": "root"}]})).await,
+            "MCP_SCHEMA_INVALID",
+            Some("nodes[0].type"),
+        );
+        assert_tool_error(
+            &call_http(
+                &state,
+                "create_map_from_ai_session",
+                json!({"title": "theme", "nodes": [{"id": "r2", "label": "R2", "type": "root"}]}),
+            )
+            .await,
+            "MCP_SCHEMA_INVALID",
+            Some("nodes[0].type"),
+        );
+        assert_tool_error(
+            &call_http(&state, "update_node_fields", json!({"mapId": map_id, "nodeId": "a", "expectedRevision": revision, "type": "root"})).await,
+            "MCP_SCHEMA_INVALID",
+            Some("type"),
+        );
+        assert_eq!(revision_of(&state, &map_id), revision);
+        let root = call_http(&state, "update_node_fields", json!({"mapId": map_id, "nodeId": "root", "expectedRevision": revision, "type": "root", "label": "theme 2"})).await;
+        assert_eq!(root["structuredContent"]["status"], "ok", "{root}");
     }
 }
