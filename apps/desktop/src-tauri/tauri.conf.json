@@ -36,6 +36,9 @@
     ],
     "resources": {
       "staged/server-rs/*": "server-rs/"
+    },
+    "macOS": {
+      "signingIdentity": "-"
     }
   }
 }
