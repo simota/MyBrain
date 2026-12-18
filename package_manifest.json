@@ -154,6 +154,7 @@
     "apps/web/src/components/shell/TopBar.tsx",
     "apps/web/src/components/shell/TopBar.test.tsx",
     "apps/web/src/components/shell/Workspace.tsx",
+    "apps/web/src/components/shell/Workspace.test.tsx",
     "apps/web/src/components/shell/WorkspaceNotice.tsx",
     "apps/web/src/components/shell/useDeletionNotice.ts",
     "apps/web/src/components/shell/useWorkspaceShortcuts.ts",

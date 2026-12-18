@@ -57,3 +57,31 @@ export function sameDraft(a: LocalIdeaMapDraft | undefined, b: LocalIdeaMapDraft
   if (!a || DRAFT_LISTS.some((key) => a[key].length !== b[key].length) || frame(a) !== frame(b)) return false;
   return DRAFT_LISTS.every((key) => a[key].every((item, index) => sameItem(item, b[key][index])));
 }
+
+/** Whether two drafts differ only in what is selected, which is view state and never worth a save. */
+export function sameDraftContent(a: LocalIdeaMapDraft | undefined, b: LocalIdeaMapDraft): boolean {
+  return sameDraft(a && { ...a, selectedNodeId: b.selectedNodeId, selectedPromptActionId: b.selectedPromptActionId }, b);
+}
+
+type DraftNodes = Pick<LocalIdeaMapDraft, 'nodes' | 'nodeComments'>;
+
+// A node made on this device and the same node read back from the server list their fields in a different order.
+const sortedJson = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) =>
+  isJsonObject(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))) : item);
+const sameFields = (a: object, b: object) => sameItem(a, b) || sortedJson(a) === sortedJson(b);
+
+/** Nodes of `after` that are new or edited since `before`, counting a node whose comments changed. */
+export function changedNodeIds(before: DraftNodes, after: DraftNodes): Set<string> {
+  const nodes = new Map(before.nodes.map((node) => [node.id, node]));
+  const comments = new Map(before.nodeComments.map((comment) => [comment.id, comment]));
+  const changed = new Set<string>();
+  for (const node of after.nodes) {
+    const previous = nodes.get(node.id);
+    if (!previous || !sameFields(previous, node)) changed.add(node.id);
+  }
+  for (const comment of after.nodeComments) {
+    const previous = comments.get(comment.id);
+    if (!previous || !sameFields(previous, comment)) changed.add(comment.nodeId);
+  }
+  return changed;
+}

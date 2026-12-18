@@ -17,15 +17,19 @@ function App() {
   if (library.activeCanvasId && library.activeDraft) {
     return (
       <>{recovery}<Workspace
-        key={`${library.activeCanvasId}:${library.activeDraftVersion}`}
+        key={library.activeCanvasId}
         canvasId={library.activeCanvasId}
         initialDraft={library.activeDraft}
+        draftVersion={library.activeDraftVersion}
         remoteMapId={library.activeCanvas?.remoteMapId}
         remoteRevision={library.activeCanvas?.remoteRevision}
         mcpMapChange={library.lastMcpMapChange}
         onDraftPersist={library.recordActiveDraft}
         onSync={library.syncActiveCanvas}
         saveStatus={library.activeSaveStatus}
+        conflictReady={library.activeConflictReady}
+        onResolveConflict={library.resolveActiveConflict}
+        onResolveDeletedMap={library.resolveActiveDeletedMap}
         onBackToHome={library.activeCanvasIsPending ? library.cancelActiveCanvasCreation : library.goHome}
         theme={theme}
         onChangeTheme={setTheme}
