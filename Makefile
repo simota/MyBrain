@@ -9,7 +9,7 @@ IDEAMAP_AUTH_PERSONAL_MODE ?= true
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios test-ios-integration check-ios-parity typecheck validate-json fmt-check clippy test-layout diff-check smoke verify doctor
+.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios test-ios-integration check-ios-parity typecheck validate-json fmt-check lint clippy test-layout diff-check smoke verify doctor
 
 help: ## Show available commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "MyBrain commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -79,6 +79,9 @@ fmt-check: ## Check Rust formatting of the API server, the desktop shell and the
 	cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
 	cargo fmt --manifest-path apps/web/wasm/canvas_layout/Cargo.toml --check
 
+lint: ## Lint the web app with ESLint (React hook rules; unused disable comments fail).
+	$(NPM) --workspace apps/web run lint
+
 clippy: ## Lint the API server and the layout Wasm crate with clippy; any warning fails.
 	cargo clippy --manifest-path apps/server-rs/Cargo.toml --all-targets -- -D warnings
 	cargo clippy --manifest-path apps/web/wasm/canvas_layout/Cargo.toml --all-targets -- -D warnings
@@ -98,7 +101,7 @@ diff-check: ## Check whitespace errors in everything not yet on DIFF_BASE (defau
 smoke: ## Start the API on a scratch database and check health and auth; log in .verify/smoke-server.log.
 	sh scripts/smoke-server.sh
 
-verify: validate-json fmt-check diff-check ## Run the full local verification gate (iOS tests too when Swift is installed).
+verify: validate-json fmt-check lint diff-check ## Run the full local verification gate (iOS tests too when Swift is installed).
 	$(NPM) test
 	$(NPM) run build
 	$(NPM) run typecheck

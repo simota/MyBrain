@@ -283,6 +283,7 @@ export function MindMapCanvas({
   const framedBounds = layout && { ...layout.bounds, top: layout.bounds.top - (layout.columns.length > 0 ? tokens.tree.columnLabelOffset : 0) };
   const { viewport, focusMode, isPanning, isGliding, handleZoomButton, resetZoom, fitView, cycleFocusMode, revealNode, revealBox, recenter, focusNode, handleCanvasPointerDown: handleViewportPointerDown, handleCanvasPointerMove, handleCanvasPointerEnd } =
     useCanvasViewport({ canvasRef, nodes: visibleNodes, selectedNodeId: selectedNode.id, showDetails: showNodeDetails, treeBounds: framedBounds });
+  const fitViewLatest = useStableCallback(fitView);
   const frameMap = () => {
     const box = layout?.boxes.get(selectedNode.id);
     fitView(box ? { keepReadable: { x: box.x + box.width / 2, y: box.y + box.height / 2 } } : {});
@@ -442,7 +443,6 @@ export function MindMapCanvas({
     };
     frame = requestAnimationFrame(run);
     return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot initial frame; fitView reads fresh nodes from this render.
   }, [visibleNodes.length]);
 
   // Changing what is drawn, or how, changes the extent of the map: frame the new one.
@@ -598,10 +598,8 @@ export function MindMapCanvas({
   useEffect(() => {
     if (!fitAfterLayoutRef.current) return;
     fitAfterLayoutRef.current = false;
-    fitView({ animate: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fitView is read fresh each render; we
-    // re-run only when the node set changes (i.e. after the layout batch commits).
-  }, [nodes]);
+    fitViewLatest({ animate: true });
+  }, [nodes, fitViewLatest]);
 
   // "L" tidies the map into a tree from anywhere on the canvas, except while typing in a field.
   useEffect(() => {
@@ -688,8 +686,6 @@ export function MindMapCanvas({
     // Invert the viewport transform so drag/context-menu math keeps operating in logical % space
     // regardless of the current pan/zoom.
     return canvasPointToPercent(clientX - rect.left, clientY - rect.top, { width: rect.width, height: rect.height }, viewportRef.current);
-  // canvasRef and viewportRef are refs — their identity never changes, so the empty dep array is correct.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The cards' handlers keep one identity for the canvas's lifetime, so an edit re-renders only the cards

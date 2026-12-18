@@ -11,7 +11,8 @@
     "bench:storage": "vitest bench bench/canvasStorage.bench.ts --run",
     "bench:e2e": "node bench/e2e/run.mjs",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "eslint src"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
@@ -25,8 +26,11 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^29.1.1",
     "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
     "vite": "^8.0.16",
     "vitest": "^4.1.9"
   }

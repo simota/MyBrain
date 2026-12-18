@@ -130,8 +130,10 @@ export function useIdeaMap(options: UseIdeaMapOptions = {}) {
   const commentSequence = useRef(maxSequence((restoredDraft?.nodeComments ?? []).map((comment) => comment.id), 'local-comment-'));
   const remoteRevisionRef = useRef(options.remoteRevision);
   const [savedRevision, setSavedRevision] = useState(options.remoteRevision);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new context session id for each map the hook is pointed at
   const contextSessionId = useMemo(() => crypto.randomUUID(), [options.remoteMapId]);
-  const saveQueue = useMemo(() => !options.onSync && options.remoteMapId && persistenceClient ? new MapSaveQueue({
+  const hasOnSync = Boolean(options.onSync);
+  const saveQueue = useMemo(() => !hasOnSync && options.remoteMapId && persistenceClient ? new MapSaveQueue({
     revision: options.remoteRevision,
     save: (draft, revision, requestId) => persistenceClient.saveMap({ mapId: options.remoteMapId!, expectedRevision: revision, requestId, draft }),
     onSaved: (_draft, remote) => {
@@ -140,7 +142,8 @@ export function useIdeaMap(options: UseIdeaMapOptions = {}) {
       onRemotePersistRef.current?.(remote);
     },
     onStatus: setRemoteSaveStatus,
-  }) : null, [options.remoteMapId, Boolean(options.onSync), persistenceClient]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the queue starts from the revision the map opened at; later revisions reach it through onSaved
+  }) : null, [options.remoteMapId, hasOnSync, persistenceClient]);
 
   useEffect(() => {
     remoteRevisionRef.current = options.remoteRevision;
@@ -237,6 +240,7 @@ export function useIdeaMap(options: UseIdeaMapOptions = {}) {
     }
 
     saveQueue?.enqueue(draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lists the draft's parts so the save runs on a content change, not on each new currentDraft object; initialDraft only matters on mount
   }, [
     connections,
     hasStarted,

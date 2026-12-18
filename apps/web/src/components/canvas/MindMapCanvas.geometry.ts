@@ -210,7 +210,7 @@ function detailExtent(node: IdeaNode): TextExtent {
 
 function visualCharLength(value: string) {
   return Array.from(value.replace(/[#*_`>|[\]()!-]/g, '')).reduce((sum, char) => {
-    return sum + (/^[\x00-\x7F]$/.test(char) ? 0.62 : 1);
+    return sum + ((char.codePointAt(0) ?? 0) <= 0x7f ? 0.62 : 1);
   }, 0);
 }
 

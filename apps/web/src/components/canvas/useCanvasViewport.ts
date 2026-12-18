@@ -134,7 +134,7 @@ export function useCanvasViewport({ canvasRef, nodes, selectedNodeId, showDetail
       motion.current = { target, frame: requestAnimationFrame(tick), lastTick: now };
     }
     motion.current = { target, frame: requestAnimationFrame(tick), lastTick: start };
-  }, [stopMotion]);
+  }, []);
 
   const zoomAt = useCallback((factor: number, x: number, y: number, duration: number) => {
     const base = motion.current?.target ?? displayed.current;
