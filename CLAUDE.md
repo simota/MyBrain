@@ -74,6 +74,6 @@ Until the Alpha gate and v0.2 scope reconciliation are complete, **do not**: cal
 ## Docs and workflow conventions
 
 - `docs/` uses a numeric prefix ordering (`00_executive_summary` → `18_product_roadmap`); preserve it and read `docs/00`, `docs/02`, `docs/08`, `docs/CHARTER.md` to get oriented. Architecture decisions live in `docs/architecture/decisions/` (ADRs). Use lowercase underscore-separated filenames for new docs/CSVs. Keep JSON two-space indented.
-- Update `package_manifest.json` whenever you add or remove packaged files — every tracked file except top-level dotfiles and dot-directories (`.agents/`), `loops/`, and the manifest itself. `make validate-json` fails when the list drifts.
+- Update `package_manifest.json` whenever you add or remove packaged files — every tracked file except top-level dotfiles and dot-directories (`.agents/`) and the manifest itself. `make validate-json` fails when the list drifts.
 - This repo is driven by a Charter/agent workflow: `docs/CHARTER.md` is the active plan, `docs/CHARTER.run.log.md` and `.agents/PROJECT.md` log agent actions. Follow `AGENTS.md` for repository-level conventions.
 - Use clear, imperative commit messages. Preserve other agents' work — never revert or overwrite changes you did not make.

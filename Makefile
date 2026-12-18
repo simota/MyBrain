@@ -61,8 +61,8 @@ typecheck: ## Check the Rust server compiles (cargo check).
 validate-json: ## Validate JSON files and that package_manifest.json lists exactly the packaged files.
 	$(PYTHON) -m json.tool package_manifest.json >/dev/null
 	$(PYTHON) -m json.tool apps/web/design_tokens.json >/dev/null
-	@# Packaged = every tracked file except top-level dotfiles and dot-directories (.agents/), loops/ and the manifest itself.
-	@git ls-files | $(PYTHON) -c 'import json, sys; tracked = {p for p in sys.stdin.read().split() if not p.startswith((".", "loops/")) and p != "package_manifest.json"}; listed = set(json.load(open("package_manifest.json"))["files"]); diff = sorted(tracked ^ listed); sys.exit("package_manifest.json is out of date:\n" + "\n".join(("missing: " if p in tracked else "untracked: ") + p for p in diff)) if diff else None'
+	@# Packaged = every tracked file except top-level dotfiles and dot-directories (.agents/) and the manifest itself.
+	@git ls-files | $(PYTHON) -c 'import json, sys; tracked = {p for p in sys.stdin.read().split() if not p.startswith(".") and p != "package_manifest.json"}; listed = set(json.load(open("package_manifest.json"))["files"]); diff = sorted(tracked ^ listed); sys.exit("package_manifest.json is out of date:\n" + "\n".join(("missing: " if p in tracked else "untracked: ") + p for p in diff)) if diff else None'
 
 test-ios: ## Run the iOS logic tests (needs a Swift toolchain; Linux works).
 	cd apps/ios/MyBrainKit && swift test

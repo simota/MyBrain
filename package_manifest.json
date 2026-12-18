@@ -6,6 +6,7 @@
   "files": [
     "AGENTS.md",
     "CLAUDE.md",
+    "LICENSE",
     "Makefile",
     "README.md",
     "apps/desktop/package.json",
