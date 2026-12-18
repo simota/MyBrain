@@ -1,5 +1,5 @@
-import { MAX_DRAFT_JSON_BYTES } from '../../domain/draftValidation';
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { DRAFT_LIMITS, MAX_DRAFT_JSON_BYTES } from '../../domain/draftValidation';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { MindMapCanvas } from '../canvas/MindMapCanvas';
 import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawer';
 import { ThinkingPanel } from '../panel/ThinkingPanel';
@@ -24,6 +24,7 @@ import { preloadAutoLayoutWasm } from '../../domain/autoLayoutWasm';
 import { isCanvasConnecting, useWorkspaceShortcuts, type TreeStep } from './useWorkspaceShortcuts';
 import { isEditableTarget } from '../../lib/editableTarget';
 import { focusSelectedCardNextFrame } from '../canvas/selectedCard';
+import { GrowingTextarea } from '../GrowingTextarea';
 
 interface WorkspaceProps {
   canvasId: string;
@@ -36,19 +37,19 @@ interface WorkspaceProps {
   onSync?: () => void;
   saveStatus?: RemoteSaveStatus;
   onBackToHome: () => void;
-  onThemeStarted?: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
   onImportExport: (value: unknown) => CanvasImportResult | Promise<CanvasImportResult>;
 }
 
-export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision, mcpMapChange, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, onThemeStarted, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision, mcpMapChange, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
   const ideaMap = useIdeaMap({ initialDraft, remoteMapId, remoteRevision, onDraftPersist, onRemotePersist, onSync, saveStatus });
   const { deletion, deleteNode, undoDeletion, dismissDeletion } = useDeletionNotice(ideaMap);
   const [offlineNoticeClosed, setOfflineNoticeClosed] = useState(false);
   // Retries pass through "saving" every few seconds; the notice stays put until a save gets through.
   const [saveFailed, setSaveFailed] = useState(false);
   const [themeInput, setThemeInput] = useState('');
+  const [themeError, setThemeError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Left-rail view state: which drawer is open (null = canvas only). The rail "active" item is
   // derived from this — the open drawer wins, otherwise the canvas ('map') is active.
@@ -182,16 +183,23 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
     }
   }
 
-  function handleThemeSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (ideaMap.startTheme(themeInput)) onThemeStarted?.();
+  // Checked here, next to the field, so the reason a map is not made shows where the user is typing.
+  function submitTheme() {
+    const length = [...themeInput.trim()].length;
+    const problem = length === 0
+      ? '考えたいテーマを書いてから「マップを作る」を押してください。'
+      : length > DRAFT_LIMITS.label ? `テーマは${DRAFT_LIMITS.label}文字以内にしてください（いま${length}文字）。` : null;
+    setThemeError(problem);
+    if (problem) {
+      document.getElementById('theme-input')?.focus();
+      return;
+    }
+    ideaMap.startTheme(themeInput);
   }
 
-  function handleThemeKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-
+  function handleThemeSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (ideaMap.startTheme(themeInput)) onThemeStarted?.();
+    submitTheme();
   }
 
   function openExport() {
@@ -288,7 +296,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
       <div className="workspace-alerts">
         {ideaMap.editingError && <p className="workspace-alert" role="alert">{ideaMap.editingError}</p>}
         {ideaMap.remoteSaveStatus === 'invalid' && <p className="workspace-alert" role="alert">保存データの形式を確認してください。編集内容は保持しています。修正するまで再送を停止しています。</p>}
-        {ideaMap.remoteSaveStatus === 'too_large' && <p className="workspace-alert" role="alert">キャンバス全体の保存上限（{MAX_DRAFT_JSON_BYTES / 1024 / 1024} MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
+        {ideaMap.remoteSaveStatus === 'too_large' && <p className="workspace-alert" role="alert">マップ全体の保存上限（{MAX_DRAFT_JSON_BYTES / 1024 / 1024} MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
         {ideaMap.remoteSaveStatus === 'conflict' && <p className="workspace-alert" role="alert">別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>}
       </div>
       {ideaMap.hasStarted ? (
@@ -441,22 +449,37 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
       </main>
       ) : (
         <main className="theme-start" aria-label="テーマ入力">
-          <form className="theme-form" onSubmit={handleThemeSubmit}>
+          <form className="theme-form" onSubmit={handleThemeSubmit} noValidate>
             <h1 className="theme-form-title">
               <label htmlFor="theme-input">思考テーマ</label>
             </h1>
-            <p className="theme-note">考えたいことを、ひとことか問いの形で書いてください。あとから変えられます。</p>
-            <textarea
-              id="theme-input"
-              name="theme"
-              rows={2}
-              required
-              autoFocus
-              placeholder="例: 新規事業の売上を伸ばすには？"
-              value={themeInput}
-              onChange={(event) => setThemeInput(event.target.value)}
-              onKeyDown={handleThemeKeyDown}
-            />
+            <p className="theme-note" id="theme-input-note">考えたいことを、ひとことか問いの形で書いてください。あとから変えられます。</p>
+            <div className="theme-field">
+              <GrowingTextarea
+                id="theme-input"
+                name="theme"
+                rows={2}
+                singleLine
+                required
+                autoFocus
+                placeholder="例: 新規事業の売上を伸ばすには？"
+                aria-invalid={themeError ? true : undefined}
+                aria-describedby={themeError ? 'theme-input-error theme-input-note' : 'theme-input-note theme-input-count'}
+                value={themeInput}
+                onValueChange={(value) => {
+                  setThemeInput(value);
+                  if (themeError && value.trim() && [...value.trim()].length <= DRAFT_LIMITS.label) setThemeError(null);
+                }}
+                onEnter={submitTheme}
+              />
+              <div className="theme-field-foot">
+                {themeError ? <p className="theme-error" id="theme-input-error" role="alert">{themeError}</p> : <span />}
+                <span
+                  className={`theme-count${[...themeInput.trim()].length > DRAFT_LIMITS.label ? ' over' : ''}`}
+                  id="theme-input-count"
+                >{[...themeInput.trim()].length} / {DRAFT_LIMITS.label}文字</span>
+              </div>
+            </div>
             <fieldset className="structure-choice">
               <legend>どう考え始めますか</legend>
               {structureViews.filter((view) => view.id !== 'free').map((view) => (
@@ -469,7 +492,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
               ))}
             </fieldset>
             <div className="theme-form-actions">
-              <button type="submit" disabled={themeInput.trim().length === 0}>
+              <button type="submit">
                 マップを作る
               </button>
               <button type="button" className="theme-form-cancel" onClick={onBackToHome}>

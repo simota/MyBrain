@@ -160,7 +160,7 @@ private struct WorkspaceContent: View {
     .confirmationDialog("サーバー版を読み込みますか？", isPresented: $confirmReload, titleVisibility: .visible) {
       Button("端末の編集を破棄して読み込む", role: .destructive) { Task { await library.reloadFromServer(canvasId) } }
     } message: {
-      Text("この端末の未同期の編集は失われます。残したい場合は「端末版を別キャンバスに保存」を選んでください。")
+      Text("この端末の未同期の編集は失われます。残したい場合は「端末版を別のマップとして保存」を選んでください。")
     }
     .sensoryFeedback(.success, trigger: haptic)
   }
@@ -170,7 +170,7 @@ private struct WorkspaceContent: View {
   private var themePrompt: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("思考テーマ").font(.headline)
-      Text("入力テーマを中心に、思考キャンバスで最初の思考実験を育てます。")
+      Text("入力テーマを中心に、マップで最初の思考実験を育てます。")
         .font(.subheadline)
         .foregroundStyle(.secondary)
       TextField("例: 社内FAQの自動化", text: $themeText)
@@ -206,7 +206,7 @@ private struct WorkspaceContent: View {
         Label("別の更新と競合しました。編集はこの端末に保持しています。", systemImage: "exclamationmark.triangle")
           .font(.footnote)
         HStack {
-          Button("端末版を別キャンバスに保存") {
+          Button("端末版を別のマップとして保存") {
             Task { _ = await library.forkConflictedCanvas(canvasId) }
           }
           Button("サーバー版を読み込む") { present { confirmReload = true } }
@@ -220,7 +220,7 @@ private struct WorkspaceContent: View {
     case .invalid:
       Banner(text: "保存データの形式を確認してください。編集内容は保持しています。修正するまで再送を停止しています。", systemImage: "exclamationmark.octagon", tint: .red, dismiss: nil)
     case .tooLarge:
-      Banner(text: "キャンバス全体の保存上限（8 MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。", systemImage: "exclamationmark.octagon", tint: .red, dismiss: nil)
+      Banner(text: "マップ全体の保存上限（8 MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。", systemImage: "exclamationmark.octagon", tint: .red, dismiss: nil)
     case .unauthorized:
       Banner(text: "サーバーの認証に失敗しました。編集は端末に保存されています。設定でトークンを確認してください。", systemImage: "lock", tint: .orange, dismiss: nil)
     default:

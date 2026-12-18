@@ -253,7 +253,7 @@ function MemoDrawer({
 
   function handleDelete(id: string) {
     // Deletion is a regular document edit, so the canvas undo restores it; say so right where it happened.
-    if (onDeleteNodeComment(id)) setNotice('メモを削除しました。キャンバスの「元に戻す」(⌘/Ctrl+Z) で復元できます。');
+    if (onDeleteNodeComment(id)) setNotice('メモを削除しました。マップの「元に戻す」(⌘/Ctrl+Z) で復元できます。');
   }
 
   function handleStartEdit(id: string, currentBody: string) {

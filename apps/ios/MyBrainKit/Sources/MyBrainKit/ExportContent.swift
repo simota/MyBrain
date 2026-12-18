@@ -178,7 +178,7 @@ public enum ExportParseError: Error, Equatable, Sendable {
     switch self {
     case .notJSON: return "JSONの形式を確認してください。"
     case .unsupportedSchema: return "対応していない出力形式です（ideamap.export.v1 のみ取り込めます）。"
-    case .invalidDocument: return "キャンバスの内容が不正です。上限や必須項目を確認してください。"
+    case .invalidDocument: return "マップの内容が不正です。上限や必須項目を確認してください。"
     }
   }
 }

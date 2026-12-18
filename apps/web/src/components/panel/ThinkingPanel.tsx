@@ -69,6 +69,10 @@ interface ChildNodeEditorProps {
 function ChildNodeEditor({ node, checkLength, onEditLabel, onEditDescription, onOpen }: ChildNodeEditorProps) {
   const [label, setLabel] = useState(node.label);
   const [description, setDescription] = useState(node.description ?? '');
+  // A branch without a summary shows no empty field (a list of new branches read as double-spaced);
+  // the summary field opens from the row's own button and closes again if left empty.
+  const [addingDescription, setAddingDescription] = useState(false);
+  const showDescription = description.trim() !== '' || addingDescription;
 
   useEffect(() => {
     setLabel(node.label);
@@ -91,19 +95,29 @@ function ChildNodeEditor({ node, checkLength, onEditLabel, onEditDescription, on
             if (value.trim()) onEditLabel(node.id, value);
           }}
         />
-        <GrowingTextarea
-          className="child-node-description"
-          aria-label={`${node.label} の概要`}
-          rows={1}
-          value={description}
-          placeholder="概要を追加"
-          onValueChange={(value) => {
-            if (!checkLength(value, DRAFT_LIMITS.description)) return;
-            setDescription(value);
-            onEditDescription(node.id, value);
-          }}
-        />
+        {showDescription ? (
+          <GrowingTextarea
+            className="child-node-description"
+            aria-label={`${node.label} の概要`}
+            rows={1}
+            value={description}
+            placeholder="概要を入力"
+            autoFocus={addingDescription && description === ''}
+            onBlur={() => setAddingDescription(false)}
+            onValueChange={(value) => {
+              if (!checkLength(value, DRAFT_LIMITS.description)) return;
+              setDescription(value);
+              onEditDescription(node.id, value);
+            }}
+          />
+        ) : null}
       </div>
+      {showDescription ? null : (
+        <button type="button" className="child-node-add-description" aria-label={`${node.label} に概要を追加`}
+          title="概要を追加" onClick={() => setAddingDescription(true)}>
+          ＋ 概要
+        </button>
+      )}
       {onOpen ? (
         <button type="button" className="child-node-open" aria-label={`${node.label} へ移動`} title="この枝へ移動" onClick={() => onOpen(node.id)}>
           <CanvasControlIcon id="go" />

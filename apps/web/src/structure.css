@@ -1542,6 +1542,61 @@
   }
 }
 
+/* ---- Off-screen cues: how many cards lie beyond each edge ---- */
+.offscreen-cue {
+  position: absolute;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  min-width: 44px;
+  justify-content: center;
+  padding: 0 var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-e1);
+  cursor: pointer;
+}
+
+.offscreen-cue:hover {
+  color: var(--color-primary-text);
+  border-color: var(--color-primary);
+}
+
+.offscreen-cue:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Left, up and right sit in one row under the top controls, where the map's centre (often the theme)
+   never is; down sits above the dock. */
+.offscreen-cue-left { left: 8px; top: 72px; }
+.offscreen-cue-right { right: 8px; top: 72px; }
+.offscreen-cue-top { left: 50%; top: 72px; translate: -50% 0; }
+.offscreen-cue-bottom { left: 50%; bottom: 96px; translate: -50% 0; }
+
+@media (max-width: 760px) {
+  .offscreen-cue-left { left: 4px; top: 64px; }
+  .offscreen-cue-right { right: 4px; top: 64px; }
+  .offscreen-cue-top { top: 64px; }
+  .offscreen-cue-bottom { bottom: 104px; }
+}
+
+/* With the Thinking Panel open as a bottom sheet, a phone's map is a strip between the top controls
+   and the dock; the minimap button sat on its cards (and on the selected card's add handle). It comes
+   back when the sheet is closed, the state in which the whole map is looked over. */
+@media (max-width: 760px) {
+  .workspace:not([data-panel-collapsed], .fullscreen) .map-overview {
+    display: none;
+  }
+}
+
 /* The dock is wider where its names are written out, so the minimap button sits above it. */
 @media (max-width: 1000px) {
   .map-overview {
@@ -1571,6 +1626,28 @@
     width: 100%;
   }
 
+  /* Two compact columns: stacked full-size cards pushed "マップを作る" two screens down on a phone. */
+  .structure-choice {
+    gap: var(--space-2);
+  }
+
+  .theme-form .structure-choice-card {
+    align-content: start;
+    padding: var(--space-3);
+  }
+
+  .structure-choice-card svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .structure-choice-description {
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+  }
+}
+
+@media (max-width: 340px) {
   .structure-choice {
     grid-template-columns: 1fr;
   }

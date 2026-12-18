@@ -124,3 +124,65 @@ export function MapOverview({ layout, links, viewport, size, selectedId, onCente
     </div>
   );
 }
+
+type Side = 'left' | 'right' | 'top' | 'bottom';
+const SIDE_LABELS: Record<Side, { arrow: string; words: string }> = {
+  left: { arrow: '←', words: '左' },
+  right: { arrow: '→', words: '右' },
+  top: { arrow: '↑', words: '上' },
+  bottom: { arrow: '↓', words: '下' },
+};
+
+interface OffscreenCuesProps {
+  layout: TreeLayout;
+  viewport: Viewport;
+  size: CanvasSize;
+  onReveal: (x: number, y: number) => void;
+}
+
+/**
+ * Says at each edge how many cards lie wholly beyond it. When a map does not fit at a readable size,
+ * the part of it out of view gave no sign that it existed. Pressing a cue brings the nearest of those
+ * cards to the middle, so repeated presses walk out to the far end.
+ */
+export function OffscreenCues({ layout, viewport, size, onReveal }: OffscreenCuesProps) {
+  const sides = useMemo(() => {
+    const { zoom, panX, panY } = viewport;
+    const view = { left: -panX / zoom, top: -panY / zoom, right: (size.width - panX) / zoom, bottom: (size.height - panY) / zoom };
+    const middle = { x: (view.left + view.right) / 2, y: (view.top + view.bottom) / 2 };
+    const found = new Map<Side, { count: number; nearest: { x: number; y: number; distance: number } }>();
+    for (const box of layout.boxes.values()) {
+      const side: Side | null = box.x + box.width < view.left ? 'left'
+        : box.x > view.right ? 'right'
+          : box.y + box.height < view.top ? 'top'
+            : box.y > view.bottom ? 'bottom' : null;
+      if (!side) continue;
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const distance = Math.hypot(point.x - middle.x, point.y - middle.y);
+      const current = found.get(side);
+      if (!current) found.set(side, { count: 1, nearest: { ...point, distance } });
+      else {
+        current.count += 1;
+        if (distance < current.nearest.distance) current.nearest = { ...point, distance };
+      }
+    }
+    return found;
+  }, [layout, viewport, size]);
+
+  if (sides.size === 0) return null;
+  return (
+    <div className="offscreen-cues">
+      {[...sides].map(([side, { count, nearest }]) => (
+        <button key={side} type="button" className={`offscreen-cue offscreen-cue-${side}`}
+          aria-label={`${SIDE_LABELS[side].words}に見えていないノードが${count}個あります。近いものを表示`}
+          title={`${SIDE_LABELS[side].words}に${count}個のノード。押すと近いものを表示`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={() => onReveal(nearest.x, nearest.y)}>
+          <span aria-hidden="true">{SIDE_LABELS[side].arrow}</span>
+          {count}
+        </button>
+      ))}
+    </div>
+  );
+}

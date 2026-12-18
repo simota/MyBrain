@@ -475,9 +475,45 @@ button {
   font-weight: var(--weight-extrabold);
 }
 
+.theme-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.theme-field-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.theme-error {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.theme-count {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-count.over {
+  color: var(--color-danger-text);
+  font-weight: var(--weight-bold);
+}
+
+.theme-form textarea[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+/* Grows with the theme (GrowingTextarea), so a long theme is read whole before the map is made. */
 .theme-form textarea {
   min-height: 112px;
-  resize: vertical;
+  resize: none;
   padding: var(--space-4);
   color: var(--color-text);
   font: inherit;
@@ -1359,6 +1395,29 @@ button {
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
+}
+
+/* A card shows the opening of its note or summary; the whole text is in the Thinking Panel
+   (markdownExcerpt). The caps below only catch a single very long line or paragraph. */
+small.node-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.node-description .node-markdown-preview {
+  max-height: 8lh;
+  overflow: hidden;
+}
+
+.node-note-more {
+  display: block;
+  margin-top: 4px;
+  color: var(--node-supporting-text, var(--color-text-secondary));
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  text-align: left;
 }
 
 .node-markdown-preview {
@@ -2353,12 +2412,35 @@ button {
   font-size: var(--text-sm);
 }
 
-/* Every empty child repeated "概要を追加", so a list of new branches read as a column of the same hint.
-   With a pointer the hint shows on the row being pointed at or edited; the field keeps its line, so
-   nothing shifts. Touch screens keep it, since there it is the only sign the field is editable. */
+/* A branch without a summary has no empty field under its name; "＋ 概要" at the row's end opens one.
+   With a pointer it shows on the row being pointed at or worked in (its width is kept, so nothing
+   moves); touch screens always show it, since there it is the only sign a summary can be added. */
+.child-node-add-description {
+  flex: none;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  color: var(--panel-muted-text, var(--color-text-secondary));
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  background: transparent;
+  border: 1px dashed var(--panel-preview-border, var(--color-border));
+  border-radius: var(--radius-md);
+}
+
+.child-node-add-description:hover {
+  color: var(--color-primary-text);
+  border-color: var(--color-primary);
+}
+
+.child-node-add-description:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 @media (hover: hover) {
-  .child-node-editor:not(:hover, :focus-within) .child-node-description::placeholder {
-    color: transparent;
+  .child-node-editor:not(:hover, :focus-within) .child-node-add-description {
+    visibility: hidden;
   }
 }
 
@@ -3353,9 +3435,11 @@ button {
     border-left: 0;
   }
 
+  /* With the Thinking Panel open as a sheet, the rail is only as tall as the map strip: tighter spacing
+     keeps all five items, settings included, whole instead of cut at the sheet's edge. */
   .slim-nav {
-    gap: var(--space-2);
-    padding-top: var(--space-3);
+    gap: var(--space-1);
+    padding-block: var(--space-2);
     overflow-y: auto;
   }
 

@@ -18,7 +18,7 @@ final class MyBrainUITests: XCTestCase {
   @MainActor
   func testCreateCanvasAddNodeAndPersist() {
     var app = launch(reset: true)
-    XCTAssertTrue(app.staticTexts["まだ思考キャンバスはありません"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["まだマップはありません"].waitForExistence(timeout: 5))
 
     app.buttons["createCanvas"].tap()
     let themeField = app.textFields["themeField"]
@@ -50,6 +50,6 @@ final class MyBrainUITests: XCTestCase {
     app.buttons["createCanvas"].tap()
     XCTAssertTrue(app.textFields["themeField"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.element(boundBy: 0).tap()
-    XCTAssertTrue(app.staticTexts["まだ思考キャンバスはありません"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["まだマップはありません"].waitForExistence(timeout: 5))
   }
 }

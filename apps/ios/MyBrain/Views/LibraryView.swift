@@ -18,7 +18,7 @@ struct LibraryView: View {
   var body: some View {
     let library = model.library
     content(library)
-      .navigationTitle("思考キャンバス")
+      .navigationTitle("マップ一覧")
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button { showSettings = true } label: { Label("設定", systemImage: "gearshape") }
@@ -65,7 +65,7 @@ struct LibraryView: View {
   @ViewBuilder private func content(_ library: CanvasLibrary) -> some View {
     if library.canvases.isEmpty {
       ContentUnavailableView {
-        Label("まだ思考キャンバスはありません", systemImage: "point.3.connected.trianglepath.dotted")
+        Label("まだマップはありません", systemImage: "point.3.connected.trianglepath.dotted")
       } description: {
         Text("最初の思考実験を始めましょう。曖昧なテーマを、試せる思考実験へ育てます。")
       } actions: {
@@ -83,7 +83,7 @@ struct LibraryView: View {
             Button { Task { await library.openCanvas(entry.id) } } label: {
               CanvasRow(entry: entry, status: library.status(for: entry.id), recovery: false)
             }
-            .accessibilityHint("キャンバスを開きます")
+            .accessibilityHint("マップを開きます")
             .swipeActions(edge: .trailing) {
               Button(role: .destructive) { deleteTarget = entry } label: { Label("削除", systemImage: "trash") }
               Button { renameText = entry.title; renameTarget = entry } label: { Label("名前を変更", systemImage: "pencil") }
@@ -103,7 +103,7 @@ struct LibraryView: View {
 
   @ViewBuilder private func banner(_ library: CanvasLibrary) -> some View {
     let message: String? = {
-      if !library.isConfigured { return "サーバー未設定です。キャンバスはこの端末にのみ保存されます。" }
+      if !library.isConfigured { return "サーバー未設定です。マップはこの端末にのみ保存されます。" }
       switch library.libraryStatus {
       case .unauthorized: return "サーバーの認証に失敗しました。設定でトークンを確認してください。"
       case .failed: return "サーバーに接続できません。編集は端末に保存され、接続が戻ると同期します。"

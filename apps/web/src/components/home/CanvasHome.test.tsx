@@ -68,6 +68,25 @@ describe('CanvasHome', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
+  test('names a map saved before its theme was written and says what to do with it', async () => {
+    const onOpen = vi.fn();
+    render(
+      <CanvasHome
+        {...baseProps}
+        canvases={[{ id: 'u1', title: '無題のキャンバス', nodeCount: 1, createdAt: 0, updatedAt: 0 }]}
+        branchPreview={() => ({ labels: [], total: 0, unstarted: true })}
+        onOpen={onOpen}
+        onCreate={vi.fn()}
+        syncStatusById={{}}
+        canCreate
+      />,
+    );
+
+    expect(screen.getByText('開いてテーマを書くか、不要なら削除してください。')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'テーマ未入力のマップ を開く' }));
+    expect(onOpen).toHaveBeenCalledWith('u1');
+  });
+
   test('confirms a canvas deletion with a status message once the card is gone', async () => {
     const onDelete = vi.fn();
     render(

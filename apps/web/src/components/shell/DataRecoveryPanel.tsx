@@ -75,9 +75,9 @@ export function DataRecoveryPanel({ storageError, recoveries, backups, onRecover
             <div className="data-recovery-actions">
               <button type="button" className="primary-action" onClick={() => {
                 const result = onRecover(raw);
-                setMessage(result.status === 'ok' ? '別のキャンバスに復元しました。元のデータは残っています。不要なら「削除」で消せます。' : result.reason);
+                setMessage(result.status === 'ok' ? '別のマップとして復元しました。元のデータは残っています。不要なら「削除」で消せます。' : result.reason);
                 if (result.status === 'ok') setSelected(null);
-              }}>別のキャンバスに復元</button>
+              }}>別のマップとして復元</button>
               <button type="button" className="secondary-action" onClick={() => setSelected(null)}>閉じる</button>
             </div>
           </div>

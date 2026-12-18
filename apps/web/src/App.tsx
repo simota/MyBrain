@@ -27,7 +27,6 @@ function App() {
         onSync={library.syncActiveCanvas}
         saveStatus={library.activeSaveStatus}
         onBackToHome={library.activeCanvasIsPending ? library.cancelActiveCanvasCreation : library.goHome}
-        onThemeStarted={library.markActiveCanvasStarted}
         theme={theme}
         onChangeTheme={setTheme}
         onImportExport={library.importCanvasExport}
