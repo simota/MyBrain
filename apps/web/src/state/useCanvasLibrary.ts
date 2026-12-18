@@ -100,6 +100,9 @@ export function useCanvasLibrary() {
   const activeId = useRef<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<LocalIdeaMapDraft | null>(null);
   const [activeDraftVersion, setActiveDraftVersion] = useState(0);
+  // Whether the latest `activeDraftVersion` is the revision an MCP write produced, so only those changes are marked as the agent's.
+  const [activeDraftFromMcp, setActiveDraftFromMcp] = useState(false);
+  const mcpRevisions = useRef(new Map<string, number>());
   const [pendingCanvasId, setPendingCanvasIdState] = useState<string | null>(null);
   // A map whose theme has not been written yet lives only in memory: closing or reloading the page on
   // the "new map" form must not leave an empty, untitled map in the list or on the server.
@@ -278,6 +281,7 @@ export function useCanvasLibrary() {
         ]);
         if (activeId.current === id) {
           setActiveDraft(result.draft);
+          setActiveDraftFromMcp(mcpRevisions.current.get(summary.id) === revision);
           setActiveDraftVersion((version) => version + 1);
         }
       }
@@ -356,6 +360,7 @@ export function useCanvasLibrary() {
     } : item));
     if (activeId.current === id) {
       setActiveDraft(conflict.draft);
+      setActiveDraftFromMcp(false);
       setActiveDraftVersion((version) => version + 1);
     }
   }
@@ -380,7 +385,10 @@ export function useCanvasLibrary() {
   useEffect(() => {
     void retryPending();
     const unsubscribe = client?.subscribeMapChanges((event) => {
-      if (event.reason.startsWith('mcp:')) setLastMcpMapChange(event);
+      if (event.reason.startsWith('mcp:')) {
+        if (event.map_id && event.revision !== undefined) mcpRevisions.current.set(event.map_id, event.revision);
+        setLastMcpMapChange(event);
+      }
       void refreshRemoteMaps();
     }) ?? (() => {});
     const timer = window.setInterval(() => { void retryPending(); }, 3000);
@@ -404,6 +412,7 @@ export function useCanvasLibrary() {
         if (activeId.current === entry.id && entry.deleted) setActive(null, null);
         else if (activeId.current === entry.id && draft && !sameDraft(previousDraft, draft)) {
           setActiveDraft(draft);
+          setActiveDraftFromMcp(false);
           setActiveDraftVersion((version) => version + 1);
         }
       }
@@ -577,7 +586,7 @@ export function useCanvasLibrary() {
     activeCanvasId,
     activeCanvasIsPending: Boolean(activeCanvasId && pendingCanvasId === activeCanvasId),
     activeCanvas: activeEntry,
-    activeDraft, activeDraftVersion, lastMcpMapChange,
+    activeDraft, activeDraftVersion, activeDraftFromMcp, lastMcpMapChange,
     activeConflictReady: Boolean(activeCanvasId && conflicts[activeCanvasId]),
     resolveActiveConflict: (choice: ConflictChoice) => { if (activeCanvasId) resolveConflict(activeCanvasId, choice); },
     resolveActiveDeletedMap: (choice: DeletedMapChoice) => { if (activeCanvasId) resolveDeletedMap(activeCanvasId, choice); },

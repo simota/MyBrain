@@ -140,6 +140,7 @@ describe('useCanvasLibrary', () => {
     act(() => first.result.current.resolveActiveConflict('server'));
     expect(first.result.current.activeDraft?.theme).toBe('外部編集');
     expect(first.result.current.activeDraftVersion).toBe(version + 1);
+    expect(first.result.current.activeDraftFromMcp).toBe(false);
     expect(first.result.current.activeCanvas).toMatchObject({ dirty: false, remoteRevision: 2 });
     expect(first.result.current.activeCanvas?.saveAttempt).toBeUndefined();
     expect(first.result.current.activeSaveStatus).toBe('synced');
@@ -465,6 +466,34 @@ describe('useCanvasLibrary', () => {
     expect(result.current.canvases.some((canvas) => canvas.id === createdId)).toBe(false);
     expect(localStorage.getItem(`ideamap.canvas.${createdId}.v1`)).toBeNull();
 
+    unmount();
+  });
+
+  test('says whether the open map was reloaded at the revision an MCP write produced', async () => {
+    seedRemoteCanvas();
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } });
+    let revision = 1;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/events')) return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+      if (url.endsWith('/v1/maps')) return jsonResponse({ maps: [{ id: 'remote-1', title: '編集前', revision }] });
+      return jsonResponse(remoteDocument(revision === 1 ? '編集前' : `版${revision}`, revision));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { result, unmount } = renderHook(() => useCanvasLibrary());
+    await act(async () => result.current.openCanvas('local-1'));
+    const send = (reason: string, rev: number) => act(async () => {
+      revision = rev;
+      stream.enqueue(new TextEncoder().encode(`event: maps_changed\ndata: {"type":"maps_changed","id":${rev},"reason":"${reason}","map_id":"remote-1","revision":${rev}}\n\n`));
+    });
+
+    await send('mcp:add_nodes_from_ai_session', 2);
+    await waitFor(() => expect(result.current.activeDraft?.theme).toBe('版2'));
+    expect(result.current.activeDraftFromMcp).toBe(true);
+
+    await send('rest:save_map', 3);
+    await waitFor(() => expect(result.current.activeDraft?.theme).toBe('版3'));
+    expect(result.current.activeDraftFromMcp).toBe(false);
     unmount();
   });
 

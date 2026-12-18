@@ -31,6 +31,8 @@ interface WorkspaceProps {
   initialDraft: LocalIdeaMapDraft;
   // Bumped when `initialDraft` is a newer version from elsewhere, which is then taken in place.
   draftVersion?: number;
+  // Whether that newer version is the one an MCP write produced.
+  draftFromMcp?: boolean;
   remoteMapId?: string;
   remoteRevision?: number;
   mcpMapChange?: MapChangeEvent | null;
@@ -50,7 +52,7 @@ interface WorkspaceProps {
 
 const NO_NODE_IDS: ReadonlySet<string> = new Set();
 
-export function Workspace({ canvasId, initialDraft, draftVersion = 0, remoteMapId, remoteRevision, mcpMapChange, onDraftPersist, onRemotePersist, onSync, saveStatus, conflictReady = false, onResolveConflict, onResolveDeletedMap, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+export function Workspace({ canvasId, initialDraft, draftVersion = 0, draftFromMcp = false, remoteMapId, remoteRevision, mcpMapChange, onDraftPersist, onRemotePersist, onSync, saveStatus, conflictReady = false, onResolveConflict, onResolveDeletedMap, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
   const ideaMap = useIdeaMap({ initialDraft, remoteMapId, remoteRevision, onDraftPersist, onRemotePersist, onSync, saveStatus });
   const { deletion, deleteNode, undoDeletion, dismissDeletion } = useDeletionNotice(ideaMap);
   const [offlineNoticeClosed, setOfflineNoticeClosed] = useState(false);
@@ -149,7 +151,8 @@ export function Workspace({ canvasId, initialDraft, draftVersion = 0, remoteMapI
     if (draftVersion === appliedDraftVersion.current) return;
     appliedDraftVersion.current = draftVersion;
     const changed = ideaMap.replaceDocument(initialDraft);
-    if (mcpChangeMatches) setMcpChangedIds(changed);
+    // Another tab or a resolved conflict is not the agent's doing, even shortly after an MCP event.
+    setMcpChangedIds(draftFromMcp && mcpChangeMatches ? changed : NO_NODE_IDS);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new version is taken in; the draft that comes with it is read from that render.
   }, [draftVersion]);
 

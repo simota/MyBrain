@@ -25,8 +25,8 @@ function renderWorkspace(extra: Partial<Parameters<typeof Workspace>[0]> = {}) {
     onBackToHome: vi.fn(), theme: 'default' as const, onChangeTheme: vi.fn(), onImportExport: vi.fn(), ...extra,
   };
   const view = render(<Workspace {...props} initialDraft={draft()} draftVersion={0} mcpMapChange={null} />);
-  const receive = (next: LocalIdeaMapDraft, version: number, event: MapChangeEvent | null) =>
-    view.rerender(<Workspace {...props} initialDraft={next} draftVersion={version} mcpMapChange={event} />);
+  const receive = (next: LocalIdeaMapDraft, version: number, event: MapChangeEvent | null, fromMcp = event !== null) =>
+    view.rerender(<Workspace {...props} initialDraft={next} draftVersion={version} draftFromMcp={fromMcp} mcpMapChange={event} />);
   return { onDraftPersist, receive };
 }
 
@@ -66,6 +66,15 @@ describe('Workspace receiving a newer version of the open map', () => {
     expect(marked).toHaveLength(2);
     expect(marked.some((text) => text?.includes('枝A'))).toBe(true);
     expect(marked.some((text) => text?.includes('MCPの枝'))).toBe(true);
+  });
+
+  test('marks nothing when a version from elsewhere lands shortly after an MCP event', () => {
+    const { receive } = renderWorkspace();
+    receive(draft(), 0, mcpEvent);
+    // e.g. the server version chosen to resolve a conflict, or another tab's edit
+    receive(draft([root, { ...nodeA, label: '別タブで直した枝A' }, nodeB]), 1, mcpEvent, false);
+
+    expect(document.querySelectorAll('.map-node.mcp-highlight')).toHaveLength(0);
   });
 });
 

@@ -21,6 +21,7 @@ function App() {
         canvasId={library.activeCanvasId}
         initialDraft={library.activeDraft}
         draftVersion={library.activeDraftVersion}
+        draftFromMcp={library.activeDraftFromMcp}
         remoteMapId={library.activeCanvas?.remoteMapId}
         remoteRevision={library.activeCanvas?.remoteRevision}
         mcpMapChange={library.lastMcpMapChange}
