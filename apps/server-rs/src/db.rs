@@ -334,7 +334,7 @@ mod regression_tests {
     fn imports_round_trip_comment_timestamps_and_store_canonical_coordinates() {
         let db = Db::open("file::memory:", false).unwrap();
         let mut source = draft("backup");
-        // A legacy "px" coordinate is read as the same number of percent (node_position_contract.md).
+        // A legacy "px" coordinate is read as the same number of percent (contracts/node_position_cases.json).
         source.nodes[0].position.left = crate::models::CanvasPercent::parse("100px");
         source.node_comments[0].created_at = Some("2019-03-04T05:06:07Z".to_string());
         source.node_comments[0].created_at_label = "過去のメモ".to_string();

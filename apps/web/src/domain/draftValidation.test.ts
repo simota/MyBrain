@@ -83,9 +83,9 @@ describe('position and text helpers', () => {
   });
 });
 
-// The server enforces these; the web checks them first so a save is not refused (docs/specs/draft_limits.json).
+// The server enforces these; the web checks them first so a save is not refused (contracts/draft_limits.json).
 describe('the shared draft limits', () => {
-  const shared = JSON.parse(readFileSync(resolve(process.cwd(), '../../docs/specs/draft_limits.json'), 'utf8')) as {
+  const shared = JSON.parse(readFileSync(resolve(process.cwd(), '../../contracts/draft_limits.json'), 'utf8')) as {
     limits: Record<string, number>; enums: Record<string, string[]>;
   };
 

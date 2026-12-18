@@ -6,8 +6,8 @@ import {
   pointToPosition, positionToCanvasPoint,
 } from './nodePosition';
 
-// The cases the server (models.rs) and iOS (Geometry.swift) assert too: docs/specs/node_position_contract.md.
-const cases = JSON.parse(readFileSync(resolve(process.cwd(), '../../docs/specs/node_position_cases.json'), 'utf8')) as {
+// The cases the server (models.rs) and iOS (Geometry.swift) assert too: contracts/node_position_cases.json.
+const cases = JSON.parse(readFileSync(resolve(process.cwd(), '../../contracts/node_position_cases.json'), 'utf8')) as {
   maxPercent: number;
   canonical: { input: unknown; output: string }[];
   rejected: unknown[];

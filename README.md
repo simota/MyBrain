@@ -1,7 +1,9 @@
 # MyBrain
 
-This repository contains the design documents and the current local application implementation for **MyBrain**, a product for creating thinking themes, digging deeper into them, and supporting experiments.
+This repository contains the local application for **MyBrain**, a product for creating thinking themes, digging deeper into them, and supporting experiments.
 The concept is **"an AI thinking canvas that grows vague thinking themes into testable thought experiments."**
+
+The code is the single source of truth: there are no separate specification or design documents. Behaviour is defined by the implementation and pinned by its tests.
 
 ## Repository contents
 
@@ -44,24 +46,10 @@ MyBrain/
 │  └─ ios/
 │     ├─ MyBrainKit/
 │     └─ scripts/
-├─ docs/
-│  ├─ 00_executive_summary.md … 28_*.md  (in numeric order; the full file list is in package_manifest.json)
-│  ├─ CHARTER.md
-│  ├─ CHARTER.roster.yaml
-│  ├─ CHARTER.run.log.md
-│  ├─ architecture/
-│  └─ specs/
-├─ assets/
-│  ├─ ui_v1_dashboard.png
-│  ├─ ui_v2_refined_mindmap.png
-│  └─ assets_readme.md
-├─ backlog/
-│  ├─ mvp_user_stories.csv
-│  └─ release_plan.csv
-├─ prompts/
-│  └─ ai_actions_prompt_pack.md
-├─ prototype/
-│  └─ static_mockup.html
+└─ contracts/            (data the server, web and iOS test suites all read)
+   ├─ draft_limits.json
+   ├─ node_position_cases.json
+   └─ tree_import_format.schema.json
 ```
 
 ## Color themes
@@ -117,7 +105,7 @@ By default the web app uses the API at `http://localhost:8787`. `make dev-all` g
 
 Edits are saved to an on-device draft and synced in order from a per-canvas queue after a 700 ms wait. Returning to the library sends any pending content; when communication fails, the draft is kept and retried when the connection recovers, on a check every 3 seconds, and on the 「同期」 (Sync) action. On a revision conflict with an external update, automatic overwriting stops. Edits made during a conflict can be saved as JSON from 「出力」 (Export). A canvas's local ID does not change after the first sync.
 
-JSON import supports exported JSON (`ideamap.export.v1`) and [tree JSON (`ideamap.tree.v1`)](docs/specs/tree_import_format.md), which can be written by hand or produced by external tools. Before saving, it validates 1–200 nodes, at most 400 connector lines and 400 comments each, and the element types, IDs, references, and parent–child cycles. Labels (120 characters) and descriptions (1,000 characters) are counted in Unicode characters; Markdown bodies (20,000 bytes) and comment bodies (4,000 bytes) are counted in UTF-8 bytes. [Bug-fix and verification record](docs/24_persistence_bugfix_verification.md) describes the regression verification of saving, MCP, and input operations.
+JSON import supports exported JSON (`ideamap.export.v1`) and [tree JSON (`ideamap.tree.v1`)](contracts/tree_import_format.schema.json), which can be written by hand or produced by external tools. Before saving, it validates 1–200 nodes, at most 400 connector lines and 400 comments each, and the element types, IDs, references, and parent–child cycles. Labels (120 characters) and descriptions (1,000 characters) are counted in Unicode characters; Markdown bodies (20,000 bytes) and comment bodies (4,000 bytes) are counted in UTF-8 bytes.
 
 For personal use, set `IDEAMAP_AUTH_PERSONAL_MODE=true` and an `IDEAMAP_LOCAL_API_TOKEN` of 32 or more characters, and send the same value as `Authorization: Bearer <local-token>`. Starting personal mode without a token is refused. Startup also fails, rather than ignoring the value, when `IDEAMAP_LOCAL_API_TOKEN` or `IDEAMAP_AUTH_TOKEN_SECRET` is shorter than 32 characters, or when `IDEAMAP_AUTH_PERSONAL_SUBJECT` (the personal-mode subject; default `local|default`) exceeds 200 bytes. On desktop, Tauri generates the token for each launch and passes it to the web client over IPC. The REST and MCP tokens are separate. To use signed tokens, disable personal mode and set an `IDEAMAP_AUTH_TOKEN_SECRET` of 32 or more characters. `IDEAMAP_AUTH_ALLOW_TRUSTED_HEADER=true` is only for trusted development environments and cannot bypass personal-mode token verification.
 
@@ -132,9 +120,9 @@ VITE_IDEAMAP_DEV_AUTH_TOKEN=<development signed-token> npm run dev
 
 REST validates the allowed Origin and Host, and requires `Content-Type: application/json` for POST/PUT and for context deletions with a body. `IDEAMAP_ALLOWED_HOSTS` is a comma-separated list of host names (default `localhost,127.0.0.1,[::1]`), and `IDEAMAP_CORS_ORIGINS` is a comma-separated list of additional Origins. Host settings do not include ports. The rate limit for the mock AI routes (such as `/v1/maps:generate`) is 30 requests / 60 seconds shared across all routes, and `X-Forwarded-For` is not trusted. The `x-request-id` in error responses echoes the sent value only when it is at most 128 characters of alphanumerics and `-` `_` `.` `:`; otherwise the server issues a UUID.
 
-Saved JSON is limited to 8 MiB for the whole draft, and the HTTP body to that value + 4 KiB. Unknown fields in a draft are rejected on import. Markdown is stored as source text; at display time HTML is rendered as text and dangerous URLs are restricted. Node coordinates are percentages of the logical canvas and are always normalized to `"N%"` when saved or sent (numbers and `px` in old data are read as the same number of percent; `docs/specs/node_position_contract.md`). Comment `createdAt` / `createdAtLabel` are preserved on save and import.
+Saved JSON is limited to 8 MiB for the whole draft, and the HTTP body to that value + 4 KiB. Unknown fields in a draft are rejected on import. Markdown is stored as source text; at display time HTML is rendered as text and dangerous URLs are restricted. Node coordinates are percentages of the logical canvas and are always normalized to `"N%"` when saved or sent (numbers and `px` in old data are read as the same number of percent; `contracts/node_position_cases.json`). Comment `createdAt` / `createdAtLabel` are preserved on save and import.
 
-Even when writing to the device fails, DB sync continues, and you can save the in-memory edits from 「JSONを保存」 (Save JSON) on screen. Drafts that cannot be restored and concurrent edits from another tab are not discarded automatically; from 「確認・修正」 (Review & fix) you can export and fix the original JSON and restore it into a different canvas. Data you no longer need can be removed from this device with 「削除」 (Delete) (this cannot be undone; maps already synced to the store remain). For details and regression verification, see [the save and REST protection fix record](docs/25_persistence_hardening.md).
+Even when writing to the device fails, DB sync continues, and you can save the in-memory edits from 「JSONを保存」 (Save JSON) on screen. Drafts that cannot be restored and concurrent edits from another tab are not discarded automatically; from 「確認・修正」 (Review & fix) you can export and fix the original JSON and restore it into a different canvas. Data you no longer need can be removed from this device with 「削除」 (Delete) (this cannot be undone; maps already synced to the store remain).
 
 Production Auth provider integration is planned for later implementation. The current Rust API supports local personal mode, trusted header fallback, and internal signed tokens. OIDC/JWKS integration is not implemented.
 
@@ -155,7 +143,7 @@ curl -s http://localhost:8787/mcp \
   -d '{"jsonrpc":"2.0","id":"tools","method":"tools/list"}'
 ```
 
-For enabling MCP and configuring clients, see `docs/specs/mcp_server_setup.md`; for the calling conventions for LLM/MCP clients, see `docs/specs/mcp_server_llm_guide.md`.
+The 「MCP接続」 (MCP connection) section of the in-app 「設定」 (Settings) shows how to connect a client; `tools/list` describes every tool and its arguments.
 Use `mybrain` as the MCP server name when registering with Claude Code.
 
 The Rust API creates the SQLite data directory and schema automatically at startup. There is no separate DB preparation command.
@@ -193,7 +181,7 @@ python3 -m json.tool apps/web/design_tokens.json
 
 ### iOS app
 
-`apps/ios/` contains a native SwiftUI iOS / iPadOS 17+ client ([apps/ios/README.md](apps/ios/README.md); design in [docs/ios/](docs/ios/architecture.md); [ADR-0005](docs/architecture/decisions/0005-ios-native-client.md)). It connects to the existing API (`apps/server-rs`) with a Bearer token and edits with on-device storage + DB sync. Non-UI logic lives in the Swift package `apps/ios/MyBrainKit` and can be tested on macOS / Linux. `make verify` also runs the iOS tests when Swift is available, and CI (`.github/workflows/verify.yml`) always runs them.
+`apps/ios/` contains a native SwiftUI iOS / iPadOS 17+ client ([apps/ios/README.md](apps/ios/README.md)). It connects to the existing API (`apps/server-rs`) with a Bearer token and edits with on-device storage + DB sync. Non-UI logic lives in the Swift package `apps/ios/MyBrainKit` and can be tested on macOS / Linux. `make verify` also runs the iOS tests when Swift is available, and CI (`.github/workflows/verify.yml`) always runs them.
 
 ```bash
 cd apps/ios/MyBrainKit && swift test            # logic (works on Linux)
@@ -201,17 +189,6 @@ sh apps/ios/scripts/run_integration_tests.sh    # includes contract tests agains
 make check-ios-parity                           # check that the parity fixtures generated from the web implementation are up to date
 open apps/ios/MyBrain.xcodeproj                 # app (macOS + Xcode 15 or later)
 ```
-
-## Recommended reading order
-
-1. `docs/00_executive_summary.md` for the overall picture
-2. `docs/22_domain_language.md` for the terminology of "growing thought experiments"
-3. `docs/02_mvp_scope.md` for the MVP scope
-4. `docs/03_ux_flows.md` and `docs/04_ui_design_spec.md` for the experience and screens
-5. `docs/05_mindmap_interaction_spec.md` and `docs/06_ai_experience_spec.md` for the core specs
-6. `docs/07_information_architecture_data_model.md`, `docs/08_technical_architecture.md`, and `docs/13_implementation_handoff.md` for the current implementation structure
-7. `docs/14_alpha_test_plan.md` and `docs/15_alpha_observation_template.md` to run the Alpha experiment
-8. After the Alpha No-Go, manage the retest with `docs/17_v0_1_ux_repair_charter.md`, `docs/19_v0_1_alpha_retest_readiness_kit.md`, and `docs/20_v0_1_alpha_retest_evidence_log.md`
 
 ## Key design principles
 

@@ -28,7 +28,7 @@ public enum PromptActionId: String, Codable, CaseIterable, Sendable {
 }
 
 /// One node coordinate: a percentage of the logical canvas (100 = one screenful at zoom 1), always
-/// spelled "N%" (docs/specs/node_position_contract.md, shared with the server and the web app).
+/// spelled "N%" (contracts/node_position_cases.json, shared with the server and the web app).
 /// Decoding is the only way in and it canonicalises: "N%" is kept as written, while a JSON number,
 /// "N" and "Npx" are read as the same number of percent. Anything else fails to decode.
 public struct CanvasPercent: Codable, Equatable, Hashable, Sendable, ExpressibleByStringLiteral {

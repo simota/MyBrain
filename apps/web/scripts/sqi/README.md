@@ -1,6 +1,6 @@
 # SQI measurement scripts
 
-Reproducible measurements behind `docs/26_sqi_quality_assessment.md`. They are not part of the
+Reproducible quality measurements of the web app (accessibility, layout, focus, performance and dependency structure). They are not part of the
 build or test gates and add no dependency to the workspace.
 
 ```sh

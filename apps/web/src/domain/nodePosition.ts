@@ -2,7 +2,7 @@
  * Node position primitives shared by the canvas (drag, nudge), auto-layout and export.
  *
  * Node positions are percentages of one logical canvas screen, always spelled "N%"
- * (docs/specs/node_position_contract.md, shared with the server and iOS). `parseNodePosition` turns
+ * (contracts/node_position_cases.json, shared with the server and iOS). `parseNodePosition` turns
  * data from outside (storage, imports, the server) into that form; the other helpers convert it to
  * and from numeric canvas points and keep every write inside the same bounds and snapping.
  */

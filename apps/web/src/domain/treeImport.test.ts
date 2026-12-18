@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import spec from '../../../../docs/specs/tree_import_format.md?raw';
-import schema from '../../../../docs/specs/tree_import_format.schema.json';
+import schema from '../../../../contracts/tree_import_format.schema.json';
 import { isLocalIdeaMapDraft, nodeTypes, tones } from './draftValidation';
 import { isTreeImport, parseTreeImport } from './treeImport';
 import { buildTree, outlineOrder } from './treeStructure';
@@ -13,9 +12,28 @@ function draftOf(result: ReturnType<typeof parseTreeImport>) {
   return result.draft;
 }
 
+// A minimal tree and a hand-written one using every common field, as an external tool would send them.
+const examples: unknown[] = [
+  { schemaVersion: 'ideamap.tree.v1', root: { label: '社内の問い合わせ対応を減らす' } },
+  {
+    schemaVersion: 'ideamap.tree.v1',
+    root: {
+      label: '社内の問い合わせ対応を減らす',
+      description: '情シスの一次対応を軽くできるか',
+      children: [
+        {
+          label: '情シス担当者',
+          type: 'customer',
+          children: [{ label: '同じ質問に何度も答えている', type: 'problem', subitems: ['パスワード再設定', 'VPN接続'] }],
+        },
+        { label: '過去の回答を検索できるようにする', type: 'solution', markdown: '## 確かめたいこと\n\n- 検索だけで解決する割合' },
+      ],
+    },
+  },
+];
+
 describe('tree import', () => {
-  test('accepts every example in the format spec', () => {
-    const examples = [...spec.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1]!) as unknown);
+  test('accepts a minimal and a fully featured tree', () => {
     expect(examples).toHaveLength(2);
     for (const example of examples) {
       if (!isTreeImport(example)) throw new Error('example is not a tree import');

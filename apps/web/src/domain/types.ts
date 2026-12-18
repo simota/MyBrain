@@ -18,7 +18,7 @@ export type NodeTone = 'green' | 'purple' | 'amber' | 'blue' | 'danger' | 'defau
 
 /**
  * A node coordinate: a percentage of the logical canvas (100 = one screenful at zoom 1), always
- * spelled "N%". docs/specs/node_position_contract.md defines it for the server, web and iOS;
+ * spelled "N%". contracts/node_position_cases.json defines it for the server, web and iOS;
  * `parseNodePosition` (domain/nodePosition) is the only way data from outside becomes one.
  */
 export type CanvasPercent = `${number}%`;

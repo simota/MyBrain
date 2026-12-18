@@ -207,7 +207,7 @@ pub struct LocalNodePosition {
 }
 
 /// One node coordinate: a percentage of the logical canvas (100 = one screenful at zoom 1), as
-/// defined in docs/specs/node_position_contract.md. It is parsed, not merely checked: every way in
+/// defined in contracts/node_position_cases.json. It is parsed, not merely checked: every way in
 /// (REST drafts, MCP arguments, stored rows) yields the canonical text `"N%"`, so the web, iOS and
 /// the database never see two spellings of one position. The legacy spellings a JSON number,
 /// `"N"` and `"Npx"` are read as the same number of percent, which is what the canvas editing math,
@@ -737,12 +737,12 @@ mod tests {
         );
     }
 
-    /// The limits and enums the web and iOS clients check against too (docs/specs/draft_limits.json).
+    /// The limits and enums the web and iOS clients check against too (contracts/draft_limits.json).
     #[test]
     fn limits_and_enums_match_the_shared_contract() {
         use super::*;
         let shared: Value =
-            serde_json::from_str(include_str!("../../../docs/specs/draft_limits.json")).unwrap();
+            serde_json::from_str(include_str!("../../../contracts/draft_limits.json")).unwrap();
         let limit = |name: &str| shared["limits"][name].as_u64().map(|value| value as usize);
         let ours = [
             ("nodes", MAX_NODES),
@@ -776,12 +776,12 @@ mod tests {
         assert_eq!(names("promptAction"), PROMPT_ACTIONS);
     }
 
-    /// The cases every client shares (docs/specs/node_position_contract.md).
+    /// The cases every client shares (contracts/node_position_cases.json).
     #[test]
     fn coordinates_follow_the_shared_position_contract() {
         use super::*;
         let cases: Value =
-            serde_json::from_str(include_str!("../../../docs/specs/node_position_cases.json"))
+            serde_json::from_str(include_str!("../../../contracts/node_position_cases.json"))
                 .unwrap();
         assert_eq!(cases["maxPercent"].as_f64(), Some(MAX_COORDINATE_PERCENT));
         for case in cases["canonical"].as_array().unwrap() {

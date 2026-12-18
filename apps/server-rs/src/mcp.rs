@@ -2310,7 +2310,7 @@ mod tests {
 
     /// AI-written nodes must reach every client as canvas percentages: the web draws a JSON number
     /// as CSS pixels and its editing math ignores it, so a numeric position used to put AI nodes in
-    /// the corner and make the first drag jump (node_position_contract.md).
+    /// the corner and make the first drag jump (contracts/node_position_cases.json).
     #[test]
     fn ai_written_positions_are_stored_as_canvas_percentages() {
         let db = Db::open("file::memory:", false).expect("test db");

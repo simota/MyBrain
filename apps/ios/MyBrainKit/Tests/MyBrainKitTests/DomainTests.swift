@@ -15,10 +15,10 @@ final class ModelCodingTests: XCTestCase {
     XCTAssertEqual(Set((node["position"] as? [String: Any])?.keys ?? [:].keys), ["left", "top"])
   }
 
-  /// The cases the server and the web app assert too (docs/specs/node_position_contract.md).
+  /// The cases the server and the web app assert too (contracts/node_position_cases.json).
   func testCoordinatesFollowTheSharedPositionContract() throws {
     let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent("../../../../../docs/specs/node_position_cases.json").standardizedFileURL
+      .appendingPathComponent("../../../../../contracts/node_position_cases.json").standardizedFileURL
     let cases = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url), options: .fragmentsAllowed) as? [String: Any])
     XCTAssertEqual(cases["maxPercent"] as? Double, CanvasPercent.maxPercent)
     // Each input is decoded on its own, exactly as it would arrive inside a draft.
@@ -48,10 +48,10 @@ final class ModelCodingTests: XCTestCase {
     }
   }
 
-  /// The server enforces these; iOS checks them first so a save is not refused (docs/specs/draft_limits.json).
+  /// The server enforces these; iOS checks them first so a save is not refused (contracts/draft_limits.json).
   func testLimitsAndEnumsMatchTheServer() throws {
     let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent("../../../../../docs/specs/draft_limits.json").standardizedFileURL
+      .appendingPathComponent("../../../../../contracts/draft_limits.json").standardizedFileURL
     let shared = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     let limits = try XCTUnwrap(shared["limits"] as? [String: Int])
     XCTAssertEqual(limits, [

@@ -1,6 +1,6 @@
 # MyBrain for iOS
 
-A native SwiftUI MyBrain client (iOS / iPadOS 17 or later). It connects to the existing Rust API (`apps/server-rs`) and edits the same thinking canvas as the web and desktop versions with on-device storage + DB sync. Design: [docs/ios/architecture.md](../../docs/ios/architecture.md); decision record: [ADR-0005](../../docs/architecture/decisions/0005-ios-native-client.md).
+A native SwiftUI MyBrain client (iOS / iPadOS 17 or later). It connects to the existing Rust API (`apps/server-rs`) and edits the same thinking canvas as the web and desktop versions with on-device storage + DB sync.
 
 ## Structure
 

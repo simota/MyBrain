@@ -10,7 +10,7 @@ export const MAX_DRAFT_JSON_BYTES = 8 * 1024 * 1024;
 // Exports are pretty-printed, so a file may be larger than the compact draft it carries; anything far
 // beyond that cannot hold a valid draft and is refused before it is read into memory.
 export const MAX_IMPORT_FILE_BYTES = 4 * MAX_DRAFT_JSON_BYTES;
-// The server's limits (apps/server-rs/src/models.rs); docs/specs/draft_limits.json holds them for all three
+// The server's limits (apps/server-rs/src/models.rs); contracts/draft_limits.json holds them for all three
 // clients and each test suite checks its copy against it. Text limits count Unicode code points
 // (`withinTextLimit`); `*Bytes` limits count UTF-8 bytes (`utf8Bytes`).
 // `title` is the stored map title. Editors cap a title at `label` instead, because renaming the theme

@@ -367,7 +367,7 @@ describe('save retries', () => {
 
   test('loads legacy coordinates as canvas percentages and keeps comment timestamps', async () => {
     // Rows stored before the position contract: a "px" spelling, a number an MCP agent wrote, and
-    // a row with only the numeric columns. All of them mean canvas percent (node_position_contract.md).
+    // a row with only the numeric columns. All of them mean canvas percent (contracts/node_position_cases.json).
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({
       map: { id: 'map', title: 'round trip', revision: 1, selected_node_id: 'db-node' },
       nodes: [{ id: 'db-node', local_id: 'topic', label: 'topic', created_by: 'USER', position_x: 100, position_y: 5,

@@ -299,7 +299,7 @@ async fn openapi() -> Json<Value> {
         "info": {
             "title": "MyBrain Backend API",
             "version": "0.1.0",
-            "description": "REST paths only. The MCP JSON-RPC endpoint (POST /mcp, routed only when MCP is enabled) is documented in docs/specs/mcp_server_llm_guide.md. Errors are application/problem+json with an error_code."
+            "description": "REST paths only. The MCP JSON-RPC endpoint (POST /mcp, routed only when MCP is enabled) is described by its own initialize and tools/list responses. Errors are application/problem+json with an error_code."
         },
         "paths": {
             "/v1/healthz": { "get": { "responses": { "200": { "description": "healthy" } } } },
