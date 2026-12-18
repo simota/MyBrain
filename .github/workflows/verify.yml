@@ -6,18 +6,33 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
       - uses: swift-actions/setup-swift@v2
         with:
           swift-version: "6.0"
       - run: npm ci
       - run: make verify
+        env:
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-output
+          path: .verify/
+          if-no-files-found: ignore

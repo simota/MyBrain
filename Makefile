@@ -9,7 +9,7 @@ IDEAMAP_AUTH_PERSONAL_MODE ?= true
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios check-ios-parity typecheck validate-json verify doctor
+.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios check-ios-parity typecheck validate-json fmt-check diff-check smoke verify doctor
 
 help: ## Show available commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "MyBrain commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -71,13 +71,29 @@ check-ios-parity: ## Regenerate the iOS parity fixtures from the web code and fa
 	npx vitest run --config apps/ios/scripts/parity/vitest.config.ts
 	@git diff --exit-code --stat -- apps/ios/MyBrainKit/Tests/MyBrainKitTests/Fixtures || { echo "iOS parity fixtures are stale: commit the regenerated files and fix the Swift ports until 'make test-ios' passes." >&2; exit 1; }
 
-verify: validate-json ## Run the full local verification gate (iOS tests too when Swift is installed).
+fmt-check: ## Check Rust formatting of the API server and the desktop shell.
+	cargo fmt --manifest-path apps/server-rs/Cargo.toml --check
+	cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+
+diff-check: ## Check whitespace errors in everything not yet on DIFF_BASE (default: the merge base with origin/main).
+	@base='$(DIFF_BASE)'; \
+	if [ -z "$$base" ] || ! git cat-file -e "$$base^{commit}" 2>/dev/null; then \
+	  base=$$(git merge-base HEAD origin/main 2>/dev/null || true); \
+	fi; \
+	if [ -z "$$base" ]; then echo "NOTE: no origin/main and no DIFF_BASE, so only uncommitted changes are checked for whitespace errors." >&2; base=HEAD; fi; \
+	echo "git diff --check $$base"; \
+	git diff --check "$$base"
+
+smoke: ## Start the API on a scratch database and check health and auth; log in .verify/smoke-server.log.
+	sh scripts/smoke-server.sh
+
+verify: validate-json fmt-check diff-check ## Run the full local verification gate (iOS tests too when Swift is installed).
 	$(NPM) test
 	$(NPM) run build
 	$(NPM) run typecheck
+	$(MAKE) smoke
 	$(MAKE) check-ios-parity
 	@if command -v swift >/dev/null 2>&1; then $(MAKE) test-ios; else echo "NOTE: swift not found, so the iOS tests (make test-ios) did NOT run; CI runs them." >&2; fi
-	git diff --check
 
 doctor: ## Check required local tools.
 	@command -v $(NPM) >/dev/null || { echo "npm is required" >&2; exit 1; }
