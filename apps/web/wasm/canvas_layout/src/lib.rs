@@ -98,8 +98,10 @@ fn write_i32(bytes: &mut [u8], field_index: usize, value: i32) {
 }
 
 fn height_pct_of(node: &NodeRecord) -> f64 {
-    let markdown_extra_px = (node.markdown_line_count as f64 * MARKDOWN_LINE_PX).min(MAX_MARKDOWN_EXTRA_PX);
-    ((NODE_BASE_PX + node.subitem_count as f64 * NODE_SUBITEM_PX + markdown_extra_px) / REF_CANVAS_PX)
+    let markdown_extra_px =
+        (node.markdown_line_count as f64 * MARKDOWN_LINE_PX).min(MAX_MARKDOWN_EXTRA_PX);
+    ((NODE_BASE_PX + node.subitem_count as f64 * NODE_SUBITEM_PX + markdown_extra_px)
+        / REF_CANVAS_PX)
         * 100.0
 }
 
@@ -198,9 +200,27 @@ fn compute_positions(nodes: &[NodeRecord]) -> Vec<(i32, i32)> {
     let mut columns = vec![None::<i32>; len];
     let mut centers = vec![None::<f64>; len];
     // Mirrors autoLayout.ts: the centre card's band plus a gap through the middle of each side.
-    let center_gap = theme.map_or(0.0, |theme_index| height_pct_of(&nodes[theme_index]) + GAP_PCT);
-    pack_side(&right, 1, center_gap, &children_of, nodes, &mut columns, &mut centers);
-    pack_side(&left, -1, center_gap, &children_of, nodes, &mut columns, &mut centers);
+    let center_gap = theme.map_or(0.0, |theme_index| {
+        height_pct_of(&nodes[theme_index]) + GAP_PCT
+    });
+    pack_side(
+        &right,
+        1,
+        center_gap,
+        &children_of,
+        nodes,
+        &mut columns,
+        &mut centers,
+    );
+    pack_side(
+        &left,
+        -1,
+        center_gap,
+        &children_of,
+        nodes,
+        &mut columns,
+        &mut centers,
+    );
 
     if let Some(theme_index) = theme {
         columns[theme_index] = Some(0);
@@ -401,7 +421,11 @@ mod tests {
         }
     }
 
-    fn markdown_node(parent_index: i32, is_theme_candidate: bool, markdown_line_count: i32) -> NodeRecord {
+    fn markdown_node(
+        parent_index: i32,
+        is_theme_candidate: bool,
+        markdown_line_count: i32,
+    ) -> NodeRecord {
         NodeRecord {
             parent_index,
             is_theme_candidate,

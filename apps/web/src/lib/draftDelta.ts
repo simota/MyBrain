@@ -26,4 +26,3 @@ export function fromDelta(delta: unknown, base: unknown): unknown {
   }
   return draft;
 }
-

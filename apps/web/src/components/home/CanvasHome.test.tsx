@@ -174,4 +174,3 @@ describe('CanvasHome', () => {
     expect(screen.getByRole('status')).toHaveTextContent('この端末にあるマップだけを表示しています');
   });
 });
-

@@ -71,9 +71,10 @@ check-ios-parity: ## Regenerate the iOS parity fixtures from the web code and fa
 	npx vitest run --config apps/ios/scripts/parity/vitest.config.ts
 	@git diff --exit-code --stat -- apps/ios/MyBrainKit/Tests/MyBrainKitTests/Fixtures || { echo "iOS parity fixtures are stale: commit the regenerated files and fix the Swift ports until 'make test-ios' passes." >&2; exit 1; }
 
-fmt-check: ## Check Rust formatting of the API server and the desktop shell.
+fmt-check: ## Check Rust formatting of the API server, the desktop shell and the layout Wasm crate.
 	cargo fmt --manifest-path apps/server-rs/Cargo.toml --check
 	cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+	cargo fmt --manifest-path apps/web/wasm/canvas_layout/Cargo.toml --check
 
 diff-check: ## Check whitespace errors in everything not yet on DIFF_BASE (default: the merge base with origin/main).
 	@base='$(DIFF_BASE)'; \
