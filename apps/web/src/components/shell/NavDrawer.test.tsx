@@ -116,6 +116,10 @@ describe('NavDrawer settings MCP guide', () => {
 
       expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Bearer mybrain-mcp-0123456789'));
       expect(within(section).getByRole('status')).toHaveTextContent('コピーしました。');
+
+      expect(within(section).getByLabelText('Claude Desktop の設定')).toHaveTextContent('"AUTH_HEADER": "Bearer mybr••••••••6789"');
+      await userEvent.click(within(section).getByRole('button', { name: 'Claude Desktop の設定をコピー' }));
+      expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('"AUTH_HEADER": "Bearer mybrain-mcp-0123456789"'));
     } finally {
       delete window.__IDEAMAP_DESKTOP__;
     }

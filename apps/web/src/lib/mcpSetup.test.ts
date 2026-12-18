@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { claudeMcpAddCommand, maskToken, resolveMcpSetupGuide } from './mcpSetup';
+import { claudeDesktopConfig, claudeMcpAddCommand, maskToken, resolveMcpSetupGuide } from './mcpSetup';
 
 describe('resolveMcpSetupGuide', () => {
   test('uses the desktop endpoint and token when MCP is enabled', () => {
@@ -27,4 +27,16 @@ test('builds the Claude Code registration command', () => {
 test('keeps only the ends of a token visible', () => {
   expect(maskToken('mybrain-mcp-0123456789')).toBe('mybr••••••••6789');
   expect(maskToken('short')).toBe('•••••');
+});
+
+test('builds a Claude Desktop config that bridges to the HTTP endpoint through mcp-remote', () => {
+  expect(JSON.parse(claudeDesktopConfig('http://127.0.0.1:48787/mcp', 't'))).toEqual({
+    mcpServers: {
+      mybrain: {
+        command: 'npx',
+        args: ['-y', 'mcp-remote', 'http://127.0.0.1:48787/mcp', '--header', 'Authorization:${AUTH_HEADER}'],
+        env: { AUTH_HEADER: 'Bearer t' },
+      },
+    },
+  });
 });

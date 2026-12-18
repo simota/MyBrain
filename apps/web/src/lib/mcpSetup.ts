@@ -13,6 +13,15 @@ export function claudeMcpAddCommand(endpointUrl: string, token: string): string 
   return `claude mcp add --transport http ${MCP_SERVER_NAME} --scope local ${endpointUrl} --header "Authorization: Bearer ${token}"`;
 }
 
+export function claudeDesktopConfig(endpointUrl: string, token: string): string {
+  const server = {
+    command: 'npx',
+    args: ['-y', 'mcp-remote', endpointUrl, '--header', 'Authorization:${AUTH_HEADER}'],
+    env: { AUTH_HEADER: `Bearer ${token}` },
+  };
+  return JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: server } }, null, 2);
+}
+
 export function serverStartCommand(token: string): string {
   return `MYBRAIN_MCP_ENABLED=true MYBRAIN_MCP_TOKEN=${token} npm run server:dev`;
 }
