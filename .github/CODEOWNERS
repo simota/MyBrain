@@ -1,0 +1,29 @@
+/Makefile                                   @simota
+/scripts/                                   @simota
+/.github/                                   @simota
+/AGENTS.md                                  @simota
+/CLAUDE.md                                  @simota
+/REVIEW.md                                  @simota
+/knip.json                                  @simota
+/.jscpd.json                                @simota
+/apps/web/eslint.config.js                  @simota
+/apps/server-rs/src/architecture_tests.rs   @simota
+/contracts/                                 @simota
+
+/package.json                               @simota
+/package-lock.json                          @simota
+/apps/web/package.json                      @simota
+/apps/desktop/package.json                  @simota
+/apps/server-rs/Cargo.toml                  @simota
+/apps/server-rs/Cargo.lock                  @simota
+/apps/desktop/src-tauri/Cargo.toml          @simota
+/apps/desktop/src-tauri/Cargo.lock          @simota
+/apps/web/wasm/canvas_layout/Cargo.toml     @simota
+/apps/web/wasm/canvas_layout/Cargo.lock     @simota
+/apps/ios/MyBrainKit/Package.swift          @simota
+
+/apps/server-rs/src/auth.rs                 @simota
+/apps/server-rs/src/db.rs                   @simota
+/apps/desktop/src-tauri/tauri.conf.json     @simota
+/apps/desktop/src-tauri/capabilities/       @simota
+/apps/ios/MyBrain/Resources/Info.plist      @simota

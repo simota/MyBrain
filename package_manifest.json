@@ -259,6 +259,7 @@
     "scripts/smoke-server.sh",
     "apps/server-rs/src/architecture_tests.rs",
     "apps/web/eslint.config.js",
-    "knip.json"
+    "knip.json",
+    "REVIEW.md"
   ]
 }

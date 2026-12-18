@@ -30,7 +30,7 @@ Automated tests exist for the web app (Vitest), the Rust server (`cargo test`) a
 
 ## Commit & Pull Request Guidelines
 
-Use clear, imperative messages that say why the change was made. Pull requests should summarize the change, note validation performed, and include screenshots when the UI changes.
+Use clear, imperative messages that say why the change was made. Pull requests should summarize the change, note validation performed, and include screenshots when the UI changes. `REVIEW.md` lists what a reviewer must check beyond the gate, and `.github/CODEOWNERS` the paths whose change needs the owner.
 
 ## Security & Configuration Tips
 
