@@ -1,6 +1,6 @@
 [package]
 name = "ideamap_desktop"
-version = "0.1.0"
+version = "0.1.1"
 description = "MyBrain desktop shell"
 authors = ["MyBrain"]
 edition = "2021"
