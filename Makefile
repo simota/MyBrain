@@ -9,7 +9,7 @@ IDEAMAP_AUTH_PERSONAL_MODE ?= true
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios check-ios-parity typecheck validate-json fmt-check clippy test-layout diff-check smoke verify doctor
+.PHONY: help install dev dev-server dev-desktop dev-all preview build build-server build-desktop test test-web test-server test-ios test-ios-integration check-ios-parity typecheck validate-json fmt-check clippy test-layout diff-check smoke verify doctor
 
 help: ## Show available commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "MyBrain commands:\n"} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -67,6 +67,9 @@ validate-json: ## Validate JSON files and that package_manifest.json lists exact
 test-ios: ## Run the iOS logic tests (needs a Swift toolchain; Linux works).
 	cd apps/ios/MyBrainKit && swift test
 
+test-ios-integration: ## Run the iOS tests including the contract tests against a real API on a scratch database.
+	sh apps/ios/scripts/run_integration_tests.sh
+
 check-ios-parity: ## Regenerate the iOS parity fixtures from the web code and fail if they changed.
 	npx vitest run --config apps/ios/scripts/parity/vitest.config.ts
 	@git diff --exit-code --stat -- apps/ios/MyBrainKit/Tests/MyBrainKitTests/Fixtures || { echo "iOS parity fixtures are stale: commit the regenerated files and fix the Swift ports until 'make test-ios' passes." >&2; exit 1; }
@@ -103,7 +106,7 @@ verify: validate-json fmt-check diff-check ## Run the full local verification ga
 	$(MAKE) test-layout
 	$(MAKE) smoke
 	$(MAKE) check-ios-parity
-	@if command -v swift >/dev/null 2>&1; then $(MAKE) test-ios; else echo "NOTE: swift not found, so the iOS tests (make test-ios) did NOT run; CI runs them." >&2; fi
+	@if command -v swift >/dev/null 2>&1; then $(MAKE) test-ios-integration; else echo "NOTE: swift not found, so the iOS tests (make test-ios-integration) did NOT run; CI runs them." >&2; fi
 
 doctor: ## Check required local tools.
 	@command -v $(NPM) >/dev/null || { echo "npm is required" >&2; exit 1; }
