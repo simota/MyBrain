@@ -6,7 +6,7 @@ import { isTreeImport, parseTreeImport } from '../domain/treeImport';
 import { mainBranches } from '../domain/treeStructure';
 import { makeRootNode } from '../data/seed';
 import { isLocalIdeaMapDraft, parseLocalIdeaMapDraft, DRAFT_LIMITS, withinTextLimit } from '../domain/draftValidation';
-import { sameDraft } from '../domain/draftJson';
+import { sameDraft, sameDraftContent } from '../domain/draftJson';
 import { MapSaveQueue } from '../lib/mapSaveQueue';
 import { CanvasStorage, type CanvasIndexEntry } from '../lib/canvasStorage';
 import { buildIdeaMapExport } from '../domain/exportContent';
@@ -22,7 +22,12 @@ import {
 // The canvas index entry is the storage record's shape; re-exported for existing importers.
 export type { CanvasIndexEntry } from '../lib/canvasStorage';
 
-export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'conflict' | 'unconfigured' | 'invalid' | 'too_large';
+export type CanvasSyncStatus = 'idle' | 'syncing' | 'synced' | 'failed' | 'conflict' | 'not_found' | 'unconfigured' | 'invalid' | 'too_large';
+/** What to keep after a save was refused because the server holds a newer revision. */
+export type ConflictChoice = 'server' | 'local';
+/** What to do with this device's copy of a map that was deleted elsewhere. */
+export type DeletedMapChoice = 'save_as_new' | 'discard';
+interface RemoteVersion { draft: LocalIdeaMapDraft; revision: number }
 export type CanvasImportResult =
   | { status: 'ok'; title: string }
   | { status: 'invalid'; reason: string }
@@ -95,6 +100,9 @@ export function useCanvasLibrary() {
   const activeId = useRef<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<LocalIdeaMapDraft | null>(null);
   const [activeDraftVersion, setActiveDraftVersion] = useState(0);
+  // Whether the latest `activeDraftVersion` is the revision an MCP write produced, so only those changes are marked as the agent's.
+  const [activeDraftFromMcp, setActiveDraftFromMcp] = useState(false);
+  const mcpRevisions = useRef(new Map<string, number>());
   const [pendingCanvasId, setPendingCanvasIdState] = useState<string | null>(null);
   // A map whose theme has not been written yet lives only in memory: closing or reloading the page on
   // the "new map" form must not leave an empty, untitled map in the list or on the server.
@@ -106,6 +114,10 @@ export function useCanvasLibrary() {
   }
   const [syncStatusById, setSyncStatusById] = useState<Record<string, CanvasSyncStatus>>({});
   const [lastMcpMapChange, setLastMcpMapChange] = useState<MapChangeEvent | null>(null);
+  // The server's version of each map whose save was refused, kept so the user can choose between the two.
+  const [conflicts, setConflicts] = useState<Record<string, RemoteVersion>>({});
+  const conflictsRef = useRef(conflicts);
+  const conflictLoads = useRef(new Set<string>());
   const refreshInFlight = useRef(false);
   const deletionInFlight = useRef(new Set<string>());
   const navigation = useRef(0);
@@ -196,7 +208,10 @@ export function useCanvasLibrary() {
           syncedAt: Date.now(), dirty: !sameDraft(drafts.current.get(id), savedDraft),
         } : item));
       },
-      onStatus: (status) => setSyncStatusById((current) => ({ ...current, [id]: status === 'saving' ? 'syncing' : status })),
+      onStatus: (status) => {
+        setSyncStatusById((current) => ({ ...current, [id]: status === 'saving' ? 'syncing' : status }));
+        if (status === 'conflict') void loadConflict(id);
+      },
     });
     queues.current.set(id, queue);
     return queue;
@@ -206,9 +221,12 @@ export function useCanvasLibrary() {
   function storeDraft(id: string, draft: LocalIdeaMapDraft, touch = false) {
     const entry = entriesRef.current.find((item) => item.id === id);
     if (!entry || entry.deleted) return;
-    const changed = !sameDraft(drafts.current.get(id), draft);
-    if (!changed && followingPeers.current.has(id)) return;
-    if (changed) followingPeers.current.delete(id);
+    const previous = drafts.current.get(id);
+    const changed = !sameDraft(previous, draft);
+    // Selection is kept with the map but is not an edit: it neither creates a revision nor waits to be sent.
+    const edited = changed && !sameDraftContent(previous, draft);
+    if (!edited && followingPeers.current.has(id)) return;
+    if (edited) followingPeers.current.delete(id);
     drafts.current.set(id, draft);
     // Writing the theme turns the in-memory map into a saved one: the update below stores it, and it is
     // sent at once, as a map created by import is.
@@ -216,10 +234,10 @@ export function useCanvasLibrary() {
     if (started) setPendingCanvasId(null);
     updateEntries((items) => items.map((item) => item.id === id ? {
       ...item, title: draft.theme.trim() || UNTITLED_CANVAS_TITLE, nodeCount: draft.nodes.length,
-      updatedAt: changed || touch ? Date.now() : item.updatedAt, dirty: changed || item.dirty === true,
+      updatedAt: changed || touch ? Date.now() : item.updatedAt, dirty: edited || item.dirty === true,
     } : item));
     if (activeId.current === id) setActiveDraft(draft);
-    if (!followingPeers.current.has(id) && (changed || entry.dirty || !entry.remoteMapId)) queueFor(id)?.enqueue(draft);
+    if (!followingPeers.current.has(id) && (edited || entry.dirty || !entry.remoteMapId)) queueFor(id)?.enqueue(draft);
     if (started) void syncCanvas(id);
   }
 
@@ -263,6 +281,7 @@ export function useCanvasLibrary() {
         ]);
         if (activeId.current === id) {
           setActiveDraft(result.draft);
+          setActiveDraftFromMcp(mcpRevisions.current.get(summary.id) === revision);
           setActiveDraftVersion((version) => version + 1);
         }
       }
@@ -296,13 +315,87 @@ export function useCanvasLibrary() {
 
   async function retryPending() {
     await Promise.all(entriesRef.current.map((entry) => syncCanvas(entry.id)));
+    // The server may move on again while the user decides, so the version offered is kept current.
+    await Promise.all([...queues.current].filter(([, queue]) => queue.blockedBy === 'conflict').map(([id]) => loadConflict(id)));
     await refreshRemoteMaps();
+  }
+
+  function setConflict(id: string, version: RemoteVersion | undefined) {
+    const { [id]: _replaced, ...others } = conflictsRef.current;
+    conflictsRef.current = version ? { ...others, [id]: version } : others;
+    setConflicts(conflictsRef.current);
+  }
+
+  async function loadConflict(id: string) {
+    const entry = entriesRef.current.find((item) => item.id === id);
+    if (!client || !entry?.remoteMapId || conflictLoads.current.has(id)) return;
+    conflictLoads.current.add(id);
+    try {
+      const loaded = await client.getMap({ mapId: entry.remoteMapId }).catch(() => null);
+      const queue = queues.current.get(id);
+      if (queue?.blockedBy !== 'conflict') return;
+      if (loaded?.status === 'not_found') {
+        setConflict(id, undefined);
+        queue.markNotFound();
+        return;
+      }
+      if (loaded?.status !== 'ok' || loaded.remote.revision === undefined) return;
+      setConflict(id, { draft: loaded.draft, revision: loaded.remote.revision });
+    } finally {
+      conflictLoads.current.delete(id);
+    }
+  }
+
+  // Both choices are the user's: neither version replaces the other until one is picked.
+  function resolveConflict(id: string, choice: ConflictChoice) {
+    const conflict = conflictsRef.current[id];
+    const queue = queues.current.get(id);
+    const local = drafts.current.get(id);
+    if (!conflict || !queue || !local) return;
+    setConflict(id, undefined);
+    if (choice === 'local') {
+      updateEntries((items) => items.map((item) => item.id === id ? { ...item, remoteRevision: conflict.revision } : item));
+      void queue.rebase(local, conflict.revision);
+      return;
+    }
+    queue.discard(conflict.draft, conflict.revision);
+    drafts.current.set(id, conflict.draft);
+    updateEntries((items) => items.map((item) => item.id === id ? {
+      ...item, title: conflict.draft.theme.trim() || UNTITLED_CANVAS_TITLE, nodeCount: conflict.draft.nodes.length,
+      remoteRevision: conflict.revision, dirty: false, importDraft: undefined, saveAttempt: undefined,
+      updatedAt: Date.now(), syncedAt: Date.now(),
+    } : item));
+    if (activeId.current === id) {
+      setActiveDraft(conflict.draft);
+      setActiveDraftFromMcp(false);
+      setActiveDraftVersion((version) => version + 1);
+    }
+  }
+
+  // The server already forgot the map, so dropping this device's entry leaves no tombstone to send.
+  function forgetCanvas(id: string) {
+    void queues.current.get(id)?.stop();
+    queues.current.delete(id);
+    drafts.current.delete(id);
+    removeCanvasViewState(id);
+    updateEntries((items) => items.filter((item) => item.id !== id));
+  }
+
+  function resolveDeletedMap(id: string, choice: DeletedMapChoice) {
+    const draft = drafts.current.get(id);
+    if (queues.current.get(id)?.blockedBy !== 'not_found' || !draft) return;
+    forgetCanvas(id);
+    if (choice === 'save_as_new') addCanvas({ ...draft, hasStarted: true }, false);
+    else if (activeId.current === id) goHome();
   }
 
   useEffect(() => {
     void retryPending();
     const unsubscribe = client?.subscribeMapChanges((event) => {
-      if (event.reason.startsWith('mcp:')) setLastMcpMapChange(event);
+      if (event.reason.startsWith('mcp:')) {
+        if (event.map_id && event.revision !== undefined) mcpRevisions.current.set(event.map_id, event.revision);
+        setLastMcpMapChange(event);
+      }
       void refreshRemoteMaps();
     }) ?? (() => {});
     const timer = window.setInterval(() => { void retryPending(); }, 3000);
@@ -326,6 +419,7 @@ export function useCanvasLibrary() {
         if (activeId.current === entry.id && entry.deleted) setActive(null, null);
         else if (activeId.current === entry.id && draft && !sameDraft(previousDraft, draft)) {
           setActiveDraft(draft);
+          setActiveDraftFromMcp(false);
           setActiveDraftVersion((version) => version + 1);
         }
       }
@@ -499,7 +593,10 @@ export function useCanvasLibrary() {
     activeCanvasId,
     activeCanvasIsPending: Boolean(activeCanvasId && pendingCanvasId === activeCanvasId),
     activeCanvas: activeEntry,
-    activeDraft, activeDraftVersion, lastMcpMapChange,
+    activeDraft, activeDraftVersion, activeDraftFromMcp, lastMcpMapChange,
+    activeConflictReady: Boolean(activeCanvasId && conflicts[activeCanvasId]),
+    resolveActiveConflict: (choice: ConflictChoice) => { if (activeCanvasId) resolveConflict(activeCanvasId, choice); },
+    resolveActiveDeletedMap: (choice: DeletedMapChoice) => { if (activeCanvasId) resolveDeletedMap(activeCanvasId, choice); },
     activeSaveStatus: activeStatus === 'syncing' ? 'saving' as const : activeStatus,
     canCreateCanvas: true,
     createCanvas: () => addCanvas(blankDraft(), true),

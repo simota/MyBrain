@@ -1,12 +1,12 @@
 import { DRAFT_LIMITS, MAX_DRAFT_JSON_BYTES } from '../../domain/draftValidation';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { MindMapCanvas } from '../canvas/MindMapCanvas';
 import { NavDrawer, type DrawerKind, type SettingsPanelChoice } from './NavDrawer';
 import { ThinkingPanel } from '../panel/ThinkingPanel';
 import { SlimNav, type NavActiveItem, type NavSelection } from './SlimNav';
 import { TopBar } from './TopBar';
 import { ExportDrawer } from './ExportDrawer';
-import type { CanvasImportResult } from '../../state/useCanvasLibrary';
+import type { CanvasImportResult, ConflictChoice, DeletedMapChoice } from '../../state/useCanvasLibrary';
 import { CanvasControlIcon } from '../canvas/CanvasControlIcon';
 import { useDeletionNotice } from './useDeletionNotice';
 import { WorkspaceNotice } from './WorkspaceNotice';
@@ -29,6 +29,10 @@ import { GrowingTextarea } from '../GrowingTextarea';
 interface WorkspaceProps {
   canvasId: string;
   initialDraft: LocalIdeaMapDraft;
+  // Bumped when `initialDraft` is a newer version from elsewhere, which is then taken in place.
+  draftVersion?: number;
+  // Whether that newer version is the one an MCP write produced.
+  draftFromMcp?: boolean;
   remoteMapId?: string;
   remoteRevision?: number;
   mcpMapChange?: MapChangeEvent | null;
@@ -36,13 +40,19 @@ interface WorkspaceProps {
   onRemotePersist?: (remote: RemoteMapRef) => void;
   onSync?: () => void;
   saveStatus?: RemoteSaveStatus;
+  // Set once the server's version of a refused save has been fetched, so the user can pick one.
+  conflictReady?: boolean;
+  onResolveConflict?: (choice: ConflictChoice) => void;
+  onResolveDeletedMap?: (choice: DeletedMapChoice) => void;
   onBackToHome: () => void;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
   onImportExport: (value: unknown) => CanvasImportResult | Promise<CanvasImportResult>;
 }
 
-export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision, mcpMapChange, onDraftPersist, onRemotePersist, onSync, saveStatus, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
+const NO_NODE_IDS: ReadonlySet<string> = new Set();
+
+export function Workspace({ canvasId, initialDraft, draftVersion = 0, draftFromMcp = false, remoteMapId, remoteRevision, mcpMapChange, onDraftPersist, onRemotePersist, onSync, saveStatus, conflictReady = false, onResolveConflict, onResolveDeletedMap, onBackToHome, theme, onChangeTheme, onImportExport }: WorkspaceProps) {
   const ideaMap = useIdeaMap({ initialDraft, remoteMapId, remoteRevision, onDraftPersist, onRemotePersist, onSync, saveStatus });
   const { deletion, deleteNode, undoDeletion, dismissDeletion } = useDeletionNotice(ideaMap);
   const [offlineNoticeClosed, setOfflineNoticeClosed] = useState(false);
@@ -71,6 +81,8 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
   const [mcpChangeVisible, setMcpChangeVisible] = useState(false);
   const mcpChangeMatches = Boolean(mcpMapChange?.reason.startsWith('mcp:') && (!mcpMapChange.map_id || mcpMapChange.map_id === remoteMapId));
   const mcpChangeActive = mcpChangeMatches && mcpChangeVisible;
+  const [mcpChangedIds, setMcpChangedIds] = useState(NO_NODE_IDS);
+  const appliedDraftVersion = useRef(draftVersion);
 
   useEffect(() => {
     if (ideaMap.hasStarted) writeCanvasViewState(canvasId, viewState);
@@ -129,9 +141,20 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
     }
 
     setMcpChangeVisible(true);
+    setMcpChangedIds(NO_NODE_IDS);
     const timer = window.setTimeout(() => setMcpChangeVisible(false), 8000);
     return () => window.clearTimeout(timer);
   }, [mcpChangeMatches, mcpMapChange?.id, mcpMapChange?.map_id, mcpMapChange?.reason]);
+
+  // Declared after the effect above, so a version arriving with its own event keeps the nodes it marks.
+  useEffect(() => {
+    if (draftVersion === appliedDraftVersion.current) return;
+    appliedDraftVersion.current = draftVersion;
+    const changed = ideaMap.replaceDocument(initialDraft);
+    // Another tab or a resolved conflict is not the agent's doing, even shortly after an MCP event.
+    setMcpChangedIds(draftFromMcp && mcpChangeMatches ? changed : NO_NODE_IDS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new version is taken in; the draft that comes with it is read from that render.
+  }, [draftVersion]);
 
   function handleNavSelect(id: NavSelection) {
     switch (id) {
@@ -297,7 +320,31 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
         {ideaMap.editingError && <p className="workspace-alert" role="alert">{ideaMap.editingError}</p>}
         {ideaMap.remoteSaveStatus === 'invalid' && <p className="workspace-alert" role="alert">保存データの形式を確認してください。編集内容は保持しています。修正するまで再送を停止しています。</p>}
         {ideaMap.remoteSaveStatus === 'too_large' && <p className="workspace-alert" role="alert">マップ全体の保存上限（{MAX_DRAFT_JSON_BYTES / 1024 / 1024} MiB）を超えました。「出力」からJSONを保存し、本文を短くしてください。</p>}
-        {ideaMap.remoteSaveStatus === 'conflict' && <p className="workspace-alert" role="alert">別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>}
+        {ideaMap.remoteSaveStatus === 'conflict' && (
+          <div className="workspace-alert" role="alert">
+            <p>別の更新と競合しました。編集はこの端末に保持しています。「出力」からJSONを保存できます。</p>
+            {conflictReady && onResolveConflict ? (
+              <>
+                <p>サーバーの版を読み込むと、この端末の未保存の編集は消えます。この端末の版で上書きすると、サーバーに届いた別の更新が消えます。</p>
+                <div className="workspace-alert-actions">
+                  <button type="button" onClick={() => onResolveConflict('server')}>サーバーの版を読み込む</button>
+                  <button type="button" onClick={() => onResolveConflict('local')}>この端末の版で上書き</button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        )}
+        {ideaMap.remoteSaveStatus === 'not_found' && (
+          <div className="workspace-alert" role="alert">
+            <p>このマップは別の画面か端末で削除されました。編集はこの端末に保持しています。再送は停止しています。</p>
+            {onResolveDeletedMap ? (
+              <div className="workspace-alert-actions">
+                <button type="button" onClick={() => onResolveDeletedMap('save_as_new')}>別のマップとして保存</button>
+                <button type="button" onClick={() => onResolveDeletedMap('discard')}>この端末の編集を破棄</button>
+              </div>
+            ) : null}
+          </div>
+        )}
       </div>
       {ideaMap.hasStarted ? (
         <main
@@ -380,7 +427,7 @@ export function Workspace({ canvasId, initialDraft, remoteMapId, remoteRevision,
           onEditNode={ideaMap.editNode}
           pendingEditNodeId={ideaMap.pendingEditNodeId}
           onConsumePendingEdit={ideaMap.consumePendingEdit}
-          highlightMcpAiNodes={mcpChangeActive}
+          mcpChangedNodeIds={mcpChangeActive ? mcpChangedIds : NO_NODE_IDS}
           structure={structure}
           mandalaCenterId={mandalaCenterId}
           collapsedIds={collapsedIds}

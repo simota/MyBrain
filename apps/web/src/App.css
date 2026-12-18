@@ -253,6 +253,7 @@ button {
 }
 
 .sync-status-conflict,
+.sync-status-not_found,
 .sync-status-failed,
 .sync-status-invalid,
 .sync-status-too_large {
@@ -331,6 +332,23 @@ button {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-e2);
   pointer-events: auto;
+}
+
+.workspace-alert p { margin: 0; }
+.workspace-alert p + p { margin-top: var(--space-2); font-weight: var(--weight-medium); }
+.workspace-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.workspace-alert-actions button {
+  min-height: 32px;
+  padding-inline: var(--space-3);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
 }
 
 .fullscreen-exit {

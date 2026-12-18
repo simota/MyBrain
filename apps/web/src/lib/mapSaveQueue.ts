@@ -1,7 +1,7 @@
-import { sameDraft } from '../domain/draftJson';
+import { sameDraft, sameDraftContent } from '../domain/draftJson';
 import type { LocalIdeaMapDraft, PersistenceSyncResult, RemoteMapRef } from './persistence';
 
-export type MapSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'failed' | 'unconfigured' | 'invalid' | 'too_large';
+export type MapSaveStatus = 'idle' | 'saving' | 'synced' | 'conflict' | 'not_found' | 'failed' | 'unconfigured' | 'invalid' | 'too_large';
 export interface SaveAttempt { draft: LocalIdeaMapDraft; revision?: number; requestId: string }
 
 // Owned by the library, so navigation never cancels an outstanding document save.
@@ -11,7 +11,8 @@ export class MapSaveQueue {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private stopped = false;
-  private blocked = false;
+  // Set when the server refuses the save until the user decides what to keep.
+  private blocked: 'conflict' | 'not_found' | undefined;
   private rejected: LocalIdeaMapDraft | undefined;
   private attempt: SaveAttempt | undefined;
   revision?: number;
@@ -31,6 +32,7 @@ export class MapSaveQueue {
   }
 
   get busy() { return Boolean(this.running); }
+  get blockedBy() { return this.blocked; }
   get dirty() { return Boolean(this.pending || this.running || this.attempt); }
 
   acknowledge(draft: LocalIdeaMapDraft, revision?: number) {
@@ -43,7 +45,7 @@ export class MapSaveQueue {
     if (this.stopped) return;
     if (sameDraft(this.rejected, draft)) return;
     this.rejected = undefined;
-    if (!this.dirty && sameDraft(this.confirmed, draft)) return;
+    if (!this.dirty && sameDraftContent(this.confirmed, draft)) return;
     this.pending = draft;
     if (this.blocked) return;
     this.options.onStatus('saving');
@@ -80,8 +82,8 @@ export class MapSaveQueue {
           this.pending = undefined;
           break;
         }
-        this.blocked = result.status === 'conflict';
-        this.options.onStatus(this.blocked ? 'conflict' : 'failed');
+        if (result.status === 'conflict' || result.status === 'not_found') this.blocked = result.status;
+        this.options.onStatus(this.blocked ?? 'failed');
         break;
       }
       this.revision = result.remote.revision;
@@ -93,6 +95,40 @@ export class MapSaveQueue {
       if (this.pending && sameDraft(this.pending, draft)) this.pending = undefined;
       if (!this.pending && !this.stopped) this.options.onStatus('synced');
     }
+  }
+
+  /** The map was deleted on the server while a conflict waited for the user: only keeping a copy or discarding is left. */
+  markNotFound() {
+    if (this.stopped || this.blocked !== 'conflict') return;
+    this.blocked = 'not_found';
+    this.options.onStatus('not_found');
+  }
+
+  /** Drops every unsent change and takes `draft` at `revision` as what the server holds. */
+  discard(draft: LocalIdeaMapDraft, revision: number) {
+    this.clearBlock();
+    this.pending = undefined;
+    this.confirmed = draft;
+    this.revision = revision;
+    this.options.onStatus('synced');
+  }
+
+  /** Sends `draft` again on top of `revision`, the newer one the server holds. */
+  rebase(draft: LocalIdeaMapDraft, revision: number) {
+    this.clearBlock();
+    this.pending = draft;
+    this.revision = revision;
+    return this.flush();
+  }
+
+  private clearBlock() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.blocked = undefined;
+    this.rejected = undefined;
+    if (!this.attempt) return;
+    this.attempt = undefined;
+    this.options.onAttempt?.(undefined);
   }
 
   stop() {

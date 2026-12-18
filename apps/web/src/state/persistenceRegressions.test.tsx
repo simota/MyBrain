@@ -281,6 +281,73 @@ describe('save retries', () => {
     await second.stop();
   });
 
+  test('a refused save waits for the user, then resends on the newer revision or takes the server version', async () => {
+    const attempts: Array<SaveAttempt | undefined> = [];
+    const save = vi.fn().mockResolvedValueOnce({ status: 'conflict' }).mockResolvedValue({ status: 'ok', remote: { mapId: 'map', revision: 6 } });
+    const status = vi.fn();
+    const queue = new MapSaveQueue({ revision: 1, save, onSaved: vi.fn(), onStatus: status, onAttempt: (attempt) => attempts.push(attempt) });
+    queue.enqueue(draft('local')); await queue.flush();
+    expect(queue.blockedBy).toBe('conflict');
+    queue.enqueue(draft('later')); await queue.flush();
+    expect(save).toHaveBeenCalledTimes(1);
+    const refusedRequest = save.mock.calls[0][2];
+    await queue.rebase(draft('later'), 5);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1].slice(0, 2)).toEqual([draft('later'), 5]);
+    expect(save.mock.calls[1][2]).not.toBe(refusedRequest);
+    expect(queue.blockedBy).toBeUndefined();
+    expect(attempts.at(-1)).toBeUndefined();
+    expect(status).toHaveBeenLastCalledWith('synced');
+
+    const other = new MapSaveQueue({ revision: 1, save: vi.fn().mockResolvedValue({ status: 'conflict' }), onSaved: vi.fn(), onStatus: status, onAttempt: (attempt) => attempts.push(attempt) });
+    other.enqueue(draft('local')); await other.flush();
+    other.discard(draft('server'), 5);
+    expect(other.blockedBy).toBeUndefined();
+    expect(other.dirty).toBe(false);
+    expect(attempts.at(-1)).toBeUndefined();
+    expect(status).toHaveBeenLastCalledWith('synced');
+    other.enqueue({ ...draft('server'), selectedNodeId: 'elsewhere' });
+    expect(other.dirty).toBe(false);
+    await other.stop();
+  });
+
+  test('stops sending a map the server no longer has', async () => {
+    const save = vi.fn().mockResolvedValue({ status: 'not_found' });
+    const status = vi.fn();
+    const queue = new MapSaveQueue({ revision: 1, save, onSaved: vi.fn(), onStatus: status });
+    queue.enqueue(draft()); await queue.flush();
+    queue.enqueue(draft('again')); await queue.flush();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(queue.blockedBy).toBe('not_found');
+    expect(status).toHaveBeenLastCalledWith('not_found');
+    await queue.stop();
+  });
+
+  test.each([
+    ['the map list leaves the map out', { maps: [] }, 'not_found'],
+    ['the map list still has the map', { maps: [{ id: 'map', title: 't', revision: 1 }] }, 'unavailable'],
+    ['the map list is unreachable too (wrong base URL or proxy)', null, 'unavailable'],
+  ] as const)('a 404 counts as deleted only when %s', async (_case, list, expected) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/v1/maps') && list
+      ? new Response(JSON.stringify(list), { headers: { 'Content-Type': 'application/json' } })
+      : new Response('', { status: 404 })));
+    const client = new HttpPersistenceClient('http://example.test');
+    expect(await client.saveMap({ mapId: 'map', draft: draft() })).toEqual({ status: expected });
+    expect(await client.getMap({ mapId: 'map' })).toEqual({ status: expected });
+    vi.unstubAllGlobals();
+  });
+
+  test('a selection-only change of a saved map is not sent', async () => {
+    const save = vi.fn().mockResolvedValue({ status: 'ok', remote: { mapId: 'map', revision: 2 } });
+    const queue = new MapSaveQueue({ revision: 1, confirmed: draft(), save, onSaved: vi.fn(), onStatus: vi.fn() });
+    queue.enqueue({ ...draft(), selectedNodeId: 'other', selectedPromptActionId: 'problem_frame' });
+    await queue.flush();
+    expect(save).not.toHaveBeenCalled();
+    queue.enqueue({ ...draft('edited'), selectedNodeId: 'other' }); await queue.flush();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ theme: 'edited', selectedNodeId: 'other' }), 1, expect.any(String));
+    await queue.stop();
+  });
+
   test('stops retrying invalid input until the user changes it', async () => {
     const save = vi.fn().mockResolvedValueOnce({ status: 'invalid' }).mockResolvedValue({ status: 'ok', remote: { mapId: 'map', revision: 2 } });
     const queue = new MapSaveQueue({ revision: 1, save, onSaved: vi.fn(), onStatus: vi.fn() });
